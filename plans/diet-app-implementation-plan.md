@@ -42,7 +42,7 @@ Infrastructure only, no app feature code. Establish the AWS resources and secret
 **🛑 MANUAL STEPS (owner action required — Claude Code cannot do these):**
 - [x] Create/confirm an AWS account and billing setup.
 - [x] Configure local AWS CLI credentials (IAM user or SSO profile) that Claude Code's environment can use — Claude Code cannot generate its own AWS access keys without an already-authenticated session. (Dedicated `claude-code-deploy` IAM user, `AdministratorAccess` for the deploy identity; runtime least-privilege lives in the stacks themselves.)
-- [ ] **Enable AWS Bedrock model access** for the target Claude model in your chosen AWS region. This is a console-based "request model access" step and is currently required even for otherwise self-service Bedrock access.
+- [x] **Enable AWS Bedrock model access** for the target Claude model in your chosen AWS region. AWS retired the manual "Model access" console page — foundation models now auto-enable account-wide on first invoke. Verified live 2026-07-19 with a real `InvokeModel` call to Claude Haiku 4.5 via Bedrock (`us.anthropic.claude-haiku-4-5-20251001-v1:0`), which returned a real response. No console action was needed. This also surfaced that current Claude models require cross-region inference profiles (routes span us-east-1/us-east-2/us-west-2) — `BackendStack`'s Lambda IAM policy was updated accordingly.
 - [x] Sign up for a **free USDA FoodData Central API key** at `fdc.nal.usda.gov/api-key-signup` (email-confirmed signup, cannot be automated).
 - [ ] Set a billing alarm/budget in AWS Budgets — recommended given Bedrock/Lambda are usage-based costs and this is a solo-owner operation with no team to catch a runaway bill.
 

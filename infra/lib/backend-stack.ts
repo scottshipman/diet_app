@@ -54,16 +54,28 @@ export class BackendStack extends cdk.Stack {
     props.apiKeysSecret.grantRead(this.apiHandler);
 
     // Least-privilege: invoke access scoped to the Anthropic model family
-    // only (not all Bedrock providers). Foundation-model ARNs are
-    // account-agnostic. The specific model is pinned in Phase 6/7 once the
-    // narration model is chosen — this wildcard is deliberately broad only
-    // within the Anthropic namespace as an interim default.
+    // only (not all Bedrock providers). The specific model is pinned in
+    // Phase 6/7 once the narration model is chosen — this wildcard is
+    // deliberately broad only within the Anthropic namespace as an interim
+    // default.
+    //
+    // Current-generation Claude models on Bedrock require invocation via a
+    // cross-region inference profile (direct on-demand foundation-model
+    // invocation returns ValidationException) — confirmed by testing
+    // against a live account. A "us."-prefixed profile's underlying
+    // invocation can land in any of us-east-1/us-east-2/us-west-2, so the
+    // execution role needs both the inference-profile resource itself and
+    // the foundation-model resources in every region the profile spans —
+    // not just this stack's deploy region.
     this.apiHandler.addToRolePolicy(
       new iam.PolicyStatement({
         sid: "InvokeAnthropicBedrockModels",
         actions: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
         resources: [
-          `arn:${cdk.Aws.PARTITION}:bedrock:${this.region}::foundation-model/anthropic.*`,
+          `arn:${cdk.Aws.PARTITION}:bedrock:${this.region}:${this.account}:inference-profile/us.anthropic.*`,
+          `arn:${cdk.Aws.PARTITION}:bedrock:us-east-1::foundation-model/anthropic.*`,
+          `arn:${cdk.Aws.PARTITION}:bedrock:us-east-2::foundation-model/anthropic.*`,
+          `arn:${cdk.Aws.PARTITION}:bedrock:us-west-2::foundation-model/anthropic.*`,
         ],
       }),
     );
