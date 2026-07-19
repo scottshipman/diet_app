@@ -1,16 +1,28 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import type { SettingsStackScreenProps } from '../../../navigation/types';
 
-export default function SettingsScreen() {
+type Props = SettingsStackScreenProps<'SettingsHome'>;
+
+export default function SettingsScreen({ navigation }: Props) {
   return (
-    <View style={styles.container}>
+    <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.title}>Settings</Text>
-      <Text style={styles.body}>Condition/symptom edits, export, HSA/FSA doc land in Phase 10.</Text>
-    </View>
+      <Text style={styles.body}>Export and HSA/FSA doc land in Phase 10.</Text>
+
+      <Pressable style={styles.link} onPress={() => navigation.navigate('Conditions')}>
+        <Text style={styles.linkText}>Conditions</Text>
+      </Pressable>
+      <Pressable style={styles.link} onPress={() => navigation.navigate('Symptoms')}>
+        <Text style={styles.linkText}>Symptoms</Text>
+      </Pressable>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  title: { fontSize: 22, fontWeight: '600', marginBottom: 8 },
-  body: { fontSize: 15, textAlign: 'center', opacity: 0.7 },
+  container: { flexGrow: 1, alignItems: 'stretch', justifyContent: 'flex-start', padding: 24, gap: 8 },
+  title: { fontSize: 22, fontWeight: '600', marginBottom: 8, textAlign: 'center' },
+  body: { fontSize: 15, textAlign: 'center', opacity: 0.7, marginBottom: 16 },
+  link: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 8, backgroundColor: '#F1F5F1' },
+  linkText: { fontSize: 16 },
 });

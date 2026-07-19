@@ -1,8 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../../../navigation/RootNavigator';
+import type { RootStackScreenProps } from '../../../navigation/types';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'RecipeDetail'>;
+type Props = RootStackScreenProps<'RecipeDetail'>;
 
 export default function RecipeDetailScreen({ route }: Props) {
   return (

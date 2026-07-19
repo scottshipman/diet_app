@@ -1,10 +1,10 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-export default function RecipesScreen() {
+export default function TrackerScreen() {
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Recipes</Text>
-      <Text style={styles.body}>Browse/search against the seed recipe corpus lands in Phase 4.</Text>
+      <Text style={styles.title}>Tracker</Text>
+      <Text style={styles.body}>Running summary panel and food logging land in Phase 5.</Text>
     </View>
   );
 }

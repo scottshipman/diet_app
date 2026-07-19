@@ -7,12 +7,21 @@ later phases.
 
 ## What's here
 
-- **Navigation** (`src/navigation/RootNavigator.tsx`) — a single native-stack
-  with 7 screens: Home/Tracker, Onboarding, Conditions, Symptoms, Recipes,
-  Recipe Detail, Settings. This follows the implementation plan's Phase 1
-  screen list, **not** the design guide's 5-tab bottom-bar IA (§1.5) — that's
-  a deliberate deferral, not an oversight. When the tab-bar IA is built (own
-  phase, or folded into Phase 2), this file is the one to replace.
+- **Navigation** (`src/navigation/`) — follows the design guide's §1.5 5-tab
+  bottom-bar IA, confirmed by the owner:
+  - `RootNavigator.tsx` (native-stack): `Onboarding` -> `Main` -> `RecipeDetail`.
+    `RecipeDetail` is root-level (not inside a tab) so it overlays the tab bar
+    when pushed from Planner or Cookbook.
+  - `MainTabs.tsx` (bottom-tabs, `Main`'s component): Planner (default tab),
+    Tracker, Cookbook, Progress, Settings.
+  - `SettingsStack.tsx` (native-stack, nested inside the Settings tab):
+    SettingsHome -> Conditions / Symptoms. Per the design guide, these reuse
+    the same screens the (not-yet-built) onboarding wizard will use — not a
+    second edit UI.
+  - `types.ts` is the single source of truth for all three navigators'
+    param lists and composite screen-prop types (`RootStackScreenProps`,
+    `MainTabScreenProps`, `SettingsStackScreenProps`), following React
+    Navigation's documented nested-navigator TypeScript pattern.
 - **WatermelonDB schema** (`src/data/schema.ts`) — all 7 tables from the
   architectural decisions: `conditions`, `symptoms`, `user_conditions`,
   `user_symptoms`, `food_log`, `recipes_cache`, `nutrient_cache`. See "Schema
