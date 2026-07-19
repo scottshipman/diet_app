@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Condition-Aware Nutrition Companion",
+    "slug": "diet-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "dietapp",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.dietapp.mobile"
+    },
+    "android": {
+      "package": "com.dietapp.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": ["@morrowdigital/watermelondb-expo-plugin", "expo-dev-client"]
+  }
+}

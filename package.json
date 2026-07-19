@@ -3,6 +3,7 @@
   "private": true,
   "description": "Condition-Aware Nutrition Companion — monorepo root",
   "workspaces": [
+    "app",
     "backend",
     "infra"
   ],
@@ -12,6 +13,10 @@
   "scripts": {
     "infra:synth": "npm run synth --workspace infra",
     "infra:deploy": "npm run deploy --workspace infra",
-    "infra:diff": "npm run diff --workspace infra"
+    "infra:diff": "npm run diff --workspace infra",
+    "app:start": "npm run start --workspace app",
+    "app:ios": "npm run ios --workspace app",
+    "app:test": "npm run test --workspace app",
+    "app:typecheck": "npm run typecheck --workspace app"
   }
 }

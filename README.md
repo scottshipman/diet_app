@@ -10,11 +10,19 @@ server-side health data storage). Full context lives in `/plans`:
 
 ## Status
 
-**Phase 0 (AWS & Project Infrastructure Setup): code complete, not yet
-deployed.** See `infra/README.md` for what's built and the manual
-prerequisites still outstanding on the owner's side (AWS credentials,
-Bedrock model access, USDA FDC key, billing alarm) — none of that can be
-automated from this environment.
+**Phase 0 (AWS & Project Infrastructure Setup): deployed and verified.**
+All 3 stacks live (`DietAppSecrets-dev`, `DietAppBackend-dev`,
+`DietAppCognito-dev`); IAM auth confirmed enforced on the API; live Bedrock
+invocation confirmed working; real USDA FDC key loaded. See
+`infra/README.md` for details. Only optional item outstanding: an AWS
+Budgets billing alarm.
+
+**Phase 1 (RN App Scaffold & Local Database Schema): code complete,
+verified via Jest (schema round-trip + full navigation render/traversal),
+not yet verified on a real iOS/Android build.** See `app/README.md` —
+"Known local-environment gaps" for why (no Android SDK on this machine;
+iOS blocked on a CocoaPods/Ruby toolchain issue tied to this Mac's macOS
+version, to be resolved on the newer Mac the owner is moving to next).
 
 ## Repo layout
 
@@ -25,12 +33,11 @@ automated from this environment.
 /plans      # PRD, implementation plan, design guide, architecture doc
 ```
 
-`/app` doesn't exist yet — it's created in Phase 1.
-
 ## Tooling
 
-- **Package manager:** npm workspaces (`backend`, `infra`; `app` joins in Phase 1)
+- **Package manager:** npm workspaces (`app`, `backend`, `infra`)
 - **Language:** TypeScript strict mode everywhere — client, backend, infra
+- **Client:** Expo (managed) + React Navigation + WatermelonDB (SQLite)
 - **IaC:** AWS CDK (TypeScript), region `us-east-1`
 
 ## Getting started
@@ -38,7 +45,10 @@ automated from this environment.
 ```bash
 npm install                    # installs all workspaces
 npm run infra:synth            # renders CloudFormation locally, no AWS credentials needed
+npm run app:test               # runs the RN client's Jest suites, no AWS/simulator needed
+npm run app:typecheck
 ```
 
 Deploying requires AWS credentials — see `infra/README.md` for the full
-prerequisite checklist and deploy commands.
+prerequisite checklist and deploy commands. Running the client on a real
+simulator/emulator has its own prerequisites — see `app/README.md`.

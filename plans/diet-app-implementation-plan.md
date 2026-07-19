@@ -62,11 +62,16 @@ Infrastructure only, no app feature code. Establish the AWS resources and secret
 
 Initialize the React Native project and navigation shell (Onboarding, Home/Tracker, Conditions, Symptoms, Recipes, Recipe Detail, Settings — placeholder screens are fine). Implement the WatermelonDB schema for all core tables listed in the architectural decisions above. No business logic yet — this phase proves the schema and navigation shell work end-to-end.
 
+**Decisions confirmed 2026-07-19** (owner asked when ambiguous, per the standing directive):
+- Android: no SDK/emulator on this dev machine — iOS-only verification for this phase, Android deferred as a documented gap, not attempted.
+- Navigation shell built to the implementation plan's flat screen list above (single native-stack), **not** the design guide §1.5 5-tab IA — that's an explicit deferral, tracked in `app/README.md`, not an oversight.
+- Schema is at the table level in the plan, not the column level (no PRD file exists in `/plans` to specify fields) — column design was Claude Code's engineering judgment; see `app/README.md` "Schema notes" for the reasoning.
+
 ### Acceptance criteria
-- [ ] RN project builds and runs on both an iOS simulator and an Android emulator
-- [ ] WatermelonDB schema/migrations run cleanly; every table from the architectural decisions exists
-- [ ] Navigation shell renders all top-level screens (placeholder content acceptable)
-- [ ] At least one write-then-read round-trip test exists (e.g., insert a dummy condition row, read it back)
+- [ ] RN project builds and runs on both an iOS simulator and an Android emulator — **not verified this phase.** Android: no SDK on this machine. iOS: `expo prebuild` succeeds but `pod install` fails — this Mac (macOS 12.7.6 Monterey, Xcode 14.2) has a broken system-Ruby/CocoaPods toolchain (Xcode 14+ stripped the Ruby.framework headers system Ruby needs for native gem extensions), and Homebrew's CocoaPods formula wants to compile LLVM from source (45+ min) on an OS this old rather than use a bottle. **Owner is moving to a newer Mac after this phase — resume here first** (see `app/README.md` "Known local-environment gaps" for exact resume steps). Everything else in this phase was verified by means that don't require a working simulator (see below) specifically so this is the only remaining gap.
+- [x] WatermelonDB schema/migrations run cleanly; every table from the architectural decisions exists — verified via a real (not mocked) `SQLiteAdapter` write-then-read against all 7 tables, `app/src/data/__tests__/database.test.ts`, backed by `better-sqlite3` under Node.
+- [x] Navigation shell renders all top-level screens (placeholder content acceptable) — verified via an actually-executed React render + navigation traversal (not just a typecheck): `app/src/navigation/__tests__/RootNavigator.test.tsx` renders `RootNavigator` and asserts all 7 screens are reachable and display expected content, including a route-param pass-through to Recipe Detail. This does not prove the WatermelonDB native module links on a real iOS/Android build — that's still gated on the iOS build above.
+- [x] At least one write-then-read round-trip test exists (e.g., insert a dummy condition row, read it back) — same test as above (creates a `Condition` row, reads it back by id, asserts all fields match).
 
 ---
 

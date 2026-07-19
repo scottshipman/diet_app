@@ -1,0 +1,11 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "experimentalDecorators": true,
+    // WatermelonDB decorators (@field/@text/@date) assign these at runtime,
+    // not in the constructor — same targeted exception used for TypeORM/MobX.
+    "strictPropertyInitialization": false,
+    "types": ["jest"]
+  }
+}
