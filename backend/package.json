@@ -1,0 +1,15 @@
+{
+  "name": "@diet-app/backend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Thin stateless Lambda proxy: USDA FoodData Central + Bedrock. No user data is ever persisted server-side.",
+  "main": "src/handlers/placeholder.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.152",
+    "@types/node": "^24.10.1",
+    "typescript": "~5.9.0"
+  }
+}

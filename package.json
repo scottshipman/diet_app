@@ -1,0 +1,17 @@
+{
+  "name": "diet-app",
+  "private": true,
+  "description": "Condition-Aware Nutrition Companion — monorepo root",
+  "workspaces": [
+    "backend",
+    "infra"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "infra:synth": "npm run synth --workspace infra",
+    "infra:deploy": "npm run deploy --workspace infra",
+    "infra:diff": "npm run diff --workspace infra"
+  }
+}

@@ -1,0 +1,99 @@
+import * as path from "node:path";
+import * as cdk from "aws-cdk-lib/core";
+import * as apigateway from "aws-cdk-lib/aws-apigateway";
+import * as iam from "aws-cdk-lib/aws-iam";
+import * as lambda from "aws-cdk-lib/aws-lambda";
+import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import type * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
+import { Construct } from "constructs";
+
+export interface BackendStackProps extends cdk.StackProps {
+  /** Secret the Lambda execution role is granted read access to. */
+  readonly apiKeysSecret: secretsmanager.ISecret;
+}
+
+/**
+ * Thin stateless Lambda + API Gateway proxy.
+ *
+ * Per the architecture doc: this backend never persists user medical
+ * history, symptoms, or tracker data. Its only jobs are (1) read secrets,
+ * (2) call USDA FoodData Central, (3) call Bedrock, (4) return results.
+ *
+ * Phase 0 scope: the Lambda and API Gateway shells exist and are wired for
+ * IAM-authorized access, but the handler is a placeholder — real USDA/
+ * Bedrock routing is added in Phase 6, behind this same entry point and
+ * execution role so no infrastructure needs to be re-created.
+ */
+export class BackendStack extends cdk.Stack {
+  public readonly api: apigateway.RestApi;
+  public readonly apiHandler: NodejsFunction;
+
+  constructor(scope: Construct, id: string, props: BackendStackProps) {
+    super(scope, id, props);
+
+    this.apiHandler = new NodejsFunction(this, "ApiHandler", {
+      functionName: "diet-app-api-handler",
+      entry: path.join(
+        __dirname,
+        "../../backend/src/handlers/placeholder.ts",
+      ),
+      handler: "handler",
+      runtime: lambda.Runtime.NODEJS_20_X,
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(10),
+      bundling: {
+        minify: true,
+        sourceMap: true,
+      },
+      environment: {
+        API_KEYS_SECRET_ARN: props.apiKeysSecret.secretArn,
+      },
+    });
+
+    // Least-privilege: read access scoped to exactly this secret.
+    props.apiKeysSecret.grantRead(this.apiHandler);
+
+    // Least-privilege: invoke access scoped to the Anthropic model family
+    // only (not all Bedrock providers). Foundation-model ARNs are
+    // account-agnostic. The specific model is pinned in Phase 6/7 once the
+    // narration model is chosen — this wildcard is deliberately broad only
+    // within the Anthropic namespace as an interim default.
+    this.apiHandler.addToRolePolicy(
+      new iam.PolicyStatement({
+        sid: "InvokeAnthropicBedrockModels",
+        actions: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+        resources: [
+          `arn:${cdk.Aws.PARTITION}:bedrock:${this.region}::foundation-model/anthropic.*`,
+        ],
+      }),
+    );
+
+    this.api = new apigateway.RestApi(this, "DietAppApi", {
+      restApiName: "diet-app-api",
+      description:
+        "Thin proxy: USDA FoodData Central lookups + Bedrock invocations. IAM-authorized only (Cognito unauthenticated identity pool temporary credentials) — no static API key ships in the client.",
+      deployOptions: {
+        stageName: "prod",
+        throttlingRateLimit: 10,
+        throttlingBurstLimit: 20,
+      },
+      defaultCorsPreflightOptions: {
+        allowOrigins: apigateway.Cors.ALL_ORIGINS,
+        allowMethods: apigateway.Cors.ALL_METHODS,
+      },
+    });
+
+    // Placeholder route proving the Lambda + API Gateway + IAM-auth wiring
+    // end-to-end. Real routes (/usda/*, /explain, /suggest) are added in
+    // Phase 6/7/8 against this same api/apiHandler.
+    const health = this.api.root.addResource("health");
+    health.addMethod("GET", new apigateway.LambdaIntegration(this.apiHandler), {
+      authorizationType: apigateway.AuthorizationType.IAM,
+    });
+
+    new cdk.CfnOutput(this, "ApiUrl", {
+      value: this.api.url,
+      description: "Base URL of the diet-app API Gateway (IAM-authorized)",
+    });
+  }
+}
