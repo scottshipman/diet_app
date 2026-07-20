@@ -11,6 +11,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "postinstall": "patch-package",
     "infra:synth": "npm run synth --workspace infra",
     "infra:deploy": "npm run deploy --workspace infra",
     "infra:diff": "npm run diff --workspace infra",
@@ -18,5 +19,8 @@
     "app:ios": "npm run ios --workspace app",
     "app:test": "npm run test --workspace app",
     "app:typecheck": "npm run typecheck --workspace app"
+  },
+  "devDependencies": {
+    "patch-package": "^8.0.1"
   }
 }

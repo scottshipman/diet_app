@@ -24,6 +24,12 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": ["@morrowdigital/watermelondb-expo-plugin", "expo-dev-client"]
+    "plugins": [
+      [
+        "@morrowdigital/watermelondb-expo-plugin",
+        { "disableJsi": true }
+      ],
+      "expo-dev-client"
+    ]
   }
 }

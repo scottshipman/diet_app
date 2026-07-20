@@ -775,36 +775,38 @@ npm test          # both projects
 npm run typecheck # tsc --noEmit
 ```
 
-## Known local-environment gaps
+## Native builds (iOS + Android) — resolved on the new Mac (2026-07-20)
 
-Both are environment problems on the current dev machine, not code
-problems — the app code itself is expected to work once either is fixed.
+The owner moved to a new Mac (macOS 15.7.4 Sequoia, Apple Silicon) specifically to unblock this — the previous machine's Monterey/Xcode 14/CocoaPods toolchain issue is now moot. Both platforms build, install, and run cleanly on a real simulator/emulator, each surfacing (and requiring a fix for) real issues that only show up on an actual native build — none of these were, or could have been, caught by the Jest suites or `tsc`, since those never exercise Metro's real transform pipeline or a real native compile. Full diagnostic trail kept here since these fixes are easy to accidentally regress.
 
-- **Android**: no Android SDK/emulator installed on this machine
-  (`ANDROID_HOME`/`adb` not found). Not attempted this phase; verify on
-  Android once the SDK exists.
-- **iOS device/simulator build**: `npx expo prebuild` runs, but `pod
-  install` fails — this Mac runs macOS 12.7.6 (Monterey) with Xcode 14.2,
-  and Xcode 14+ stripped the Ruby.framework headers that system Ruby
-  (`/usr/bin/ruby`, 2.6.10) needs to build native gem extensions, so the
-  system CocoaPods gem (1.10.0, too old for current podspecs) can't be
-  upgraded in place. Homebrew's `cocoapods` formula doesn't ship a bottle
-  for an OS this old, so `brew install cocoapods` wants to compile LLVM
-  from source (45+ min) — not worth it given the machine is being retired.
-  **The owner is moving to a newer Mac after this phase** — pick this back
-  up there: `xcode-select -p` / `pod --version` should already work
-  cleanly on a current macOS + Xcode + CocoaPods combo, no rbenv/Ruby
-  surgery needed. If it doesn't, `rbenv install` a modern Ruby is the
-  standard fix (see the CocoaPods-fix discussion in this phase's session
-  for the diagnosis).
-  - Steps once on the new machine: `cd app && npx expo prebuild --platform
-    ios && npx expo run:ios` (this also regenerates a fresh `/ios` — it's
-    gitignored, never commit it).
-  - The typecheck + Jest suites above are not a substitute for this — they
-    don't prove the native module (WatermelonDB via
-    `@morrowdigital/watermelondb-expo-plugin`) actually links and runs on
-    a real iOS build. Treat that as still-unverified until the simulator
-    build succeeds.
+### iOS
+
+1. **CocoaPods**: `brew install cocoapods` — installed cleanly via a bottle (Homebrew's own Ruby, not system Ruby), no LLVM-from-source detour like the old machine needed.
+2. **Xcode**: full Xcode.app (not just Command Line Tools) has to come from the App Store — that step requires the owner's own Apple ID interactively, so it isn't scriptable. Once installed, every subsequent command in this repo's workflow uses `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` (env var, not `sudo xcode-select -s`) to select it — `xcode-select -s` needs `sudo`, which needs an interactive TTY password prompt that isn't available in an automated/agent shell. `DEVELOPER_DIR` achieves the identical effect (same technique CI systems use) without ever needing root.
+3. **`pod install` failure: "multiple dependencies with different sources for `simdjson`"** — `@nozbe/simdjson` ships its own `.podspec`, so React Native's autolinking (`use_native_modules!` in `ios/Podfile`) links it automatically, but `@morrowdigital/watermelondb-expo-plugin` *also* adds an explicit `pod 'simdjson', path: ...` line (WatermelonDB needs the npm-vendored build specifically). The two resolve the same real path two different ways (one relative, one via `node --print require.resolve(...)`), so CocoaPods sees two distinct sources for one pod name and refuses to install. **Fixed** by excluding `@nozbe/simdjson` from autolinking in `react-native.config.js` (new file), leaving the plugin's own explicit line as the only source.
+4. **Swift build failure in `expo-modules-jsi`**: `guard milliseconds.isFinite, abs(milliseconds) <= maxJavaScriptDateMilliseconds` in `JavaScriptCodable+Date.swift` fails to compile ("ambiguous use of 'abs'") under this Xcode's newer Swift compiler — a genuine upstream compatibility gap (`expo-modules-jsi` compiles from source at build time via its own `build-xcframework.sh` script, so this surfaces on whatever Xcode the developer has, not just once at publish time). **Fixed** by patching `abs(milliseconds)` to `milliseconds.magnitude`, persisted via `patch-package` (`patches/expo-modules-jsi+57.0.3.patch`, generated with `--exclude` for the package's own build-artifact directories — `apple/Products` etc. — so the patch is a clean 1KB source diff, not a 512KB dump including a compiled xcframework binary) and a root-level `"postinstall": "patch-package"` script, so this reapplies automatically after every `npm install`, on any machine.
+5. **Runtime error: "Decorating class property failed. Please ensure that transform-class-properties is enabled and runs after the decorators transform"** — surfaced the first time a real device/simulator build actually exercised WatermelonDB's model decorators (`@field`, `@date`, `@text`, `@readonly`), saving Conditions during onboarding. `app/babel.config.js` had `@babel/plugin-proposal-decorators` (legacy mode) but no explicit class-properties plugin, relying implicitly on whatever `babel-preset-expo` bundles — which doesn't compose correctly with an externally-added legacy-decorators plugin. **Fixed** by adding `@babel/plugin-transform-class-properties` explicitly, `loose: true` to match.
+6. **Follow-on runtime error: "Class private methods are not enabled"** — adding class-properties explicitly (previous fix) suppressed `babel-preset-expo`'s own bundled private-methods handling, breaking unrelated RN internals using `#privateMethod()`. **Fixed** by also adding `@babel/plugin-transform-private-methods` and `@babel/plugin-transform-private-property-in-object`, all three at matching `loose: true` (Babel throws if they disagree).
+7. **Follow-on runtime error (LogBox red screen): "Cannot assign to read-only property 'NONE'"**, thrown from React Native's own `Event.js` (`static +NONE: 0;` — Flow's `+` variance sigil, a type-only declaration with no real value). Babel always runs top-level `plugins` before any `presets` (including `babel-preset-expo`), so the class-properties plugins added in fixes 5-6 were running *before* the preset's bundled Flow-stripping — misreading RN core's Flow type annotations as real property assignments. **Fixed** by adding `@babel/plugin-transform-flow-strip-types` explicitly, first in the `plugins` array, so Flow types are always stripped before class-properties/decorators run regardless of preset ordering.
+   - Final plugin order in `babel.config.js`: `flow-strip-types` → `decorators (legacy)` → `class-properties` → `private-methods` → `private-property-in-object`, all newly-added plugins pinned as explicit `app/package.json` devDependencies (previously only transitively present).
+8. **End-to-end verified**: fresh install (app uninstalled + uninstalled app's local data wiped via `xcrun simctl uninstall`, reinstalled from scratch) walks through the full onboarding wizard and saves cleanly — confirmed directly by the owner in the simulator.
+
+### Android
+
+1. **Toolchain, all via Homebrew, no Android Studio GUI wizard needed** (owner's choice was full Android Studio for the IDE — `brew install --cask android-studio` — but the actual SDK provisioning below uses the standalone command-line tools so none of it blocks on Studio's first-launch wizard):
+   - `brew install --cask android-commandlinetools` → `sdkmanager`/`avdmanager` at `/opt/homebrew/share/android-commandlinetools`.
+   - JDK: **not** `brew install --cask temurin` (that's a `sudo`-requiring `.pkg` installer, same no-TTY problem as `xcode-select -s`) — instead `brew install openjdk@17` (a plain formula, no root needed), used via `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home` directly rather than the `sudo ln -sfn .../ /Library/Java/JavaVirtualMachines/...` symlink step Homebrew suggests (also `sudo`-gated, also unnecessary — nothing here needs the system-wide `java_home` registration).
+   - `sdkmanager` install list: `platform-tools`, `platforms;android-35`, `platforms;android-36`, `build-tools;35.0.1`, `build-tools;36.0.0`, `emulator`, `system-images;android-36;google_apis;arm64-v8a` (arm64, not x86_64 — native on Apple Silicon, not emulated). Licenses accepted non-interactively via `yes | sdkmanager --licenses`.
+   - AVD: `avdmanager create avd -n Pixel_9_API_36 -k "system-images;android-36;google_apis;arm64-v8a" -d pixel_9`, booted headless with `emulator -avd Pixel_9_API_36 -no-boot-anim &`.
+   - `android/local.properties` needs `sdk.dir=/opt/homebrew/share/android-commandlinetools` written manually — `expo prebuild` doesn't infer it from `ANDROID_HOME` if the SDK wasn't findable when prebuild ran.
+2. **Build failure: `MainApplication.kt:6:34 Unresolved reference 'JSIModulePackage'`** — `@morrowdigital/watermelondb-expo-plugin` (its own README says "tested against Expo SDK 49 and 50") injects Android JSI wiring built for RN's old bridge architecture: an import of `com.facebook.react.bridge.JSIModulePackage` and (when its Kotlin template-matching succeeds) a `getJSIModulePackage()` override. Neither concept exists in RN 0.86's bridgeless New Architecture — the class itself is gone, and Expo 57's generated `MainApplication.kt` (built around `ExpoReactHostFactory.getDefaultReactHost(...)`) has no matching override hook for the plugin's template-string replace to even find, so it partially applies (broken dead import) without applying the actual override. **Fixed** by setting the plugin's own documented escape hatch, `{ "disableJsi": true }`, in `app.json`'s plugin config — this cleanly skips the entire chain (settings.gradle entry, build.gradle changes, proguard rule, and the broken `MainApplication.kt` injection) rather than just the one broken line. Trade-off: WatermelonDB falls back to its standard async bridge adapter instead of the JSI-accelerated one (confirmed via the expected `[🍉] JSI SQLiteAdapter not available… falling back to asynchronous operation` warning at launch) — a performance-only cost, not a functional one; re-enable if/when the plugin (or WatermelonDB's own install docs) ships New-Architecture-compatible Android JSI wiring.
+3. **End-to-end verified**: `npx expo run:android` builds, installs, and launches on the `Pixel_9_API_36` emulator; WatermelonDB schema sets up successfully; Settings → Conditions renders real saved data and accepts new selections with zero crashes/exceptions in `adb logcat` throughout.
+
+### If either regresses
+
+- Re-run `npm install` at the repo root first — `patch-package`'s `postinstall` reapplies the `expo-modules-jsi` patch automatically; if it fails to apply cleanly, the upstream package version likely changed and the patch needs regenerating (`npx patch-package expo-modules-jsi --exclude "apple/(Products|\.DerivedData|\.generated|\.swiftpm|\.xcframework-slices|\.build)/"` after re-applying the one-line `.magnitude` fix by hand).
+- `babel.config.js`, `react-native.config.js`, and `app.json`'s `disableJsi` option are real source files, not local machine state — they travel with the repo and shouldn't need to be re-discovered on a third machine.
+- `ios/` and `android/` are both gitignored and regenerated via `expo prebuild` — never hand-edit generated files there expecting them to persist; fix the underlying config (Podfile via `react-native.config.js`/the Expo plugin, or `app.json`) and re-run prebuild instead.
 
 ## AWS
 
@@ -818,10 +820,19 @@ these phases and can stay however they were left.
 
 ## Running
 
+Expo Go will **not** work — WatermelonDB is a native module, so every run below builds a custom dev client. `DEVELOPER_DIR`/`JAVA_HOME`/`ANDROID_HOME` only need exporting once per shell session.
+
 ```bash
-npm start          # Metro bundler — Expo Go will NOT work (WatermelonDB is a
-                    # native module), you need a custom dev client
-npm run prebuild    # generates native ios/ (and android/, once that SDK exists)
-npm run ios         # expo run:ios — builds + launches the dev client on the
-                    # iOS simulator (blocked on this machine, see above)
+npm start           # Metro bundler alone (app must already be installed once, below)
+
+# iOS
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+cd app && npx expo run:ios          # prebuilds ios/ (gitignored) on first run, then builds + launches
+
+# Android
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+emulator -avd Pixel_9_API_36 -no-boot-anim &         # boot the emulator first
+cd app && npx expo run:android      # prebuilds android/ (gitignored) on first run, then builds + launches
 ```

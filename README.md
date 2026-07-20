@@ -19,11 +19,15 @@ invocation confirmed working; real USDA FDC key loaded. See
 Budgets billing alarm.
 
 **Phase 1 (RN App Scaffold & Local Database Schema): code complete,
-verified via Jest (schema round-trip + full navigation render/traversal),
-not yet verified on a real iOS/Android build.** See `app/README.md` —
-"Known local-environment gaps" for why (no Android SDK on this machine;
-iOS blocked on a CocoaPods/Ruby toolchain issue tied to this Mac's macOS
-version, to be resolved on the newer Mac the owner is moving to next).
+verified via Jest, and (2026-07-20, on the owner's new Mac) verified on
+real iOS and Android builds.** Both native builds surfaced and required
+real fixes — a CocoaPods dependency conflict, an upstream Swift
+compatibility bug, three rounds of Babel plugin-ordering issues, and an
+Android JSI-wiring incompatibility with RN's New Architecture — none of
+which the Jest suites or `tsc` could have caught, since neither exercises
+a real native compile or Metro's actual transform pipeline. See
+`app/README.md` — "Native builds (iOS + Android) — resolved on the new
+Mac" for the full diagnostic trail and the exact fix for each.
 
 **Phase 2 (Medical History Onboarding): code complete and verified via
 Jest, plus notification-preferences and (this update) food-preferences
