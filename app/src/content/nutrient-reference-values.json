@@ -1,0 +1,26 @@
+{
+  "contentVersion": 1,
+  "_disclaimer": "General adult Dietary Reference Intake (DRI) values from NIH Office of Dietary Supplements (ODS) fact sheets, used ONLY as a fallback for the Tracker's vitamins/minerals grid when no active condition has its own ceiling/floor rule for that nutrient (see condition-rules.json) — per the design guide's 'two reference systems' instruction. These are single representative adult values, not personalized by age/sex/life-stage, following the same unpersonalized-representative-default caveat already applied to condition-rules.json's obesity calorie ceiling and ADHD protein floor. Must be reviewed by a contracted RD alongside condition-rules.json before this is considered final.",
+  "references": {
+    "potassiumMg": {
+      "dailyTarget": 2600,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Potassium Fact Sheet — Adequate Intake, adult (general population; CKD's own 2500mg ceiling takes precedence for users with CKD active)"
+    },
+    "ironMg": {
+      "dailyTarget": 18,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Iron Fact Sheet — RDA, adult (higher premenopausal-female value used as a conservative representative default, same reasoning as condition-rules.json's ADHD protein floor)"
+    },
+    "vitaminDMcg": {
+      "dailyTarget": 15,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Vitamin D Fact Sheet — RDA, adults 19-70"
+    },
+    "calciumMg": {
+      "dailyTarget": 1000,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Calcium Fact Sheet — RDA, adults 19-50"
+    }
+  }
+}

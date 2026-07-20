@@ -15,6 +15,12 @@ export default function SettingsScreen({ navigation }: Props) {
       <Pressable style={styles.link} onPress={() => navigation.navigate('Symptoms')}>
         <Text style={styles.linkText}>Symptoms</Text>
       </Pressable>
+      <Pressable style={styles.link} onPress={() => navigation.navigate('FoodPreferences')}>
+        <Text style={styles.linkText}>Food preferences</Text>
+      </Pressable>
+      <Pressable style={styles.link} onPress={() => navigation.navigate('NotificationPreferences')}>
+        <Text style={styles.linkText}>Notifications</Text>
+      </Pressable>
     </ScrollView>
   );
 }

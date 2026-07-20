@@ -4,6 +4,7 @@ A React Native mobile app — planner, tracker, and LLM interface for
 condition-aware nutrition — built solo, local-only (no accounts, no
 server-side health data storage). Full context lives in `/plans`:
 
+- `plans/diet-app-prd.md` — product requirements (personas, user stories/ACs, the MVP condition and symptom libraries, regulatory framing)
 - `plans/diet-app-implementation-plan.md` — phase-by-phase build plan (source of truth for sequencing)
 - `plans/diet-app-architecture.md` — technical architecture and stack decisions
 - `plans/diet-app-design-guide.md` — UX flows, visual style, gamification spec
@@ -23,6 +24,68 @@ not yet verified on a real iOS/Android build.** See `app/README.md` —
 "Known local-environment gaps" for why (no Android SDK on this machine;
 iOS blocked on a CocoaPods/Ruby toolchain issue tied to this Mac's macOS
 version, to be resolved on the newer Mac the owner is moving to next).
+
+**Phase 2 (Medical History Onboarding): code complete and verified via
+Jest, plus notification-preferences and (this update) food-preferences
+steps added afterward at the owner's request.** Built out of sequence,
+after Phases 3/4 (the owner had asked to jump ahead to those first,
+since neither depended on onboarding UI). Full 6-step wizard matching
+the design guide's §1.1 flow exactly (Welcome -> Conditions -> Symptoms
+-> FoodPreferences -> NotificationPreferences -> Summary): condition
+cap-of-5 with an in-context deprioritize prompt (not a blocking error),
+symptom checklist with severity/frequency and free-text notes, the
+29-entry symptom library as bundled JSON, food preferences (dietary
+pattern, FDA "Big 9" allergies/intolerances, disliked-ingredients tag
+input, cooking time/equipment — entirely optional), weekly-reminder
+day/time with no hardcoded default plus meal check-in on/off and
+digest-vs-per-meal granularity, two real schema migrations (v1 -> v2 ->
+v3, adding `notification_preferences` then `food_preferences`),
+post-onboarding edit screens in Settings reusing the exact same
+picker/checklist/form components, and a real "skip onboarding if
+already completed" check on app launch. Phase 4's Recipe Detail screen
+now shows real fit/caution/conflict output once a user completes this
+flow, with no changes needed on that end. See `app/README.md` —
+"Onboarding notes" and "Food preferences notes" for the decisions made
+with the owner (including a mid-build correction on notification
+granularity timing, and where the food-preference option lists came
+from, since neither the PRD nor the design guide enumerates them).
+
+**Phase 3 (Nutrient Engine Foundation): code complete and verified via
+Jest.** Deterministic condition-rules evaluator (`app/src/engine`) plus a
+mock `NutrientDataProvider` (`app/src/providers/mock`) covering 12
+representative foods. See `app/README.md` — "Engine notes" for the
+condition-rules content sourcing and the scoping decisions made (pattern
+rules deferred, floor rules capped at "caution").
+
+**Phase 4 (Recipe Corpus & Fit Evaluation UI): code complete and verified
+via Jest.** Seed `RecipeProvider` (`app/src/providers/mock`) with 15
+recipes, nested Cookbook browse/search UI (`CookbookStack`:
+CookbookHome -> RecipeList), and Recipe Detail wired into the Phase 3
+evaluator — shows per-condition fit/caution/conflict with the specific
+numeric fact behind each, and never collapses a cross-condition conflict
+into one answer (verified against the PRD's own worked example both
+directions). See `app/README.md` — "Recipe UI notes" for the two
+navigation/data-sourcing decisions made with the owner this phase.
+
+**Phase 5 (Food Tracker): code complete and verified via Jest.** Manual
+entry (restricted to the mock `NutrientDataProvider`'s 12-food catalog, so
+every entry stays evaluable — never a fabricated zero-nutrient guess) and
+recipe-based, portion-scaled logging, both writing to the `food_log`
+table Phase 1 already provisioned — **no new schema migration was
+needed**, this table's shape already anticipated Phase 5. Daily and
+rolling-7-day-average totals are evaluated against every active
+condition's thresholds via the unmodified Phase 3 evaluator (an aggregated
+total is just another `NutrientProfile` to it). At the owner's explicit
+request, the Tracker view builds out the design guide's full mockup
+(beyond the implementation plan's own smaller Phase 5 AC list): a
+consistency stat, a macro breakdown chart, and a vitamins/minerals grid
+against a new general-DRI reference table (with condition-specific rules
+always taking precedence when one applies), plus a placeholder
+plain-language recap — explicitly not a real LLM call, that's Phase 7. See
+`app/README.md` — "Tracker notes" for the three decisions made with the
+owner (mockup scope, the week-window definition, and the manual-entry
+scope tradeoff) and why `react-native-svg` was deliberately not added for
+the macro chart.
 
 ## Repo layout
 

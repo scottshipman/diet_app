@@ -1,0 +1,164 @@
+import { render, screen, fireEvent } from '@testing-library/react-native';
+import TrackerScreen from '../TrackerScreen';
+import type { FoodLogEntrySummary } from '../../../../data/foodLog';
+import type { NutrientProfile } from '../../../../engine/types';
+
+/**
+ * Same pattern as RecipeDetailScreen.test.tsx — TrackerScreen reads the
+ * real WatermelonDB singleton via data/activeConditions and data/foodLog,
+ * both mocked here to avoid the real native SQLiteAdapter under jest-expo.
+ * getTodayRange/getRollingWeekRange are left real (pure date math, no DB).
+ *
+ * `useFocusEffect` (unlike a plain `useEffect`) requires the component to
+ * be mounted inside a real navigator's focus-tracking context — not just a
+ * `NavigationContainer`, which RootNavigator.test.tsx already exercises
+ * end-to-end. For this standalone unit test, it's mocked down to a plain
+ * `useEffect` so TrackerScreen's own load-on-mount behavior can be tested
+ * in isolation, same as every other single-screen test in this repo.
+ */
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
+}));
+jest.mock('../../../../data', () => ({ database: {} }));
+jest.mock('../../../../data/activeConditions');
+jest.mock('../../../../data/foodLog', () => ({
+  ...jest.requireActual('../../../../data/foodLog'),
+  getFoodLogEntriesInRange: jest.fn(),
+  deleteFoodLogEntry: jest.fn(),
+}));
+
+import { getActiveConditionIds } from '../../../../data/activeConditions';
+import { deleteFoodLogEntry, getFoodLogEntriesInRange } from '../../../../data/foodLog';
+
+const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
+const mockedGetFoodLogEntriesInRange = getFoodLogEntriesInRange as jest.Mock;
+const mockedDeleteFoodLogEntry = deleteFoodLogEntry as jest.Mock;
+
+function profile(overrides: Partial<NutrientProfile> = {}): NutrientProfile {
+  return {
+    calories: 200,
+    sodiumMg: 100,
+    potassiumMg: 200,
+    phosphorusMg: 100,
+    saturatedFatG: 1,
+    transFatG: 0,
+    addedSugarG: 0,
+    fiberG: 2,
+    proteinG: 10,
+    omega3G: 0.1,
+    carbsG: 20,
+    fatG: 5,
+    ironMg: 1,
+    vitaminDMcg: 1,
+    calciumMg: 50,
+    containsArtificialDyes: false,
+    containsArtificialPreservatives: false,
+    containsAlcohol: false,
+    ...overrides,
+  };
+}
+
+function entry(overrides: Partial<FoodLogEntrySummary> = {}): FoodLogEntrySummary {
+  return {
+    id: 'entry-1',
+    loggedAt: new Date(),
+    mealSlot: 'breakfast',
+    source: 'manual',
+    description: 'Banana, 1 medium',
+    portionScale: 1,
+    profile: profile(),
+    ...overrides,
+  };
+}
+
+const mockNavigate = jest.fn();
+
+function renderScreen() {
+  return render(
+    <TrackerScreen
+      navigation={{ navigate: mockNavigate } as never}
+      route={{ key: 'Tracker', name: 'Tracker', params: undefined } as never}
+    />
+  );
+}
+
+describe('TrackerScreen', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedGetActiveConditionIds.mockResolvedValue([]);
+    mockedGetFoodLogEntriesInRange.mockResolvedValue([]);
+    mockedDeleteFoodLogEntry.mockResolvedValue(undefined);
+  });
+
+  it('shows an empty state and 0/7 consistency when nothing has been logged', async () => {
+    await renderScreen();
+
+    expect(await screen.findByText('Nothing logged yet today.')).toBeOnTheScreen();
+    expect(screen.getByText('0/7 days tracked')).toBeOnTheScreen();
+  });
+
+  it("lists today's logged entries with meal slot and calories", async () => {
+    mockedGetFoodLogEntriesInRange.mockResolvedValue([
+      entry({ description: 'Grilled Salmon & Quinoa Bowl', mealSlot: 'dinner', profile: profile({ calories: 420 }) }),
+    ]);
+    await renderScreen();
+
+    expect(await screen.findByText('Grilled Salmon & Quinoa Bowl')).toBeOnTheScreen();
+    expect(screen.getByText(/dinner · 420 kcal/)).toBeOnTheScreen();
+  });
+
+  it('computes daily totals against multiple active conditions and surfaces a real conflict (CKD sodium ceiling)', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue(['type2_diabetes', 'ckd']);
+    mockedGetFoodLogEntriesInRange.mockResolvedValue([
+      entry({ profile: profile({ sodiumMg: 2200, addedSugarG: 0 }) }),
+    ]);
+    await renderScreen();
+
+    expect(await screen.findByText(/Type 2 Diabetes \/ Prediabetes: Fits/)).toBeOnTheScreen();
+    expect(screen.getByText(/Chronic Kidney Disease \(CKD\): Conflict/)).toBeOnTheScreen();
+    // Appears twice by design: once as the pill's own worst-rule fact, once
+    // again inside the placeholder recap text (engine/recap.ts) — both are
+    // grounded in the same real evaluator output, not duplicated math.
+    expect(screen.getAllByText(/Sodium: 2200 exceeds the daily 2000 limit/).length).toBeGreaterThan(0);
+  });
+
+  it('switches between Day and Week totals via the segmented control', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
+    // An entry from 3 days ago only — outside today, inside the rolling week.
+    const threeDaysAgo = new Date();
+    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+    mockedGetFoodLogEntriesInRange.mockResolvedValue([
+      entry({ loggedAt: threeDaysAgo, profile: profile({ sodiumMg: 16100 }) }), // 2300/day average over 7 days
+    ]);
+    await renderScreen();
+
+    // Day view: today has no entries, so hypertension fits trivially.
+    expect(await screen.findByText(/Hypertension \(High Blood Pressure\): Fits/)).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByText('Week'));
+
+    // Week view: the 7-day rolling average hits the sodium ceiling exactly (caution boundary).
+    expect(await screen.findByText(/Hypertension \(High Blood Pressure\): Caution/)).toBeOnTheScreen();
+  });
+
+  it('deletes an entry and refreshes the list', async () => {
+    mockedGetFoodLogEntriesInRange.mockResolvedValueOnce([entry({ id: 'to-delete' })]).mockResolvedValueOnce([]);
+    await renderScreen();
+
+    await screen.findByText('Banana, 1 medium');
+    await fireEvent.press(screen.getByText('Remove'));
+
+    expect(mockedDeleteFoodLogEntry).toHaveBeenCalledWith({}, 'to-delete');
+    expect(await screen.findByText('Nothing logged yet today.')).toBeOnTheScreen();
+  });
+
+  it('navigates to AddLogEntry when "+ Add entry" is pressed', async () => {
+    await renderScreen();
+    await screen.findByText('Nothing logged yet today.');
+
+    await fireEvent.press(screen.getByText('+ Add entry'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('AddLogEntry');
+  });
+});

@@ -1,0 +1,226 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { database } from '../../../data';
+import { getUserConditionSelections, saveUserConditionSelections } from '../../../data/userConditions';
+import type { UserConditionSelection } from '../../../data/userConditions';
+import { conditions as conditionCatalog } from '../../../content';
+import type { ConditionCategory, ConditionId } from '../../../engine/types';
+
+const MAX_CONDITIONS = 5;
+
+/** Display grouping per the design guide §1.1 — "Renal/Hepatic" is shown
+ * as one group even though the catalog stores renal/hepatic separately. */
+const DISPLAY_GROUPS: { label: string; categories: ConditionCategory[] }[] = [
+  { label: 'Cardiometabolic', categories: ['cardiometabolic'] },
+  { label: 'Weight', categories: ['weight'] },
+  { label: 'Renal/Hepatic', categories: ['renal', 'hepatic'] },
+  { label: 'Mental Health', categories: ['mental_health'] },
+];
+
+const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
+
+export interface ConditionPickerProps {
+  onComplete: () => void;
+  submitLabel: string;
+}
+
+export default function ConditionPicker({ onComplete, submitLabel }: ConditionPickerProps) {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [selections, setSelections] = useState<UserConditionSelection[]>([]);
+  const [pendingConditionId, setPendingConditionId] = useState<ConditionId | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getUserConditionSelections(database).then((result) => {
+      if (!cancelled) {
+        setSelections(result);
+        setLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const isSelected = (id: ConditionId) => selections.some((s) => s.conditionId === id);
+
+  function removeCondition(id: ConditionId) {
+    setSelections((prev) => prev.filter((s) => s.conditionId !== id));
+    if (pendingConditionId) {
+      setPendingConditionId(null);
+    }
+  }
+
+  function addCondition(id: ConditionId) {
+    setSelections((prev) => [...prev, { conditionId: id }]);
+  }
+
+  function swapIn(targetId: ConditionId, incomingId: ConditionId) {
+    setSelections((prev) => [...prev.filter((s) => s.conditionId !== targetId), { conditionId: incomingId }]);
+    setPendingConditionId(null);
+  }
+
+  function updateNotes(id: ConditionId, notes: string) {
+    setSelections((prev) => prev.map((s) => (s.conditionId === id ? { ...s, notes } : s)));
+  }
+
+  function handleChipPress(id: ConditionId) {
+    if (isSelected(id)) {
+      if (pendingConditionId) {
+        swapIn(id, pendingConditionId);
+      } else {
+        removeCondition(id);
+      }
+      return;
+    }
+
+    // Unselected chip pressed.
+    if (selections.length < MAX_CONDITIONS) {
+      addCondition(id);
+      return;
+    }
+
+    // Already at the cap of 5 — enter (or switch) the deprioritize prompt
+    // rather than silently dropping an existing selection, per PRD Story 1.
+    setPendingConditionId(id);
+  }
+
+  async function handleSave() {
+    setSaving(true);
+    await saveUserConditionSelections(database, selections);
+    setSaving(false);
+    onComplete();
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
+  const pendingConditionName = pendingConditionId ? conditionNameById.get(pendingConditionId) : null;
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Text style={styles.heading}>Conditions</Text>
+      <Text style={styles.subheading}>Select up to {MAX_CONDITIONS} conditions.</Text>
+
+      {pendingConditionId && (
+        <View style={styles.promptBanner}>
+          <Text style={styles.promptText}>
+            You have {MAX_CONDITIONS} conditions selected. Tap one below to replace it with {pendingConditionName}.
+          </Text>
+          <Pressable onPress={() => setPendingConditionId(null)}>
+            <Text style={styles.promptCancel}>Cancel</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {selections.length > 0 && (
+        <View style={styles.selectedSection}>
+          <Text style={styles.selectedHeading}>
+            Selected ({selections.length}/{MAX_CONDITIONS})
+          </Text>
+          {selections.map((selection) => (
+            <View key={selection.conditionId} style={styles.selectedRow}>
+              <View style={styles.selectedRowHeader}>
+                <Text style={styles.selectedName}>{conditionNameById.get(selection.conditionId)}</Text>
+                <Pressable onPress={() => removeCondition(selection.conditionId)}>
+                  <Text style={styles.removeLink}>Remove</Text>
+                </Pressable>
+              </View>
+              <TextInput
+                style={styles.notesInput}
+                placeholder="Add a note (optional)"
+                value={selection.notes ?? ''}
+                onChangeText={(text) => updateNotes(selection.conditionId, text)}
+              />
+            </View>
+          ))}
+        </View>
+      )}
+
+      {DISPLAY_GROUPS.map((group) => {
+        const groupConditions = conditionCatalog.filter((c) => group.categories.includes(c.category));
+        if (groupConditions.length === 0) {
+          return null;
+        }
+        return (
+          <View key={group.label} style={styles.group}>
+            <Text style={styles.groupHeading}>{group.label}</Text>
+            <View style={styles.chipRow}>
+              {groupConditions.map((condition) => {
+                const selected = isSelected(condition.id as ConditionId);
+                return (
+                  <Pressable
+                    key={condition.id}
+                    style={[styles.chip, selected && styles.chipSelected]}
+                    onPress={() => handleChipPress(condition.id as ConditionId)}
+                  >
+                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{condition.name}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        );
+      })}
+
+      <Pressable style={styles.submitButton} onPress={handleSave} disabled={saving}>
+        <Text style={styles.submitButtonText}>{saving ? 'Saving…' : submitLabel}</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: { padding: 20 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  heading: { fontSize: 22, fontWeight: '600', marginBottom: 4 },
+  subheading: { fontSize: 14, opacity: 0.7, marginBottom: 16 },
+  promptBanner: { backgroundColor: '#FEF3C7', borderRadius: 8, padding: 12, marginBottom: 16, gap: 8 },
+  promptText: { fontSize: 14, color: '#92400E' },
+  promptCancel: { fontSize: 14, fontWeight: '600', color: '#92400E' },
+  selectedSection: { marginBottom: 20 },
+  selectedHeading: { fontSize: 16, fontWeight: '600', marginBottom: 8 },
+  selectedRow: { marginBottom: 10 },
+  selectedRowHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  selectedName: { fontSize: 15, fontWeight: '500' },
+  removeLink: { fontSize: 13, color: '#DC2626' },
+  notesInput: {
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginTop: 4,
+    fontSize: 13,
+  },
+  group: { marginBottom: 16 },
+  groupHeading: { fontSize: 15, fontWeight: '600', marginBottom: 8, opacity: 0.8 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    backgroundColor: '#FFFFFF',
+  },
+  chipSelected: { backgroundColor: '#2FA84F', borderColor: '#2FA84F' },
+  chipText: { fontSize: 14 },
+  chipTextSelected: { color: '#FFFFFF', fontWeight: '600' },
+  submitButton: {
+    marginTop: 12,
+    paddingVertical: 14,
+    borderRadius: 8,
+    backgroundColor: '#111827',
+    alignItems: 'center',
+  },
+  submitButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+});

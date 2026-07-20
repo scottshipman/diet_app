@@ -11,6 +11,8 @@ import {
   FoodLogEntry,
   RecipeCacheEntry,
   NutrientCacheEntry,
+  NotificationPreferences,
+  FoodPreferences,
 } from './models';
 
 const modelClasses = [
@@ -21,6 +23,8 @@ const modelClasses = [
   FoodLogEntry,
   RecipeCacheEntry,
   NutrientCacheEntry,
+  NotificationPreferences,
+  FoodPreferences,
 ];
 
 /**

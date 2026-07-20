@@ -3,7 +3,8 @@
  *  - "data": plain Node, no RN Haste platform resolution — so WatermelonDB's
  *    SQLiteAdapter resolves to its Node/better-sqlite3 build (index.js), not
  *    index.native.js (which expects a real native module that doesn't exist
- *    under Jest). Covers src/data and src/engine — pure logic, no RN imports.
+ *    under Jest). Covers src/data, src/engine, src/providers, and
+ *    src/content — pure logic, no RN imports.
  *  - "app": jest-expo preset (RN environment + component rendering) for
  *    everything else, once component tests exist.
  */
@@ -12,7 +13,12 @@ module.exports = {
     {
       displayName: 'data',
       testEnvironment: 'node',
-      testMatch: ['<rootDir>/src/data/**/*.test.ts', '<rootDir>/src/engine/**/*.test.ts'],
+      testMatch: [
+        '<rootDir>/src/data/**/*.test.ts',
+        '<rootDir>/src/engine/**/*.test.ts',
+        '<rootDir>/src/providers/**/*.test.ts',
+        '<rootDir>/src/content/**/*.test.ts',
+      ],
       transform: {
         '^.+\\.tsx?$': ['babel-jest', { configFile: require.resolve('./babel.config.js') }],
       },

@@ -2,7 +2,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
 import PlannerScreen from '../domains/planner/screens/PlannerScreen';
 import TrackerScreen from '../domains/tracker/screens/TrackerScreen';
-import CookbookScreen from '../domains/recipes/screens/CookbookScreen';
+import CookbookStack from './CookbookStack';
 import ProgressScreen from '../domains/gamification/screens/ProgressScreen';
 import SettingsStack from './SettingsStack';
 import type { MainTabParamList } from './types';
@@ -15,7 +15,7 @@ export default function MainTabs() {
     <Tab.Navigator initialRouteName="Planner">
       <Tab.Screen name="Planner" component={PlannerScreen} />
       <Tab.Screen name="Tracker" component={TrackerScreen} />
-      <Tab.Screen name="Cookbook" component={CookbookScreen} />
+      <Tab.Screen name="Cookbook" component={CookbookStack} options={{ title: 'Cookbook', headerShown: false }} />
       <Tab.Screen name="Progress" component={ProgressScreen} />
       <Tab.Screen name="SettingsTab" component={SettingsStack} options={{ title: 'Settings', headerShown: false }} />
     </Tab.Navigator>

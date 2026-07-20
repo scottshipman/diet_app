@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { database } from '../../../data';
+import { getUserConditionSelections } from '../../../data/userConditions';
+import { getUserSymptomEntries } from '../../../data/userSymptoms';
+import { getFoodPreferences } from '../../../data/foodPreferences';
+import type { FoodPreferencesData } from '../../../data/foodPreferences';
+import { getNotificationPreferences } from '../../../data/notificationPreferences';
+import type { NotificationPreferencesData } from '../../../data/notificationPreferences';
+import {
+  ALLERGY_OPTIONS,
+  COOKING_TIME_OPTIONS,
+  DIETARY_PATTERN_OPTIONS,
+  EQUIPMENT_OPTIONS,
+  conditions as conditionCatalog,
+  symptomLibrary,
+} from '../../../content';
+import type { OnboardingStackScreenProps } from '../../../navigation/types';
+
+type Props = OnboardingStackScreenProps<'Summary'>;
+
+const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
+const symptomNameById = new Map(symptomLibrary.map((s) => [s.id, s.name]));
+const dietaryPatternLabelById = new Map(DIETARY_PATTERN_OPTIONS.map((o) => [o.value, o.label]));
+const allergyLabelById = new Map(ALLERGY_OPTIONS.map((o) => [o.value, o.label]));
+const cookingTimeLabelById = new Map(COOKING_TIME_OPTIONS.map((o) => [o.value, o.label]));
+const equipmentLabelById = new Map(EQUIPMENT_OPTIONS.map((o) => [o.value, o.label]));
+
+const DAY_LABEL: Record<string, string> = {
+  sunday: 'Sunday',
+  monday: 'Monday',
+  tuesday: 'Tuesday',
+  wednesday: 'Wednesday',
+  thursday: 'Thursday',
+  friday: 'Friday',
+  saturday: 'Saturday',
+};
+
+function formatFoodPreferencesRecap(prefs: FoodPreferencesData | null): string {
+  if (!prefs) {
+    return 'Not set yet.';
+  }
+  const parts: string[] = [];
+  if (prefs.dietaryPattern) {
+    parts.push(dietaryPatternLabelById.get(prefs.dietaryPattern) ?? prefs.dietaryPattern);
+  }
+  if (prefs.allergies.length > 0) {
+    parts.push(`Avoiding: ${prefs.allergies.map((a) => allergyLabelById.get(a) ?? a).join(', ')}`);
+  }
+  if (prefs.dislikedIngredients.length > 0) {
+    parts.push(`Dislikes: ${prefs.dislikedIngredients.join(', ')}`);
+  }
+  if (prefs.cookingTimePreference) {
+    parts.push(cookingTimeLabelById.get(prefs.cookingTimePreference) ?? prefs.cookingTimePreference);
+  }
+  if (prefs.equipment.length > 0) {
+    parts.push(`Equipment: ${prefs.equipment.map((e) => equipmentLabelById.get(e) ?? e).join(', ')}`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : 'Nothing set — skipped.';
+}
+
+function formatNotificationRecap(prefs: NotificationPreferencesData | null): string {
+  if (!prefs) {
+    return 'Not set yet.';
+  }
+  const day = DAY_LABEL[prefs.weeklyReminderDay] ?? prefs.weeklyReminderDay;
+  const checkIns = prefs.mealCheckInsEnabled
+    ? `Meal check-ins on (${prefs.mealCheckInGranularity === 'digest' ? 'once a day' : 'per meal'}).`
+    : 'Meal check-ins off.';
+  return `Weekly reminder: ${day} at ${prefs.weeklyReminderTime}. ${checkIns}`;
+}
+
+/** Plain-language recap with edit links back to any step, per the design guide §1.1, step 6. */
+export default function OnboardingSummaryScreen({ navigation }: Props) {
+  const [loading, setLoading] = useState(true);
+  const [conditionNames, setConditionNames] = useState<string[]>([]);
+  const [symptomNames, setSymptomNames] = useState<string[]>([]);
+  const [foodPreferencesRecap, setFoodPreferencesRecap] = useState('');
+  const [notificationRecap, setNotificationRecap] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      getUserConditionSelections(database),
+      getUserSymptomEntries(database),
+      getFoodPreferences(database),
+      getNotificationPreferences(database),
+    ]).then(([conditionSelections, symptomEntries, foodPreferences, notificationPreferences]) => {
+      if (!cancelled) {
+        setConditionNames(
+          conditionSelections.map((s) => conditionNameById.get(s.conditionId) ?? s.conditionId)
+        );
+        setSymptomNames(symptomEntries.map((e) => symptomNameById.get(e.symptomId) ?? e.symptomId));
+        setFoodPreferencesRecap(formatFoodPreferencesRecap(foodPreferences));
+        setNotificationRecap(formatNotificationRecap(notificationPreferences));
+        setLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Text style={styles.heading}>You’re all set</Text>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionHeading}>Conditions</Text>
+          <Pressable onPress={() => navigation.navigate('Conditions')}>
+            <Text style={styles.editLink}>Edit</Text>
+          </Pressable>
+        </View>
+        <Text style={styles.recap}>
+          {conditionNames.length > 0 ? conditionNames.join(', ') : 'No conditions selected yet.'}
+        </Text>
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionHeading}>Symptoms</Text>
+          <Pressable onPress={() => navigation.navigate('Symptoms')}>
+            <Text style={styles.editLink}>Edit</Text>
+          </Pressable>
+        </View>
+        <Text style={styles.recap}>{symptomNames.length > 0 ? symptomNames.join(', ') : 'No symptoms logged.'}</Text>
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionHeading}>Food preferences</Text>
+          <Pressable onPress={() => navigation.navigate('FoodPreferences')}>
+            <Text style={styles.editLink}>Edit</Text>
+          </Pressable>
+        </View>
+        <Text style={styles.recap}>{foodPreferencesRecap}</Text>
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionHeading}>Notifications</Text>
+          <Pressable onPress={() => navigation.navigate('NotificationPreferences')}>
+            <Text style={styles.editLink}>Edit</Text>
+          </Pressable>
+        </View>
+        <Text style={styles.recap}>{notificationRecap}</Text>
+      </View>
+
+      <Pressable style={styles.finishButton} onPress={() => navigation.navigate('Main')}>
+        <Text style={styles.finishButtonText}>Finish</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: { padding: 20 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  heading: { fontSize: 22, fontWeight: '600', marginBottom: 20 },
+  section: { marginBottom: 20 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  sectionHeading: { fontSize: 16, fontWeight: '600' },
+  editLink: { fontSize: 14, color: '#2563EB' },
+  recap: { fontSize: 15, opacity: 0.8 },
+  finishButton: { marginTop: 12, paddingVertical: 14, borderRadius: 8, backgroundColor: '#111827', alignItems: 'center' },
+  finishButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+});

@@ -8,7 +8,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
  * src/data/migrations.ts) instead of editing existing table shapes in place.
  */
 export const schema = appSchema({
-  version: 1,
+  version: 3,
   tables: [
     // Reference/catalog tables mirroring the bundled condition-rules and
     // symptom-nutrient JSON (src/content) into queryable local rows.
@@ -90,6 +90,41 @@ export const schema = appSchema({
         { name: 'description', type: 'string' },
         { name: 'data_json', type: 'string' },
         { name: 'cached_at', type: 'number' },
+      ],
+    }),
+
+    // Singleton table (Phase 2, v2): at most one row. No hardcoded default
+    // for the weekly reminder day/time, per the design guide's explicit
+    // "user-configurable, no default" requirement — the row simply doesn't
+    // exist until onboarding's notification-preferences step writes it.
+    tableSchema({
+      name: 'notification_preferences',
+      columns: [
+        { name: 'weekly_reminder_day', type: 'string' },
+        { name: 'weekly_reminder_time', type: 'string' },
+        { name: 'meal_check_ins_enabled', type: 'boolean' },
+        { name: 'meal_check_in_granularity', type: 'string' },
+        { name: 'created_at', type: 'number' },
+        { name: 'updated_at', type: 'number' },
+      ],
+    }),
+
+    // Singleton table (Phase 2, v3). Every field is optional/skippable —
+    // unlike notification_preferences, nothing here has a "no default"
+    // requirement in the design guide, so the whole step is skippable.
+    // Array-valued fields (allergies/dislikedIngredients/equipment) use
+    // WatermelonDB's @json field decorator (see the model) rather than
+    // hand-rolled JSON.stringify/parse.
+    tableSchema({
+      name: 'food_preferences',
+      columns: [
+        { name: 'dietary_pattern', type: 'string', isOptional: true },
+        { name: 'allergies_json', type: 'string', isOptional: true },
+        { name: 'disliked_ingredients_json', type: 'string', isOptional: true },
+        { name: 'cooking_time_preference', type: 'string', isOptional: true },
+        { name: 'equipment_json', type: 'string', isOptional: true },
+        { name: 'created_at', type: 'number' },
+        { name: 'updated_at', type: 'number' },
       ],
     }),
   ],

@@ -1,0 +1,69 @@
+import { render, screen } from '@testing-library/react-native';
+import RecipeDetailScreen from '../RecipeDetailScreen';
+
+/**
+ * See app/README.md "Testing" — RecipeDetailScreen reads the real
+ * WatermelonDB singleton via data/activeConditions, which must be mocked
+ * under jest-expo to avoid triggering the real native SQLiteAdapter setup.
+ */
+jest.mock('../../../../data', () => ({ database: {} }));
+jest.mock('../../../../data/activeConditions');
+
+import { getActiveConditionIds } from '../../../../data/activeConditions';
+
+const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
+
+function renderScreen(recipeId?: string) {
+  const route = { key: 'RecipeDetail', name: 'RecipeDetail', params: recipeId ? { recipeId } : undefined };
+  return render(<RecipeDetailScreen route={route as never} navigation={{} as never} />);
+}
+
+describe('RecipeDetailScreen', () => {
+  beforeEach(() => {
+    mockedGetActiveConditionIds.mockReset();
+  });
+
+  it('shows a not-found state for an unknown recipe id', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue([]);
+    await renderScreen('not-a-real-recipe');
+
+    expect(await screen.findByText('Recipe not found')).toBeOnTheScreen();
+  });
+
+  it('renders full recipe content for a known id', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue([]);
+    await renderScreen('turkey-chili');
+
+    expect(await screen.findByText('Turkey Chili')).toBeOnTheScreen();
+    expect(screen.getByText(/Ground turkey chili/)).toBeOnTheScreen();
+    expect(screen.getByText('• 1 lb ground turkey')).toBeOnTheScreen();
+    expect(screen.getByText(/1\. Brown turkey/)).toBeOnTheScreen();
+  });
+
+  it('shows an empty state instead of fit status when no conditions are active', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue([]);
+    await renderScreen('turkey-chili');
+
+    expect(await screen.findByText(/Add your conditions in Settings/)).toBeOnTheScreen();
+  });
+
+  it('surfaces a genuine cross-condition conflict at the UI layer, not collapsed to one answer', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue(['type2_diabetes', 'ckd']);
+    await renderScreen('homestyle-miso-ramen-bowl');
+
+    // Per PRD Story 2's own example: fits one active condition, conflicts
+    // with another, both facts shown in the same screen at once.
+    expect(await screen.findByText(/Type 2 Diabetes \/ Prediabetes: Fits/)).toBeOnTheScreen();
+    expect(screen.getByText(/Chronic Kidney Disease \(CKD\): Conflict/)).toBeOnTheScreen();
+
+    // The specific numeric fact behind the conflict is shown, not just the flag.
+    expect(screen.getByText(/Sodium: 2600 exceeds the daily 2000 limit/)).toBeOnTheScreen();
+  });
+
+  it('shows a "fits" recipe cleanly against a single active condition', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
+    await renderScreen('grilled-salmon-quinoa-bowl');
+
+    expect(await screen.findByText(/Hypertension \(High Blood Pressure\): Fits/)).toBeOnTheScreen();
+  });
+});

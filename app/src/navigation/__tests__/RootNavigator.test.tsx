@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import RootNavigator from '../RootNavigator';
 
 /**
@@ -9,48 +9,215 @@ import RootNavigator from '../RootNavigator';
  * been visited. Presses on short labels are still fine at the moment
  * they're pressed, because React Navigation lazy-mounts unvisited tabs/
  * stack screens, so only one instance of the label exists at press time.
+ *
+ * Every screen that touches WatermelonDB (RecipeDetailScreen,
+ * ConditionPicker, SymptomChecklist, FoodPreferencesForm,
+ * NotificationPreferencesForm, OnboardingSummaryScreen, TrackerScreen,
+ * AddLogEntryScreen, and RootNavigator's own onboarding-complete check) is
+ * reachable somewhere in this tree, so all data modules are mocked here —
+ * the same RN-Haste-resolution problem documented in app/README.md
+ * "Testing". Business-rule-level behavior (cap-of-5 deprioritize,
+ * severity/frequency mapping, cross-condition conflict rendering, the
+ * notification form's required-day/time gating) has its own dedicated
+ * component tests; this file only proves the navigation wiring itself.
  */
+jest.mock('../../data', () => ({ database: {} }));
+jest.mock('../../data/activeConditions');
+jest.mock('../../data/onboardingStatus');
+jest.mock('../../data/userConditions');
+jest.mock('../../data/userSymptoms');
+jest.mock('../../data/foodPreferences');
+jest.mock('../../data/notificationPreferences');
+// Partial mock, not a blanket auto-mock: getTodayRange/getRollingWeekRange
+// are pure date math (no DB access) that TrackerScreen relies on to
+// actually run — only the DB-touching functions need mocking here.
+jest.mock('../../data/foodLog', () => ({
+  ...jest.requireActual('../../data/foodLog'),
+  getFoodLogEntriesInRange: jest.fn(),
+  deleteFoodLogEntry: jest.fn(),
+  logManualFoodEntry: jest.fn(),
+  logRecipeEntry: jest.fn(),
+}));
+
+import { getActiveConditionIds } from '../../data/activeConditions';
+import { hasCompletedOnboarding } from '../../data/onboardingStatus';
+import { getUserConditionSelections, saveUserConditionSelections } from '../../data/userConditions';
+import { getUserSymptomEntries, saveUserSymptomEntries } from '../../data/userSymptoms';
+import { getFoodPreferences, saveFoodPreferences } from '../../data/foodPreferences';
+import { getNotificationPreferences, saveNotificationPreferences } from '../../data/notificationPreferences';
+import { getFoodLogEntriesInRange, logManualFoodEntry } from '../../data/foodLog';
+
+const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
+const mockedHasCompletedOnboarding = hasCompletedOnboarding as jest.Mock;
+const mockedGetUserConditionSelections = getUserConditionSelections as jest.Mock;
+const mockedSaveUserConditionSelections = saveUserConditionSelections as jest.Mock;
+const mockedGetUserSymptomEntries = getUserSymptomEntries as jest.Mock;
+const mockedSaveUserSymptomEntries = saveUserSymptomEntries as jest.Mock;
+const mockedGetFoodPreferences = getFoodPreferences as jest.Mock;
+const mockedSaveFoodPreferences = saveFoodPreferences as jest.Mock;
+const mockedGetNotificationPreferences = getNotificationPreferences as jest.Mock;
+const mockedSaveNotificationPreferences = saveNotificationPreferences as jest.Mock;
+const mockedGetFoodLogEntriesInRange = getFoodLogEntriesInRange as jest.Mock;
+const mockedLogManualFoodEntry = logManualFoodEntry as jest.Mock;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockedGetActiveConditionIds.mockResolvedValue([]);
+  // Most tests below only care about the Main tab tree, not onboarding
+  // itself, so default to "already onboarded" and let the two dedicated
+  // onboarding tests override this to false.
+  mockedHasCompletedOnboarding.mockResolvedValue(true);
+  mockedGetUserConditionSelections.mockResolvedValue([]);
+  mockedSaveUserConditionSelections.mockResolvedValue(undefined);
+  mockedGetUserSymptomEntries.mockResolvedValue([]);
+  mockedSaveUserSymptomEntries.mockResolvedValue(undefined);
+  mockedGetFoodPreferences.mockResolvedValue(null);
+  mockedSaveFoodPreferences.mockResolvedValue(undefined);
+  mockedGetNotificationPreferences.mockResolvedValue(null);
+  mockedSaveNotificationPreferences.mockResolvedValue(undefined);
+  mockedGetFoodLogEntriesInRange.mockResolvedValue([]);
+  mockedLogManualFoodEntry.mockResolvedValue(undefined);
+});
+
 describe('RootNavigator', () => {
-  it('starts on Onboarding and enters the tab bar on Main', async () => {
+  it('shows the onboarding wizard when onboarding is not yet complete', async () => {
+    mockedHasCompletedOnboarding.mockResolvedValue(false);
     await render(<RootNavigator />);
 
-    expect(screen.getByText(/Condition \+ symptom capture/)).toBeOnTheScreen();
+    expect(await screen.findByText('Welcome')).toBeOnTheScreen();
+  });
 
-    fireEvent.press(screen.getByText('Enter app'));
+  it('skips straight to Main when onboarding is already complete', async () => {
+    mockedHasCompletedOnboarding.mockResolvedValue(true);
+    await render(<RootNavigator />);
+
+    expect(await screen.findByText(/weekly grid/)).toBeOnTheScreen();
+    expect(screen.queryByText('Welcome')).toBeNull();
+  });
+
+  it('walks through the full onboarding wizard: Welcome -> Conditions -> Symptoms -> FoodPreferences -> Notifications -> Summary -> Main', async () => {
+    mockedHasCompletedOnboarding.mockResolvedValue(false);
+    await render(<RootNavigator />);
+    await screen.findByText('Welcome');
+
+    await fireEvent.press(screen.getByText('Get started'));
+    await screen.findByText('Conditions');
+    await fireEvent.press(screen.getByText('Next'));
+
+    await screen.findByText('Symptoms');
+    await fireEvent.press(screen.getByText('Next'));
+
+    await screen.findByText('Food preferences');
+    // Keep the mocked getters in sync with what's "saved", the same way
+    // the real DB-backed functions would behave, so the Summary screen's
+    // recap reflects each step's choice rather than the beforeEach default.
+    mockedSaveFoodPreferences.mockImplementation(async (_db, prefs) => {
+      mockedGetFoodPreferences.mockResolvedValue(prefs);
+    });
+    await fireEvent.press(screen.getByText('Vegan'));
+    await fireEvent.press(screen.getByText('Next'));
+
+    await screen.findByText('Notifications');
+    mockedSaveNotificationPreferences.mockImplementation(async (_db, prefs) => {
+      mockedGetNotificationPreferences.mockResolvedValue(prefs);
+    });
+    await fireEvent.press(screen.getByText('Sun'));
+    await fireEvent.press(screen.getByText('Evening (6:00 PM)'));
+    await fireEvent.press(screen.getByText('Next'));
+
+    expect(await screen.findByText('No conditions selected yet.')).toBeOnTheScreen();
+    expect(screen.getByText('No symptoms logged.')).toBeOnTheScreen();
+    // Not asserting the food-preferences recap text itself here — "Vegan"
+    // is also a still-mounted chip label on the previous stack screen
+    // (native-stack keeps pushed screens mounted), so it's ambiguous here.
+    // Covered precisely by FoodPreferencesForm.test.tsx instead.
+    expect(screen.getByText(/Weekly reminder: Sunday at 18:00/)).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByText('Finish'));
     expect(await screen.findByText(/weekly grid/)).toBeOnTheScreen();
   });
 
   it.each([
-    ['Tracker', /Running summary panel/],
+    ['Tracker', /Nothing logged yet today/],
     ['Cookbook', /Saved recipes/],
     ['Progress', /badge case/],
   ])('navigates from Planner to the %s tab', async (tabLabel, bodyPattern) => {
     await render(<RootNavigator />);
-    fireEvent.press(screen.getByText('Enter app'));
     await screen.findByText(/weekly grid/);
 
-    fireEvent.press(screen.getByText(tabLabel));
+    await fireEvent.press(screen.getByText(tabLabel));
     expect(await screen.findByText(bodyPattern)).toBeOnTheScreen();
   });
 
-  it('navigates Settings tab -> Conditions and Symptoms editors', async () => {
+  it('navigates Settings tab -> Conditions, Symptoms, Food preferences, and Notifications editors', async () => {
+    mockedGetUserConditionSelections.mockResolvedValue([{ conditionId: 'ckd' }]);
     await render(<RootNavigator />);
-    fireEvent.press(screen.getByText('Enter app'));
     await screen.findByText(/weekly grid/);
 
-    fireEvent.press(screen.getByText('Settings'));
+    await fireEvent.press(screen.getByText('Settings'));
     expect(await screen.findByText(/HSA\/FSA doc/)).toBeOnTheScreen();
 
-    fireEvent.press(screen.getByText('Conditions'));
-    expect(await screen.findByText(/Condition picker/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Conditions'));
+    expect(await screen.findByText('Selected (1/5)')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Save'));
+
+    // Back on SettingsHome — these link labels are unique here, unlike
+    // "Settings" (which is also the tab-bar button and header title
+    // simultaneously once this screen is mounted).
+    await fireEvent.press(await screen.findByText('Food preferences'));
+    expect(await screen.findByText('Dietary pattern')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Save'));
+
+    await fireEvent.press(await screen.findByText('Notifications'));
+    expect(await screen.findByText('Pick a day and time for the weekly reminder to continue.')).toBeOnTheScreen();
   });
 
-  it('navigates to Recipe Detail with a route param from Planner', async () => {
+  it('navigates to Recipe Detail with a route param from Planner, showing real recipe content', async () => {
     await render(<RootNavigator />);
-    fireEvent.press(screen.getByText('Enter app'));
     await screen.findByText(/weekly grid/);
 
-    fireEvent.press(screen.getByText('View sample recipe detail'));
-    expect(await screen.findByText(/sample-recipe/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('View sample recipe detail'));
+    expect(await screen.findByText('Grilled Salmon & Quinoa Bowl')).toBeOnTheScreen();
+    // No active conditions (mocked to []) -> the empty state, not a crash.
+    expect(await screen.findByText(/Add your conditions in Settings/)).toBeOnTheScreen();
+  });
+
+  it('browses from Cookbook -> RecipeList -> RecipeDetail (Phase 4 nested stack)', async () => {
+    await render(<RootNavigator />);
+    await screen.findByText(/weekly grid/);
+
+    await fireEvent.press(screen.getByText('Cookbook'));
+    await screen.findByText(/Saved recipes/);
+
+    await fireEvent.press(screen.getByText('Browse recipes'));
+    const searchInput = await screen.findByLabelText('Search recipes');
+
+    await fireEvent.changeText(searchInput, 'Turkey Chili');
+    await fireEvent.press(await screen.findByText('Turkey Chili'));
+
+    expect(await screen.findByText(/Ground turkey chili/)).toBeOnTheScreen();
+  });
+
+  it('logs a manual food entry from Tracker -> Add Entry (Phase 5), root-level overlay like Recipe Detail', async () => {
+    await render(<RootNavigator />);
+    await screen.findByText(/weekly grid/);
+
+    await fireEvent.press(screen.getByText('Tracker'));
+    await screen.findByText(/Nothing logged yet today/);
+
+    await fireEvent.press(screen.getByText('+ Add entry'));
+    const searchInput = await screen.findByLabelText('Search foods');
+    await fireEvent.changeText(searchInput, 'Banana');
+    await fireEvent.press(await screen.findByText('Banana, 1 medium'));
+
+    expect(await screen.findByText('Log entry')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Log entry'));
+
+    expect(mockedLogManualFoodEntry).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ foodName: 'Banana, 1 medium', mealSlot: 'breakfast', portionScale: 1 })
+    );
+    // navigation.goBack() lands us back on the Tracker tab.
+    expect(await screen.findByText("Today's meals")).toBeOnTheScreen();
   });
 });

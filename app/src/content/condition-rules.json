@@ -1,0 +1,225 @@
+{
+  "contentVersion": 1,
+  "_disclaimer": "Numeric thresholds are sourced from published, publicly available clinical guidelines (AHA, FDA, NKF/KDOQI, NIH ODS) as engineering judgment for MVP development, per an explicit owner decision on 2026-07-19 (no PRD-supplied numeric values, no contracted RD yet). Per PRD §3's own evaluation strategy, the condition-rules table must be reviewed by a contracted Registered Dietitian at launch and at each new condition addition — treat every value here as provisional until that review happens. See app/README.md 'Engine notes' for the full reasoning and citation list.",
+  "conditions": [
+    { "id": "hypertension", "name": "Hypertension (High Blood Pressure)", "category": "cardiometabolic" },
+    { "id": "hyperlipidemia", "name": "Hyperlipidemia (High Cholesterol)", "category": "cardiometabolic" },
+    { "id": "type2_diabetes", "name": "Type 2 Diabetes / Prediabetes", "category": "cardiometabolic" },
+    { "id": "obesity_weight_management", "name": "Obesity / Weight Management", "category": "weight" },
+    { "id": "ckd", "name": "Chronic Kidney Disease (CKD)", "category": "renal" },
+    { "id": "nafld", "name": "Liver Disease (NAFLD / Fatty Liver)", "category": "hepatic" },
+    { "id": "adhd", "name": "ADHD", "category": "mental_health" }
+  ],
+  "rules": [
+    {
+      "id": "hypertension_sodium_ceiling",
+      "conditionId": "hypertension",
+      "type": "ceiling",
+      "label": "Sodium",
+      "nutrient": "sodiumMg",
+      "dailyLimit": 2300,
+      "cautionAbovePct": 0.8,
+      "evidenceStrength": "strong",
+      "source": "American Heart Association: general sodium upper limit, 2,300mg/day (AHA also recommends an ideal limit of 1,500mg/day for most adults, especially with hypertension)."
+    },
+
+    {
+      "id": "hyperlipidemia_saturated_fat_ceiling",
+      "conditionId": "hyperlipidemia",
+      "type": "ceiling",
+      "label": "Saturated fat",
+      "nutrient": "saturatedFatG",
+      "dailyLimit": 13,
+      "cautionAbovePct": 0.8,
+      "evidenceStrength": "strong",
+      "source": "American Heart Association: saturated fat <6% of daily calories on a 2,000kcal reference diet (~13g/day)."
+    },
+    {
+      "id": "hyperlipidemia_trans_fat_ceiling",
+      "conditionId": "hyperlipidemia",
+      "type": "ceiling",
+      "label": "Trans fat",
+      "nutrient": "transFatG",
+      "dailyLimit": 2,
+      "cautionAbovePct": 0.5,
+      "evidenceStrength": "strong",
+      "source": "American Heart Association: keep trans fat intake as low as possible; no safe threshold, so a conservative practical ceiling is used with an early caution point.",
+      "note": "AHA guidance is 'as low as possible' rather than a specific gram limit — 2g/day is a conservative practical ceiling, not a cited AHA number."
+    },
+    {
+      "id": "hyperlipidemia_fiber_floor",
+      "conditionId": "hyperlipidemia",
+      "type": "floor",
+      "label": "Fiber",
+      "nutrient": "fiberG",
+      "dailyTarget": 28,
+      "meaningfulContributionPct": 0.15,
+      "evidenceStrength": "strong",
+      "source": "Dietary Guidelines for Americans / American Heart Association: ~25-30g total dietary fiber/day; 28g used as the midpoint."
+    },
+
+    {
+      "id": "diabetes_added_sugar_ceiling",
+      "conditionId": "type2_diabetes",
+      "type": "ceiling",
+      "label": "Added sugar",
+      "nutrient": "addedSugarG",
+      "dailyLimit": 50,
+      "cautionAbovePct": 0.8,
+      "evidenceStrength": "strong",
+      "source": "FDA Nutrition Facts label Daily Value for added sugars: 50g/day on a 2,000kcal reference diet."
+    },
+    {
+      "id": "diabetes_carb_consistency_pattern",
+      "conditionId": "type2_diabetes",
+      "type": "requires_data",
+      "label": "Carbohydrate consistency per meal",
+      "evidenceStrength": "moderate",
+      "source": "PRD §3: diabetes pattern rule (carb-consistency-per-meal).",
+      "reason": "This is a multi-meal temporal pattern, not a single food/recipe's nutrient profile — not evaluable by the Phase 3 per-item evaluator. Deferred to the Phase 5/9 tracker layer, which has the day's full meal sequence to evaluate consistency against."
+    },
+
+    {
+      "id": "obesity_calorie_ceiling",
+      "conditionId": "obesity_weight_management",
+      "type": "ceiling",
+      "label": "Calories",
+      "nutrient": "calories",
+      "dailyLimit": 2000,
+      "cautionAbovePct": 0.8,
+      "evidenceStrength": "moderate",
+      "source": "FDA general reference diet calorie value (2,000kcal/day), used as a generic default.",
+      "note": "Not personalized — a real calorie target requires the user's height/weight/activity level (TDEE/BMR), which isn't captured anywhere in onboarding yet. This is a placeholder pending that data model addition, not a clinically individualized target."
+    },
+    {
+      "id": "obesity_portion_pattern",
+      "conditionId": "obesity_weight_management",
+      "type": "requires_data",
+      "label": "Portion-pattern guidance",
+      "evidenceStrength": "moderate",
+      "source": "PRD §3: obesity/weight-management pattern rule (portion-pattern guidance).",
+      "reason": "Behavioral/qualitative guidance, not a single nutrient ceiling or floor — not representable as a per-item numeric rule. Deferred."
+    },
+
+    {
+      "id": "ckd_sodium_ceiling",
+      "conditionId": "ckd",
+      "type": "ceiling",
+      "label": "Sodium",
+      "nutrient": "sodiumMg",
+      "dailyLimit": 2000,
+      "cautionAbovePct": 0.8,
+      "evidenceStrength": "strong",
+      "source": "National Kidney Foundation: CKD sodium limit, typically <2,000mg/day."
+    },
+    {
+      "id": "ckd_potassium_ceiling",
+      "conditionId": "ckd",
+      "type": "ceiling",
+      "label": "Potassium",
+      "nutrient": "potassiumMg",
+      "dailyLimit": 2500,
+      "cautionAbovePct": 0.8,
+      "evidenceStrength": "strong",
+      "source": "National Kidney Foundation: CKD potassium restriction commonly 2,000-3,000mg/day depending on CKD stage and serum potassium; 2,500mg used as a representative mid-range default.",
+      "note": "Actual potassium limits vary significantly by CKD stage and lab values — this is a representative default, not a substitute for a nephrologist/RD-set individual limit."
+    },
+    {
+      "id": "ckd_phosphorus_ceiling",
+      "conditionId": "ckd",
+      "type": "ceiling",
+      "label": "Phosphorus",
+      "nutrient": "phosphorusMg",
+      "dailyLimit": 1000,
+      "cautionAbovePct": 0.8,
+      "evidenceStrength": "strong",
+      "source": "National Kidney Foundation / KDOQI: CKD phosphorus limit, typically 800-1,000mg/day."
+    },
+    {
+      "id": "ckd_staged_protein_guidance",
+      "conditionId": "ckd",
+      "type": "requires_data",
+      "label": "Staged protein guidance",
+      "evidenceStrength": "strong",
+      "source": "KDOQI: CKD (non-dialysis, stage 3-5) protein guidance, ~0.55-0.60 g/kg body weight/day.",
+      "reason": "This is a body-weight-scaled restriction. The app doesn't currently capture the user's body weight anywhere, and guessing a default body weight for a protein-restriction rule would be a real safety risk (silently over- or under-restricting protein for a CKD patient). Deferred until a body-weight field exists in the data model — do not approximate this one."
+    },
+
+    {
+      "id": "nafld_saturated_fat_ceiling",
+      "conditionId": "nafld",
+      "type": "ceiling",
+      "label": "Saturated fat",
+      "nutrient": "saturatedFatG",
+      "dailyLimit": 13,
+      "cautionAbovePct": 0.8,
+      "evidenceStrength": "strong",
+      "source": "American Heart Association: saturated fat <6% of daily calories on a 2,000kcal reference diet (~13g/day) — same general cardiometabolic reference used for hyperlipidemia, also applicable to NAFLD dietary guidance."
+    },
+    {
+      "id": "nafld_added_sugar_ceiling",
+      "conditionId": "nafld",
+      "type": "ceiling",
+      "label": "Added sugar",
+      "nutrient": "addedSugarG",
+      "dailyLimit": 25,
+      "cautionAbovePct": 0.8,
+      "evidenceStrength": "moderate",
+      "source": "AHA added-sugar limit, lower bound (25g/day) — applied as the stricter NAFLD-relevant reference given fructose-reduction guidance commonly recommended for fatty liver disease, stricter than the general diabetes added-sugar ceiling."
+    },
+    {
+      "id": "nafld_alcohol_flag",
+      "conditionId": "nafld",
+      "type": "flag",
+      "label": "Alcohol content",
+      "flag": "containsAlcohol",
+      "onPresence": "conflict",
+      "evidenceStrength": "strong",
+      "source": "Standard NAFLD/liver-disease dietary guidance: alcohol avoidance."
+    },
+
+    {
+      "id": "adhd_protein_floor",
+      "conditionId": "adhd",
+      "type": "floor",
+      "label": "Protein",
+      "nutrient": "proteinG",
+      "dailyTarget": 60,
+      "meaningfulContributionPct": 0.15,
+      "evidenceStrength": "moderate",
+      "source": "General adult RDA reference, 0.8g protein/kg body weight/day, applied against a representative 75kg reference body weight.",
+      "note": "Uses a generic adult reference body weight (75kg), not personalized to the actual user — same data-model gap as CKD's protein rule, but protein floors (unlike CKD's protein ceiling) are lower-stakes if imprecise, so a representative default is used rather than deferring entirely. Revisit once body-weight capture exists."
+    },
+    {
+      "id": "adhd_omega3_floor",
+      "conditionId": "adhd",
+      "type": "floor",
+      "label": "Omega-3",
+      "nutrient": "omega3G",
+      "dailyTarget": 1.6,
+      "meaningfulContributionPct": 0.15,
+      "evidenceStrength": "moderate",
+      "source": "NIH Office of Dietary Supplements: Omega-3 (ALA) Adequate Intake, ~1.1-1.6g/day for adults; upper end of range used."
+    },
+    {
+      "id": "adhd_artificial_dye_flag",
+      "conditionId": "adhd",
+      "type": "flag",
+      "label": "Artificial dyes",
+      "flag": "containsArtificialDyes",
+      "onPresence": "caution",
+      "evidenceStrength": "weak",
+      "source": "PRD §3: ADHD additive-avoidance flag (artificial dyes/preservatives).",
+      "note": "PRD §3's evidence-strength tiering explicitly flags ADHD elimination-diet/additive evidence as mixed/moderate, lower-certainty than renal or cardiometabolic rules — set to 'caution' rather than 'conflict' for that reason, and evidenceStrength is 'weak' here (stricter than the PRD's 'moderate' label) since dye-avoidance specifically is the least-settled part of that evidence base."
+    },
+    {
+      "id": "adhd_meal_timing_pattern",
+      "conditionId": "adhd",
+      "type": "requires_data",
+      "label": "Meal-timing consistency",
+      "evidenceStrength": "weak",
+      "source": "PRD §3: ADHD pattern rule (meal-timing consistency).",
+      "reason": "Multi-meal temporal pattern, not evaluable from a single food/recipe's nutrient profile — same category as diabetes's carb-consistency rule. Deferred to the Phase 5/9 tracker layer."
+    }
+  ]
+}

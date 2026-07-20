@@ -1,16 +1,176 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-export default function TrackerScreen() {
+import { database } from '../../../data';
+import { getActiveConditionIds } from '../../../data/activeConditions';
+import {
+  deleteFoodLogEntry,
+  getFoodLogEntriesInRange,
+  getRollingWeekRange,
+  getTodayRange,
+  type FoodLogEntrySummary,
+} from '../../../data/foodLog';
+import { EMPTY_NUTRIENT_PROFILE, scaleNutrientProfile, sumNutrientProfiles } from '../../../engine/aggregate';
+import { evaluateNutrientProfile } from '../../../engine/evaluator';
+import { buildMicronutrientGrid } from '../../../engine/micronutrients';
+import { buildTrackerRecap } from '../../../engine/recap';
+import type { ConditionId } from '../../../engine/types';
+import { conditions as conditionCatalog } from '../../../content';
+import type { MainTabScreenProps } from '../../../navigation/types';
+import TrackerSummaryPanel from '../components/TrackerSummaryPanel';
+
+type Props = MainTabScreenProps<'Tracker'>;
+
+const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
+
+type Period = 'Day' | 'Week';
+
+/**
+ * Distinct calendar days (local time) represented among `entries` — the
+ * design guide's "consistency" stat (§1.3 item 1), always computed over
+ * the full rolling 7-day window regardless of which period (Day/Week) is
+ * currently selected — the mockup shows it alongside the Day toggle too.
+ */
+function countDaysTracked(entries: FoodLogEntrySummary[]): number {
+  const days = new Set(entries.map((e) => e.loggedAt.toDateString()));
+  return days.size;
+}
+
+export default function TrackerScreen({ navigation }: Props) {
+  const [loading, setLoading] = useState(true);
+  const [period, setPeriod] = useState<Period>('Day');
+  const [activeConditionIds, setActiveConditionIds] = useState<ConditionId[]>([]);
+  const [weekEntries, setWeekEntries] = useState<FoodLogEntrySummary[]>([]);
+
+  const load = useCallback(async () => {
+    const now = new Date();
+    const { start, end } = getRollingWeekRange(now);
+    const [ids, entries] = await Promise.all([
+      getActiveConditionIds(database),
+      getFoodLogEntriesInRange(database, start, end),
+    ]);
+    setActiveConditionIds(ids);
+    setWeekEntries(entries);
+    setLoading(false);
+  }, []);
+
+  // Refetch every time the Tracker tab regains focus — in particular right
+  // after AddLogEntryScreen navigates back, so a new entry shows up without
+  // a manual pull-to-refresh.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
+  const { start: todayStart } = getTodayRange();
+  const todayEntries = weekEntries.filter((e) => e.loggedAt >= todayStart);
+
+  const weekTotal = sumNutrientProfiles(weekEntries.map((e) => e.profile));
+  const todayTotal = sumNutrientProfiles(todayEntries.map((e) => e.profile));
+
+  // Weekly semantics (owner's decision): compare the 7-day rolling
+  // *average* day against the same per-day ceiling/floor thresholds the
+  // evaluator already uses for a single day — not the raw weekly sum
+  // against a scaled-up limit (the two are mathematically equivalent for
+  // ceilings, but "average day vs. daily limit" is the more natural
+  // framing to display facts in).
+  const averageDayThisWeek = weekEntries.length > 0 ? scaleNutrientProfile(weekTotal, 1 / 7) : EMPTY_NUTRIENT_PROFILE;
+
+  const totalProfile = period === 'Day' ? todayTotal : averageDayThisWeek;
+  const evaluation = evaluateNutrientProfile(totalProfile, activeConditionIds);
+  const micronutrientGrid = buildMicronutrientGrid(totalProfile, activeConditionIds);
+  const recap = buildTrackerRecap(evaluation, micronutrientGrid, conditionNameById, period === 'Day' ? 'today' : 'this week');
+  const daysTracked = countDaysTracked(weekEntries);
+
+  async function handleDelete(id: string) {
+    await deleteFoodLogEntry(database, id);
+    load();
+  }
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Tracker</Text>
-      <Text style={styles.body}>Running summary panel and food logging land in Phase 5.</Text>
-    </View>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Tracker</Text>
+        <View style={styles.segmentedControl}>
+          {(['Day', 'Week'] as Period[]).map((option) => (
+            <Pressable
+              key={option}
+              style={[styles.segment, period === option && styles.segmentActive]}
+              onPress={() => setPeriod(option)}
+            >
+              <Text style={[styles.segmentText, period === option && styles.segmentTextActive]}>{option}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
+      <TrackerSummaryPanel
+        totalProfile={totalProfile}
+        evaluation={evaluation}
+        micronutrientGrid={micronutrientGrid}
+        conditionNameById={conditionNameById}
+        consistencyDaysTracked={daysTracked}
+        consistencyWindowDays={7}
+        recap={recap}
+      />
+
+      <View style={styles.mealsHeader}>
+        <Text style={styles.mealsHeading}>Today's meals</Text>
+        <Pressable style={styles.addButton} onPress={() => navigation.navigate('AddLogEntry')}>
+          <Text style={styles.addButtonText}>+ Add entry</Text>
+        </Pressable>
+      </View>
+
+      {todayEntries.length === 0 ? (
+        <Text style={styles.emptyMeals}>Nothing logged yet today.</Text>
+      ) : (
+        todayEntries.map((entry) => (
+          <View key={entry.id} style={styles.mealRow}>
+            <View style={styles.mealInfo}>
+              <Text style={styles.mealName}>{entry.description}</Text>
+              <Text style={styles.mealMeta}>
+                {entry.mealSlot} · {Math.round(entry.profile.calories)} kcal
+              </Text>
+            </View>
+            <Pressable onPress={() => handleDelete(entry.id)}>
+              <Text style={styles.removeLink}>Remove</Text>
+            </Pressable>
+          </View>
+        ))
+      )}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  title: { fontSize: 22, fontWeight: '600', marginBottom: 8 },
-  body: { fontSize: 15, textAlign: 'center', opacity: 0.7 },
+  container: { flex: 1 },
+  content: { padding: 16, paddingBottom: 32 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  title: { fontSize: 22, fontWeight: '600', color: '#1F2937' },
+  segmentedControl: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderWidth: 0.5, borderColor: '#E5E7EB', borderRadius: 999, padding: 3 },
+  segment: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
+  segmentActive: { backgroundColor: '#1B8A5A' },
+  segmentText: { fontSize: 12, fontWeight: '600', color: '#6B7280' },
+  segmentTextActive: { color: '#FFFFFF' },
+  mealsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 8 },
+  mealsHeading: { fontSize: 16, fontWeight: '600', color: '#1F2937' },
+  addButton: { paddingHorizontal: 10, paddingVertical: 5 },
+  addButtonText: { fontSize: 13, fontWeight: '600', color: '#1B8A5A' },
+  emptyMeals: { fontSize: 14, color: '#6B7280' },
+  mealRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderWidth: 0.5, borderColor: '#E5E7EB', borderRadius: 12, padding: 12, marginBottom: 8 },
+  mealInfo: { flex: 1 },
+  mealName: { fontSize: 14, fontWeight: '500', color: '#1F2937' },
+  mealMeta: { fontSize: 12, color: '#6B7280', textTransform: 'capitalize', marginTop: 2 },
+  removeLink: { fontSize: 12, fontWeight: '600', color: '#DC2626' },
 });

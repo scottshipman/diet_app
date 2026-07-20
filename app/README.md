@@ -1,45 +1,218 @@
 # app — React Native client
 
 Expo (managed, TypeScript) client for the Condition-Aware Nutrition Companion.
-Phase 1 scope: navigation shell + WatermelonDB local schema, no business logic
-yet. See `../plans/diet-app-implementation-plan.md` for what's deferred to
-later phases.
+Phase 1: navigation shell + WatermelonDB local schema. Phase 3: the
+deterministic nutrient-threshold engine and a mock nutrient data provider.
+Phase 4: a seed recipe corpus, recipe browse/search/detail UI, and the
+Recipe Detail screen wired into the Phase 3 evaluator. Phase 2 (built out
+of sequence after 3/4 — see below): the onboarding wizard (conditions +
+symptoms), the symptom library content, and post-onboarding edit screens
+in Settings. Notification preferences (weekly-reminder day/time + meal
+check-in on/off + granularity) and food preferences (dietary pattern,
+allergies/intolerances, disliked ingredients, cooking time/equipment)
+were both added as further onboarding steps at the owner's explicit
+request after Phase 2 originally landed — both go beyond Phase 2's
+original acceptance-criteria list in the implementation plan; see that
+file's Phase 2 section for the addenda. The onboarding wizard now covers
+all 6 steps of the design guide's §1.1 flow. **Phase 5 (this update):**
+the Food Tracker — manual and recipe-based (portion-scaled) logging to
+`food_log`, daily/rolling-week totals evaluated against every active
+condition via the unmodified Phase 3 evaluator, and — at the owner's
+explicit request — the design guide's full Running Summary panel (macro
+breakdown chart, vitamins/minerals grid against a new general-DRI
+reference, consistency stat, and a placeholder plain-language recap).
+
+**Why Phase 2 landed after 3/4:** the owner asked to jump ahead to Phase
+3/4 first since neither depended on the onboarding UI, only on the
+condition-rules content and the (at the time, empty) `user_conditions`
+table — Recipe Detail's fit display showed an explicit empty state until
+this phase existed. That empty state is now live: once a user has
+selected at least one condition, Recipe Detail's fit/caution/conflict
+output appears with no code changes on that end.
 
 ## What's here
 
 - **Navigation** (`src/navigation/`) — follows the design guide's §1.5 5-tab
   bottom-bar IA, confirmed by the owner:
-  - `RootNavigator.tsx` (native-stack): `Onboarding` -> `Main` -> `RecipeDetail`.
-    `RecipeDetail` is root-level (not inside a tab) so it overlays the tab bar
-    when pushed from Planner or Cookbook.
+  - `RootNavigator.tsx` (native-stack): `Onboarding` (`OnboardingStack`) ->
+    `Main` -> `RecipeDetail`. `RecipeDetail` is root-level (not inside a
+    tab) so it overlays the tab bar when pushed from Planner or Cookbook.
+    **As of Phase 2**, this also does a one-time async check
+    (`hasCompletedOnboarding`) before mounting the navigator at all, to
+    decide the initial route — see "Onboarding notes" below.
   - `MainTabs.tsx` (bottom-tabs, `Main`'s component): Planner (default tab),
-    Tracker, Cookbook, Progress, Settings.
+    Tracker, Cookbook (`CookbookStack`), Progress, Settings.
   - `SettingsStack.tsx` (native-stack, nested inside the Settings tab):
-    SettingsHome -> Conditions / Symptoms. Per the design guide, these reuse
-    the same screens the (not-yet-built) onboarding wizard will use — not a
-    second edit UI.
-  - `types.ts` is the single source of truth for all three navigators'
+    SettingsHome -> Conditions / Symptoms / FoodPreferences /
+    NotificationPreferences. These mount the same
+    `ConditionPicker`/`SymptomChecklist`/`FoodPreferencesForm`/
+    `NotificationPreferencesForm` components `OnboardingStack` uses — per
+    the design guide, "don't build a second edit UI, reuse the wizard
+    steps as standalone editable screens."
+  - `OnboardingStack.tsx` (native-stack, nested inside the Onboarding
+    route, **added Phase 2**): Welcome -> Conditions -> Symptoms ->
+    FoodPreferences -> NotificationPreferences -> Summary, matching all 6
+    steps of the design guide's §1.1 flow. See "Onboarding notes" below.
+  - `CookbookStack.tsx` (native-stack, nested inside the Cookbook tab,
+    **added Phase 4**): CookbookHome -> RecipeList. See "Recipe UI notes"
+    below for why browse/search is nested here rather than living directly
+    in the Cookbook tab screen.
+  - `types.ts` is the single source of truth for all five navigators'
     param lists and composite screen-prop types (`RootStackScreenProps`,
-    `MainTabScreenProps`, `SettingsStackScreenProps`), following React
-    Navigation's documented nested-navigator TypeScript pattern.
-- **WatermelonDB schema** (`src/data/schema.ts`) — all 7 tables from the
-  architectural decisions: `conditions`, `symptoms`, `user_conditions`,
-  `user_symptoms`, `food_log`, `recipes_cache`, `nutrient_cache`. See "Schema
-  notes" below — column-level shape isn't specified anywhere in `/plans` (no
-  PRD file exists in this repo, only the architecture doc, design guide, and
-  implementation plan), so this is engineering judgment, not a transcription
-  of a spec.
-- **Providers/engine/content directories** (`src/providers`, `src/engine`,
-  `src/content`) — created empty, matching the architecture doc's project
-  structure (§4). Populated starting Phase 2/3.
+    `MainTabScreenProps`, `SettingsStackScreenProps`,
+    `CookbookStackScreenProps`, `OnboardingStackScreenProps`), following
+    React Navigation's documented nested-navigator TypeScript pattern.
+- **WatermelonDB schema** (`src/data/schema.ts`, now **v3**) — the 7 tables
+  from the architectural decisions (`conditions`, `symptoms`,
+  `user_conditions`, `user_symptoms`, `food_log`, `recipes_cache`,
+  `nutrient_cache`) plus `notification_preferences` (v1 -> v2) and
+  `food_preferences` (v2 -> v3, **added this update**) — both real
+  migrations in `src/data/migrations.ts`, not just version bumps with
+  nothing to migrate. See "Schema notes" below — column-level shape isn't
+  specified anywhere in `/plans` (no PRD file exists in this repo, only
+  the architecture doc, design guide, and implementation plan), so this
+  is engineering judgment, not a transcription of a spec.
+- **Deterministic nutrient engine** (`src/engine/evaluator.ts`) — the
+  "LLM explains, never calculates" core from the PRD. Takes any
+  `NutrientProfile` (a single food/recipe, or a caller-aggregated
+  daily/weekly total — the evaluator doesn't know or care which) plus a
+  list of active `ConditionId`s, and returns a fit/caution/conflict status
+  **per condition, independently** — never collapsed to one answer, per
+  PRD Story 2. See "Engine notes" below for the rule types and how status
+  is computed.
+- **Condition-rules content** (`src/content/condition-rules.json`,
+  typed via `src/content/index.ts`) — the bundled versioned JSON for all 7
+  MVP conditions from the PRD's condition library table, each rule tagged
+  with an evidence-strength label and a source citation. See "Engine
+  notes" below — this is real clinical-adjacent content sourced from
+  public guidelines, not yet RD-reviewed.
+- **`NutrientDataProvider`** (`src/providers/NutrientDataProvider.ts`) —
+  interface for nutrient ground-truth lookup, with a mock implementation
+  (`src/providers/mock/MockNutrientDataProvider.ts`) covering 12
+  representative foods with realistic canned nutrient data. Phase 6 adds a
+  real USDA FoodData Central-backed implementation
+  (`src/providers/real/`) behind the same interface — no call-site
+  changes required when that swap happens.
+- **`RecipeProvider`** (`src/providers/RecipeProvider.ts`, **added Phase
+  4**) — interface for recipe content lookup, with a seed implementation
+  (`src/providers/mock/SeedRecipeProvider.ts`) covering 15 hand-entered
+  recipes, full per-serving `NutrientProfile` included on every recipe (it
+  reuses the engine's type directly, so a recipe is evaluable with no
+  mapping step). Stands in for a real MyPlate Kitchen/Nutrition.gov
+  ingestion pipeline until USDA/NAL bulk-access terms are confirmed (PRD
+  §4's flagged risk) — deliberately not a scraper.
+- **Recipe browse/search/detail UI** (`src/domains/recipes/screens/`,
+  **added Phase 4**) — `RecipeListScreen.tsx` (search-as-you-type over the
+  seed corpus) and a rewritten `RecipeDetailScreen.tsx` that loads a
+  recipe via `SeedRecipeProvider`, loads the user's active conditions from
+  the real `user_conditions` WatermelonDB table, and renders the Phase 3
+  evaluator's fit/caution/conflict output per condition, with the specific
+  numeric fact behind each status. See "Recipe UI notes" below.
+- **`getActiveConditionIds`** (`src/data/activeConditions.ts`, added
+  Phase 4) — takes a `Database` instance and returns every active
+  `ConditionId` from `user_conditions` (every row in that table IS an
+  active selection, per Phase 2's cap-of-5 model — no separate "active"
+  flag). Deliberately takes `Database` as a parameter rather than
+  importing the app-wide singleton internally — see "Recipe UI notes".
+- **Symptom library content** (`src/content/symptom-library.json`, typed
+  via `src/content/symptomTypes.ts`, **added Phase 2**) — transcribed
+  directly from the PRD's MVP Symptom Library table (29 entries: 27
+  regular + 2 red-flag — see "Onboarding notes" below on the "28-symptom"
+  count used informally elsewhere), each tagged with body system,
+  associated nutrients, evidence strength, and an `isRedFlag` marker for
+  Phase 9's routing logic.
+- **`ConditionPicker` / `SymptomChecklist` / `FoodPreferencesForm` /
+  `NotificationPreferencesForm`** (`src/domains/onboarding/components/`,
+  **added Phase 2**, `FoodPreferencesForm` added in this update) — the
+  actual onboarding wizard UI, shared between `OnboardingStack` and
+  `SettingsStack` (see "Navigation" above). All four read/write real
+  WatermelonDB data via the helpers below and take an `onComplete`
+  callback injected by whichever navigator mounts them, so there's
+  exactly one implementation of each, not two.
+- **Food preference option lists** (`src/content/foodPreferenceOptions.ts`,
+  **added this update**) — plain TS consts, not JSON (unlike
+  condition-rules/symptom-library — this isn't clinical content needing
+  an RD-review/versioning story, just static reference lists): 7 dietary
+  patterns, the FDA/FASTER Act "Big 9" major allergens plus 2 common
+  intolerances, 4 cooking-time bands, and 7 equipment categories. See
+  "Food preferences notes" below for where each list came from — none of
+  it is in the PRD or design guide beyond dietary pattern's 4 named
+  examples.
+- **`getUserConditionSelections` / `saveUserConditionSelections`**
+  (`src/data/userConditions.ts`), **`getUserSymptomEntries` /
+  `saveUserSymptomEntries`** (`src/data/userSymptoms.ts`),
+  **`getFoodPreferences` / `saveFoodPreferences`**
+  (`src/data/foodPreferences.ts`, **added this update**), and
+  **`getNotificationPreferences` / `saveNotificationPreferences`**
+  (`src/data/notificationPreferences.ts`) — read/write helpers, all
+  following the same "take a `Database` parameter, don't import the
+  singleton" pattern as `getActiveConditionIds`. The conditions/symptoms
+  saves are wipe-and-rewrite (replace the whole table); food/notification
+  preferences are single-row upserts instead (update-in-place if a row
+  exists, create otherwise) — see "Onboarding notes" for why each is
+  correct for its table's shape.
+- **`hasCompletedOnboarding`** (`src/data/onboardingStatus.ts`, **added
+  Phase 2**) — thin wrapper over `getActiveConditionIds`: onboarding is
+  considered complete once at least one condition is selected. Drives
+  `RootNavigator`'s initial-route check.
+- **`data/foodLog.ts`** (**added Phase 5**) — `logManualFoodEntry`/
+  `logRecipeEntry` (both portion-scale the profile before freezing it into
+  `nutrient_snapshot_json`), `getFoodLogEntriesInRange`,
+  `deleteFoodLogEntry`, and the pure `getTodayRange`/`getRollingWeekRange`
+  date-window helpers (kept in this file, not a separate module, so they
+  fall under the `data` Jest project's `testMatch` — see "Testing" below).
+  Same "take a `Database` parameter" pattern as every other data module.
+- **`engine/aggregate.ts`** (**added Phase 5**) — `sumNutrientProfiles`/
+  `scaleNutrientProfile` (turn a list of `food_log` entries into one
+  aggregated `NutrientProfile`, or scale a week's sum down to a rolling
+  daily average) and `computeMacroBreakdown` (protein/carbs/fat as calorie
+  shares, fiber as a plain gram figure). The Phase 3 evaluator itself
+  needed zero changes to evaluate an aggregated total — it was always
+  just "some `NutrientProfile`" to it.
+- **`engine/micronutrients.ts`** (**added Phase 5**) — builds the
+  Tracker's vitamins/minerals grid (Iron, Vitamin D, Potassium, Calcium —
+  the four the design guide's own mockup shows) per its "two reference
+  systems" instruction: a nutrient with an active condition's own
+  ceiling/floor rule reuses that rule's real evaluator output directly;
+  everything else falls back to `content/nutrient-reference-values.json`'s
+  general DRI reference.
+- **`engine/recap.ts`** (**added Phase 5**) — `buildTrackerRecap`, a
+  deterministic, template-only stand-in for Phase 7's real
+  `ExplanationProvider`. Every sentence is built from facts the evaluator
+  already computed; it is explicitly **not** an LLM call (this phase has
+  zero AWS dependency, same as Phases 1-4).
+- **`engine/statusPresentation.ts`** (**added Phase 5**) — `STATUS_LABEL`/
+  `STATUS_COLOR`, extracted from `RecipeDetailScreen` once the Tracker
+  needed the identical fit-status color mapping, so a status can't render
+  in two different colors on two different screens.
+- **`content/nutrient-reference-values.json`** (**added Phase 5**,
+  typed via `content/index.ts`'s `nutrientReferenceValues`) — general adult
+  DRI values (NIH ODS) for the 4 micronutrient-grid nutrients, used only
+  when no active condition's own rule covers that nutrient. Same
+  unpersonalized-representative-default caveat as condition-rules.json's
+  obesity calorie ceiling / ADHD protein floor — see its own
+  `_disclaimer` field.
+- **Tracker UI** (`src/domains/tracker/`, **added Phase 5**) —
+  `TrackerScreen.tsx` (Day/Week toggle, the summary panel, today's logged
+  entries with delete) and `AddLogEntryScreen.tsx` (Food/Recipe toggle,
+  meal-slot chips, search, portion scale), plus three presentation
+  components (`TrackerSummaryPanel`, `MacroBreakdownBar`, `NutrientGauge`)
+  under `src/domains/tracker/components/`. `AddLogEntry` is a root-level
+  `RootStackParamList` screen, same overlay-the-tab-bar pattern as
+  `RecipeDetail` (see `navigation/types.ts`).
 
 ## Schema notes
 
 - `conditions` / `symptoms` are local catalog mirrors of the bundled
-  condition-rules / symptom-nutrient JSON (Phase 2 content, not yet written).
-  `user_conditions` / `user_symptoms` are the user's actual selections —
-  kept as separate tables so the catalog can be re-synced from a content
-  update without touching user data.
+  condition-rules / symptom-library JSON (`src/content`). `user_conditions`
+  / `user_symptoms` are the user's actual selections — kept as separate
+  tables so the catalog can be re-synced from a content update without
+  touching user data. **Note:** as of Phase 2, nothing actually writes to
+  the `conditions`/`symptoms` catalog-mirror tables yet — the onboarding
+  UI reads condition/symptom metadata directly from `src/content` (the
+  JSON is already local and bundled, so there's no sync step to perform
+  yet); the mirror tables exist for a future content-update/sync flow,
+  not because today's UI needs them populated.
 - `user_conditions.priority` exists to support the "cap of 5, deprioritize
   one" flow from Phase 2's acceptance criteria.
 - `food_log.nutrient_snapshot_json` freezes the nutrient profile at log
@@ -49,16 +222,399 @@ later phases.
   blob rather than individual columns — the real `RecipeProvider` /
   `NutrientDataProvider` shapes aren't finalized until Phase 4/6, and a
   blob avoids a second migration once they are.
-- Schema is version 1, no migrations yet. Add a migration
-  (`src/data/migrations.ts`) instead of editing table shapes in place once
-  any of this ships to a real device.
+- `notification_preferences` is a **singleton table** — at most one row,
+  ever. No `isActive`/`userId` discriminator column, because there's
+  exactly one user per on-device database (no accounts, per the
+  architecture doc). Deliberately has no default row: the weekly
+  reminder's day/time fields simply don't exist until the user picks
+  them, per the design guide's explicit "no hardcoded default" instruction
+  — `getNotificationPreferences` returns `null` until that first save.
+- `food_preferences` (**added this update**) is also a **singleton
+  table**, same reasoning as `notification_preferences`, but with no
+  "no default" requirement on any field — the whole row can stay absent
+  indefinitely if the user skips the step. Array-valued fields
+  (`allergies_json`, `disliked_ingredients_json`, `equipment_json`) use
+  WatermelonDB's `@json` field decorator (`sanitizer: (raw) => Array.isArray(raw) ? raw : []`)
+  rather than hand-rolled `JSON.stringify`/`JSON.parse` in the data layer
+  — it stores/parses automatically and the model field is just a plain
+  `string[]`.
+- Schema is now **version 3** (`src/data/migrations.ts` has two real
+  migrations: v1 -> v2 adds `notification_preferences`, v2 -> v3 adds
+  `food_preferences`, both via `createTable`). Add a new migration entry
+  — not a schema.ts edit in place — for any future released table-shape
+  change.
+- **Phase 5 needed no schema migration at all** — `food_log`'s columns
+  (`meal_slot`, `source`, `recipe_id`, `food_description`,
+  `portion_scale`, `nutrient_snapshot_json`) were already provisioned in
+  Phase 1's v1 schema, forward-looking for exactly this phase. `NutrientProfile`
+  itself did grow 5 new fields (`carbsG`, `fatG`, `ironMg`, `vitaminDMcg`,
+  `calciumMg`, for the macro chart and micronutrient grid) — but that's a
+  TypeScript interface, not a DB column, and the frozen
+  `nutrient_snapshot_json` blob absorbs new fields with no migration
+  needed either.
+
+## Engine notes
+
+- **No PRD file existed in `/plans` when Phase 1 was built** — it was
+  located at `/Users/kennethshipman/Claude/Diet App/diet-app-prd.md` and
+  has now been copied into `plans/diet-app-prd.md` per the owner's
+  instruction, so it's real repo context going forward. It supplies the
+  actual 7-condition MVP library (names, categories, rule types) and the
+  28-symptom library (the latter isn't consumed until Phase 9) — Phase 3's
+  condition-rules content is a direct transcription of that table, not
+  invented.
+- **Numeric thresholds are sourced from public clinical guidelines (AHA,
+  FDA, NKF/KDOQI, NIH ODS), cited per rule in `condition-rules.json`** —
+  an explicit owner decision (2026-07-19), since no PRD-supplied numeric
+  values or contracted-RD input exist yet. Per the PRD's own evaluation
+  strategy, this table must be reviewed by a contracted RD at launch and
+  at each new condition addition — **treat every threshold as provisional
+  until that review happens.** The JSON's `_disclaimer` field carries this
+  same note so it travels with the content itself, not just this README.
+- **Ceiling rules can reach "conflict"; floor rules never do.** A single
+  food exceeding a daily sodium ceiling is a real safety-relevant fact
+  (PRD Story 2's own worked example). A single food that's merely low in
+  fiber/protein/omega-3 isn't unsafe the way a ceiling breach is — nearly
+  every individual food would "fail" a floor if floors were checked with
+  the same severity, which would make the status noisy and not
+  trustworthy. Floor rules top out at `"caution"`.
+- **"Pattern" rules the PRD names but that aren't evaluable from a single
+  `NutrientProfile`** — diabetes's carb-consistency-per-meal, ADHD's
+  meal-timing consistency, obesity's portion-pattern guidance — are
+  encoded as `requires_data` rules. The evaluator surfaces them as
+  `"not_evaluated"` with an explicit reason rather than silently omitting
+  them or guessing a number. They're deferred to Phase 5/9, where the
+  tracker layer has the actual multi-meal sequence needed to evaluate a
+  pattern.
+- **CKD's staged protein guidance is also `requires_data`, deliberately not
+  approximated.** KDOQI's protein target is scaled to the user's body
+  weight (~0.55-0.60 g/kg/day), and the app doesn't capture body weight
+  anywhere yet. Guessing a default body weight for a *protein-restriction*
+  rule in kidney disease is a real safety risk, not just an accuracy
+  nicety — silently over- or under-restricting protein — so this one is
+  deferred rather than given a representative default, unlike a couple of
+  lower-stakes rules below.
+- **Two rules do use an unpersonalized representative default, flagged via
+  each rule's `note` field:** obesity/weight-management's calorie ceiling
+  (a generic 2,000kcal FDA reference, since no height/weight/activity data
+  exists to compute a real TDEE) and ADHD's protein floor (a generic 75kg
+  reference body weight). These were judged lower-stakes than CKD's
+  protein ceiling — being mildly off on a floor (encouraging a bit more
+  protein than strictly needed) or a general calorie budget isn't an
+  active restriction that could be dangerously wrong in the other
+  direction, unlike CKD's protein ceiling.
+- **Evidence-strength tiering follows the PRD's own instruction (§3):**
+  cardiometabolic/renal rules are tagged `"strong"`; ADHD's rules are
+  tagged `"moderate"` or `"weak"` (the artificial-dye flag specifically is
+  `"weak"`, since dye-avoidance is the least-settled part of the ADHD
+  evidence base per the PRD's own framing). This tag is meant to let a
+  later LLM explanation hedge language accordingly — it doesn't change
+  the fit/caution/conflict computation itself.
+
+## Recipe UI notes
+
+- **Two navigation/architecture decisions were made with the owner before
+  building this phase** (both asked via clarifying questions, not
+  assumed): where recipe browse/search should live, given the design
+  guide frames the Cookbook tab specifically as "saved/favorited recipes"
+  (favoriting isn't built yet) and describes full corpus search as
+  reached via the Planner's suggestion sheet — which isn't itself one of
+  the 10 numbered implementation phases; and how Recipe Detail should
+  source "active conditions" for fit evaluation, given Phase 2 (which
+  would populate `user_conditions`) was skipped.
+- **Recipe browse/search is nested under Cookbook** (`CookbookStack`:
+  CookbookHome -> RecipeList), rather than being CookbookScreen itself.
+  Owner's choice, specifically so adding real favoriting later (Cookbook
+  = saved-only, per the design guide) won't require restructuring
+  navigation — the "browse everything" and "saved" concepts already live
+  on separate screens even though, for now, CookbookHome doesn't do
+  anything but link to RecipeList.
+- **Recipe Detail reads active conditions from the real `user_conditions`
+  table**, not a hardcoded demo set — owner's choice, favoring
+  forward-compatible/real wiring over throwaway scaffolding. Since Phase
+  2 hasn't been built, that table is empty right now, so the screen shows
+  an explicit empty state ("Add your conditions in Settings to see fit
+  status for this recipe") rather than a blank or misleading fit section.
+  Once Phase 2 lands and actually writes to `user_conditions`, fit status
+  will appear with no changes needed to Recipe Detail itself.
+- **Testing `RecipeDetailScreen` under jest-expo without touching real
+  WatermelonDB:** `src/data/activeConditions.ts`'s `getActiveConditionIds`
+  takes a `Database` instance as an explicit parameter rather than
+  importing the app-wide singleton (`src/data/index.ts`) internally. That
+  keeps the function pure and trivially unit-testable against a fresh
+  in-memory `createDatabase()` (`src/data/__tests__/activeConditions.test.ts`,
+  in the `data` Jest project). `RecipeDetailScreen.tsx` still needs the
+  real singleton for production use, so its own test
+  (`RecipeDetailScreen.test.tsx`, in the `app`/jest-expo project) mocks
+  both `../../../data` (the singleton) and `../../../data/activeConditions`
+  wholesale — this prevents the real `createDatabase('dietapp')` call
+  (and the native-module crash that follows under jest-expo's RN Haste
+  resolution, same issue documented under "Testing" below) from ever
+  running during that test.
+- **The seed recipe corpus (`src/providers/mock/recipes.ts`) includes a
+  couple of deliberately extreme recipes** to exercise PRD Story 2's own
+  worked example end-to-end: `homestyle-miso-ramen-bowl` is high enough
+  in sodium to conflict both hypertension and CKD while still fitting
+  diabetes (low added sugar) — mirroring the PRD's "a diabetes-friendly
+  recipe exceeds a CKD sodium ceiling" example exactly — and
+  `cinnamon-roll-french-toast-bake` is the reverse pairing (conflicts
+  diabetes, fits CKD). Both are covered by tests proving the two
+  conditions' results are shown independently, never collapsed to one
+  answer.
+
+## Tracker notes
+
+- **Three decisions were made with the owner before building this phase**
+  (all asked via clarifying questions, not assumed): whether to scope the
+  Tracker's Running Summary to the implementation plan's own smaller
+  Phase 5 AC list or build the design guide's full mockup now; how to
+  define the "weekly" window, since neither the PRD nor the plan says;
+  and whether manual entry should be restricted to the mock
+  `NutrientDataProvider`'s 12-food catalog or also allow free-text entry
+  with no nutrient data behind it.
+- **Owner chose the full mockup build.** This meant adding 5 fields to
+  `NutrientProfile` (`carbsG`, `fatG`, `ironMg`, `vitaminDMcg`,
+  `calciumMg`) purely for the macro chart and micronutrient grid — none of
+  the 7 MVP conditions' rules reference them, so `condition-rules.json`
+  needed no changes. Every existing `MOCK_FOODS` (12) and `SEED_RECIPES`
+  (15) entry got realistic estimated values for these 5 fields (same
+  "engineering-estimated, not fabricated round numbers" standard as the
+  rest of that seed content — see "Engine notes"). The streak/badge
+  tie-in the mockup also shows is still out of scope regardless of this
+  choice — it depends on the Progress tab's gamification system, which
+  isn't part of any of the plan's 10 numbered phases yet, so there was
+  nothing to build it against.
+- **Weekly window is a rolling 7 days ending today** (today + the 6 days
+  before it), not a Mon-Sun calendar week — `getRollingWeekRange` in
+  `data/foodLog.ts`. The Tracker's "Week" toggle evaluates the **7-day
+  rolling average day** (the week's summed total scaled by 1/7) against
+  the same per-day ceiling/floor thresholds the evaluator already uses for
+  a single day, rather than scaling the thresholds up — the two are
+  mathematically identical for ceiling rules, but "average day vs. daily
+  limit" reads more naturally in the facts shown to the user. The
+  always-on "N/7 days tracked" consistency stat is computed over this same
+  rolling window regardless of which toggle (Day/Week) is selected,
+  matching the design guide's own mockup.
+- **Manual entry is restricted to the mock `NutrientDataProvider`'s
+  12-food catalog**, not free-text. A free-text entry would still need
+  *some* `NutrientProfile` to satisfy `food_log`'s schema — almost
+  certainly all-zero — which would silently understate that day's/week's
+  totals against a real ceiling rule (e.g. logging an unlisted
+  high-sodium food as "0mg sodium" could hide a genuine CKD conflict).
+  This follows the same "no silent guessing on safety-relevant numbers"
+  precedent as Phase 3's `requires_data` rules (see "Engine notes").
+  `AddLogEntryScreen`'s Food/Recipe segmented control is the only
+  logging entry point built this phase — the design guide's other two
+  (§1.3: one-tap "I ate this" from a planned meal, and from a meal-check-
+  in push notification) both depend on Planner/notification features this
+  plan hasn't reached yet, so there was nothing to wire them into.
+- **Macro breakdown is a stacked bar, not a donut**, despite the design
+  guide's own mockup using a CSS conic-gradient circle. React Native's
+  `View` has no conic-gradient primitive — that's CSS/web-only — and
+  adding a charting library (`react-native-svg` or similar) would be a new
+  native dependency this phase doesn't otherwise need, which matters more
+  than usual right now given this repo's native build is already
+  unverified on this machine (see "Known local-environment gaps"). The
+  stacked bar shows the identical information (protein/carbs/fat as
+  calorie-share percentages, fiber as a plain gram figure alongside —
+  fiber's calories are already counted inside `carbsG`, so folding it into
+  a fourth percentage segment would double-count).
+- **The micronutrient grid is fixed to exactly 4 nutrients** (Iron,
+  Vitamin D, Potassium, Calcium) — the ones the design guide's own mockup
+  actually shows — rather than an open-ended "core micronutrients" set,
+  since `NutrientProfile` doesn't carry a broader vitamin/mineral panel and
+  inventing one wasn't asked for.
+- **The "two reference systems" logic reuses the real evaluator, never
+  duplicates its math**: `engine/micronutrients.ts` calls the same
+  `evaluateNutrientProfile` the condition-fit rollup uses, then for each of
+  the 4 grid nutrients looks for a matching active-condition rule's
+  already-computed `RuleEvaluation` (e.g. CKD's potassium ceiling) before
+  falling back to the general DRI reference. This is why the CKD-active
+  potassium row and the plain condition-fit rollup can never disagree —
+  they're reading the same computed fact, not two independent
+  calculations.
+- **The placeholder recap (`engine/recap.ts`) is deliberately not an LLM
+  call.** Phase 7 is where a real `ExplanationProvider`/Bedrock-backed
+  version lands; this phase has zero AWS dependency, same as Phases 1-4.
+  Every sentence is built from facts the evaluator/micronutrient grid
+  already computed, so swapping in the real provider later is a drop-in
+  replacement at the call site — same pattern as `NutrientDataProvider`/
+  `RecipeProvider`.
+- **No date navigation — Day view is always today, "Add entry" always
+  logs to now.** Neither the PRD nor the implementation plan's Phase 5 AC
+  asks for browsing/back-dating past days, so a calendar/date-picker UI
+  wasn't built. `TrackerScreen`'s entry list ("Today's meals") is shown
+  regardless of the Day/Week toggle, matching the design guide's own
+  mockup layout, which shows that list under a toggleable summary panel
+  rather than the list itself changing shape per toggle.
+- **A recipe-sourced `food_log` entry's `food_description` stores the
+  recipe's name**, not just its `recipe_id` — an engineering-judgment call
+  so the entry list can render without a second `RecipeProvider.getRecipe`
+  lookup per row. Both are frozen at log time, consistent with
+  `nutrient_snapshot_json`'s own "a later corpus change shouldn't rewrite
+  history" reasoning (see "Schema notes").
+- **Encountered and fixed this phase, unrelated to the code itself:** the
+  `data` Jest project's WatermelonDB tests were all failing at the start
+  of this phase with a `better-sqlite3` "incompatible architecture (have
+  'x86_64', need 'arm64')" error — a stale prebuilt native binary, not a
+  code regression (confirmed: every failing test predated this phase's
+  changes). Fixed with `npm rebuild better-sqlite3` inside `app/`. If this
+  recurs on a future machine/Node version, that's the fix — it's a
+  Node-native-module rebuild, unrelated to the app's own source.
+
+## Onboarding notes
+
+- **Two decisions were made with the owner before building this phase**
+  (both asked via clarifying questions, not assumed): how the design
+  guide's single severity/frequency segmented control should map onto the
+  schema's two separate fields (`severity: number`, `frequency: string`);
+  and whether `RootNavigator` should gain a real "skip onboarding if
+  already completed" check, since Phase 1 always showed Onboarding first
+  regardless of prior state.
+- **Severity/frequency is one combined 3-level control** (Occasional /
+  Frequent / Persistent), per the design guide. `frequency` stores the
+  label; `severity` stores its rank (1/2/3,
+  `SYMPTOM_FREQUENCY_SEVERITY` in `src/data/userSymptoms.ts`) so the
+  schema's numeric field stays meaningful rather than going unused — no
+  schema change was needed.
+- **`RootNavigator` now gates on `hasCompletedOnboarding` before mounting
+  the navigator at all.** `initialRouteName` on `Stack.Navigator` isn't
+  reactive after first mount, so the whole tree waits behind this
+  one-time async DB check (a brief `ActivityIndicator`) rather than
+  mounting with a default route and redirecting after the fact.
+  "Completed" is defined as "at least one condition selected" — the same
+  signal `getActiveConditionIds` already exposed, reused via
+  `hasCompletedOnboarding` rather than duplicated.
+- **The onboarding wizard now covers all 6 steps of the design guide's
+  §1.1 flow** — conditions, symptoms, food preferences (this update), and
+  notification preferences, bookended by Welcome and Summary.
+  `OnboardingStack` is Welcome -> Conditions -> Symptoms ->
+  FoodPreferences -> NotificationPreferences -> Summary, in the design
+  guide's own order (steps 1-6). Both food and notification preferences
+  went beyond Phase 2's original acceptance-criteria list — see the
+  implementation plan's Phase 2 addenda.
+- **Notification preferences was added after Phase 2 originally
+  shipped, at the owner's explicit request** (2026-07-19) — it's not
+  part of Phase 2's original acceptance-criteria list in the
+  implementation plan; see that file's Phase 2 section for the addendum.
+  Two decisions were made building it: whether the digest-vs-per-meal
+  check-in granularity choice belongs at onboarding time or only in
+  Settings later (owner initially picked Settings-only, then explicitly
+  corrected to "ask at onboarding too" — implemented that way, granularity
+  chips appear as soon as meal check-ins are toggled on, inside the same
+  onboarding step); and how to capture "time of day" without adding a
+  native time-picker dependency — solved with curated preset time slots
+  (Morning/Midday/Afternoon/Evening/Night) as chips, the same UI
+  vocabulary already used elsewhere in onboarding, rather than
+  `@react-native-community/datetimepicker` or similar. A real time picker
+  is a reasonable future upgrade if minute-level precision turns out to
+  matter; revisit `NotificationPreferencesForm`'s `TIME_OPTIONS` if so.
+- **The weekly reminder's day and time have no default, enforced in the
+  UI, not just the data model** — `NotificationPreferencesForm`'s submit
+  button stays disabled (with an explicit hint) until both are chosen, so
+  a user can't accidentally proceed past this step with a silently
+  assumed day/time. Meal check-ins default to off — reasonable since
+  they're explicitly framed as opt-in ("whether wanted at all") in the
+  design guide, unlike the weekly reminder.
+- **`notification_preferences`/`food_preferences` are both singletons, so
+  their saves are upserts** (update the one row if it exists, else create
+  it) rather than the wipe-and-rewrite pattern conditions/symptoms use —
+  wipe-and-rewrite doesn't really apply to a table that only ever has 0
+  or 1 rows.
+- **`ConditionPicker`/`SymptomChecklist`/`FoodPreferencesForm`/
+  `NotificationPreferencesForm` are genuinely one implementation each,
+  reused across two navigators**, per the design guide's explicit "reuse
+  the wizard steps as standalone editable screens" instruction. Each
+  navigator mounts the shared component via an inline render function
+  supplying its own `onComplete`/`submitLabel` (`navigate to the next
+  step, "Next"` in `OnboardingStack`; `goBack, "Save"` in `SettingsStack`)
+  — not separate screen files with duplicated form logic.
+
+### Food preferences notes (this update)
+
+- **The design guide's food-preferences spec (§1.1, step 4) is one
+  sentence naming four sub-categories, only one of which is fully
+  specified** ("disliked ingredients: free-form tag input"). Dietary
+  pattern names 4 examples then "etc."; allergies/intolerances has no
+  enumeration at all; cooking time/equipment explicitly cites "the
+  earlier data-source research" (MyPlate Kitchen's filter taxonomy) —
+  that research doc isn't in this repo. The PRD has no food-preference
+  content whatsoever beyond naming it as a stored data category.
+- **All three unspecified lists were confirmed with the owner via
+  clarifying questions rather than invented silently:**
+  - Dietary pattern (`DIETARY_PATTERN_OPTIONS`): 7 options — Omnivore,
+    Vegetarian, Vegan, Pescatarian, Flexitarian, Keto, Paleo. Single-select.
+  - Allergies/intolerances (`ALLERGY_OPTIONS`): the FDA/FASTER Act "Big
+    9" major food allergens (Milk, Egg, Fish, Shellfish, Tree nuts,
+    Peanuts, Wheat, Soybeans, Sesame) plus Lactose intolerance and
+    Gluten sensitivity as separate non-allergen options — a real
+    regulatory list, same public-authoritative-source approach used for
+    condition thresholds (see "Engine notes"), not an invented list.
+    Multi-select.
+  - Cooking time (`COOKING_TIME_OPTIONS`, single-select) and equipment
+    (`EQUIPMENT_OPTIONS`, multi-select): since the design guide's cited
+    source isn't available, these are a reasonable proposed taxonomy
+    (time bands under 15/15-30/30-60/60+ min; stovetop, oven, slow
+    cooker, pressure cooker, air fryer, microwave, no-cook) rather than a
+    verified MyPlate Kitchen transcription — owner confirmed building
+    with this now rather than deferring the sub-step.
+- **Nothing in this step is required** — unlike the weekly reminder
+  (explicitly "no default" in the design guide), nothing here has that
+  requirement, so the whole step, and every field within it, is
+  skippable. `FoodPreferencesForm`'s submit button is never disabled.
+- **Disliked ingredients uses a real tag-input pattern**: a `TextInput` +
+  "Add" button, with each added ingredient rendered as a removable chip
+  (tap to remove) — matching the design guide's Form Controls list
+  (§2.5), which names "tag input (disliked ingredients)" as a specific
+  reusable component, distinct from the fixed-option chip groups used
+  for the other three sub-categories.
+- **Array-valued preference fields don't need a `ConditionId`/`SymptomId`-
+  style hand-written union synced against JSON content** — allergen/
+  equipment ids are just the `value` fields of
+  `src/content/foodPreferenceOptions.ts`'s option arrays, defined once,
+  no duplication risk.
+- **Both saves are wipe-and-rewrite** (delete every existing row, then
+  recreate the current selection/entry set) rather than diffed
+  create/update/delete. For conditions this is exactly right at this
+  scale (max 5 rows, per the cap). For symptoms, this is a scoping
+  choice: `user_symptoms`' schema doc comment describes "one logged
+  symptom occurrence" (implying a possible future time-series of repeat
+  occurrences of the same symptom), but Phase 2's checklist UI models
+  "symptoms currently experienced, with one characteristic each" — so
+  each `symptomId` appears at most once, and a later phase that wants
+  genuine repeat-occurrence logging over time would need to revisit this,
+  not just the UI.
+- **The condition picker's cap-of-5 "deprioritize" prompt is in-context,
+  not a blocking native `Alert`** — per the design guide's explicit "not
+  a blocking error" instruction. Tapping a 6th condition shows an inline
+  banner naming the pending condition; tapping any of the 5 existing
+  selections swaps it in; a "Cancel" link backs out without changing
+  anything.
+- **Category display grouping**: the catalog stores `renal` and
+  `hepatic` as separate `ConditionCategory` values (matching the PRD
+  table precisely), but the design guide's onboarding UI groups them
+  under one displayed label, "Renal/Hepatic" — `ConditionPicker`'s
+  `DISPLAY_GROUPS` handles this as a presentation-only grouping, no
+  catalog data change.
+- **Symptom body-system grouping adds "Metabolic"**, a 10th group beyond
+  the design guide's 9 named body systems — the PRD's symptom table uses
+  "Metabolic" for swelling/edema and both red-flag symptoms, which need
+  a group to render under; the design guide's prose list just doesn't
+  separately name it.
+- **The PRD's symptom table actually has 29 rows (27 regular + 2
+  red-flag), not 28** — planning docs elsewhere (the implementation
+  plan, this README pre-Phase-2) use "28-symptom library" as an informal
+  round number. `symptom-library.json` transcribes all 29 faithfully;
+  treat "28" elsewhere as the PRD's own shorthand, not a discrepancy to
+  fix by dropping a row.
 
 ## Testing
 
 Two Jest projects (`jest.config.js`):
 
 - **`data`** — plain Node environment, no RN Haste platform resolution.
-  Covers `src/data` and `src/engine`. This matters: WatermelonDB's
+  Covers `src/data`, `src/engine`, `src/providers`, and `src/content`.
+  This matters: WatermelonDB's
   `SQLiteAdapter` resolves differently depending on the environment —
   under RN it needs a real native module, but under plain Node it falls
   back to a `better-sqlite3`-backed implementation (a WatermelonDB devDependency
@@ -76,10 +632,143 @@ Two Jest projects (`jest.config.js`):
     `test-renderer` (not `react-test-renderer`, which RNTL 14 no longer
     uses — React 19 deprecated it). `render()` is also now **async** in
     RNTL 14 — every call site must `await render(...)`.
+  - **`fireEvent.press`/`fireEvent.changeText` are also async in RNTL
+    14** — the same class of change as `render()`, but easy to miss since
+    a single un-awaited `fireEvent.press(...)` immediately followed by an
+    awaited `findByText(...)` often still passes (the `findByText` poll
+    absorbs the gap). It breaks as soon as a test fires several events
+    back-to-back with no await between them: without awaiting, each
+    `fireEvent` call reads a stale pre-update closure, so e.g. selecting
+    5 chips in a row can silently under-count how many are actually
+    selected by the time the last one fires. Always `await
+    fireEvent.press(...)` / `await fireEvent.changeText(...)`.
   - You'll see a benign `act(...)` console warning during these tests,
     coming from `@react-navigation/core`'s internal `PreventRemoveProvider`
     state updates. This is an upstream React Navigation + React 19 testing
     timing quirk, not a bug in this app's code — tests pass regardless.
+- **Phase 3 additions**, both in the `data` project:
+  `src/engine/__tests__/evaluator.test.ts` covers single-condition fit,
+  single-condition conflict (a ceiling exceeded outright), the caution
+  boundary, floor rules capping at "caution", flag rules, `requires_data`
+  rules being excluded from the rollup, and — the acceptance-critical case
+  — a genuine multi-condition conflict where the same food fits diabetes
+  but conflicts with CKD in one evaluator call, proving the two results
+  aren't collapsed into one answer.
+  `src/providers/mock/__tests__/MockNutrientDataProvider.test.ts` covers
+  the provider's own contract (search, lookup-by-id, all 12 foods
+  well-formed) plus two small integration checks against the real
+  evaluator.
+- **Phase 4 additions:**
+  `src/providers/mock/__tests__/SeedRecipeProvider.test.ts` (`data`
+  project) covers the provider's own contract (10-20 recipes, search,
+  lookup-by-id, every recipe well-formed) plus integration checks against
+  the real evaluator, including the PRD Story 2 cross-condition example
+  in both directions.
+  `src/data/__tests__/activeConditions.test.ts` (`data` project) is a
+  real WatermelonDB round-trip: writes `user_conditions` rows, reads them
+  back via `getActiveConditionIds`.
+  `src/domains/recipes/screens/__tests__/RecipeListScreen.test.tsx` and
+  `RecipeDetailScreen.test.tsx` (`app`/jest-expo project) cover
+  search-as-you-type, navigation to Recipe Detail with the right id, the
+  not-found and empty-active-conditions states, and — the
+  acceptance-critical case — a real cross-condition conflict rendered in
+  the UI with both conditions' statuses and the specific numeric fact
+  behind the conflict, not collapsed to one answer.
+  `src/navigation/__tests__/RootNavigator.test.tsx` gained a Cookbook ->
+  Browse recipes -> RecipeList -> RecipeDetail integration test and now
+  mocks `data`/`data/activeConditions` (see "Recipe UI notes" above) since
+  Recipe Detail is reachable from the full navigator tree.
+  - You may see a RNTL `waitFor` in `RecipeListScreen.test.tsx`'s search
+    test — `VirtualizedList` recycles off-screen cells on its own
+    `setTimeout`, not synchronously with a state update, so asserting a
+    stale cell's removal needs a moment to settle rather than checking
+    immediately after the new cell appears.
+- **Phase 2 additions:**
+  `src/data/__tests__/userConditions.test.ts`, `userSymptoms.test.ts`,
+  and `onboardingStatus.test.ts` (`data` project) are real WatermelonDB
+  round-trips covering save/read, the wipe-and-rewrite replace semantics,
+  severity/frequency sync, and the onboarding-complete check.
+  `src/domains/onboarding/components/__tests__/ConditionPicker.test.tsx`
+  and `SymptomChecklist.test.tsx` (`app`/jest-expo project) cover
+  pre-populating existing selections, selecting up to the cap, the
+  deprioritize prompt on a 6th selection (swap-in and cancel paths),
+  removing a selection, revealing/hiding the frequency control on
+  select/deselect, and saving. `src/navigation/__tests__/RootNavigator.test.tsx`
+  gained the onboarding-wizard-to-Main integration test and the
+  skip-if-already-onboarded test, and now mocks all data modules the full
+  tree can reach (see the file's own header comment).
+- **Notification-preferences additions:**
+  `src/data/__tests__/notificationPreferences.test.ts` (`data` project)
+  is a real WatermelonDB round-trip covering the null-until-set case and
+  the upsert-not-duplicate behavior on a second save.
+  `src/domains/onboarding/components/__tests__/NotificationPreferencesForm.test.tsx`
+  (`app`/jest-expo project) covers pre-populating existing preferences,
+  the submit button staying disabled until both a day and time are
+  chosen, granularity chips only appearing once meal check-ins are
+  toggled on (and defaulting to digest), and saving with each
+  combination.
+- **Food-preferences additions (this update):**
+  `src/data/__tests__/foodPreferences.test.ts` (`data` project) is a real
+  WatermelonDB round-trip covering the null-until-set case, a full save
+  with every field populated, an entirely-empty/skipped save, and the
+  upsert-not-duplicate behavior on a second save.
+  `src/domains/onboarding/components/__tests__/FoodPreferencesForm.test.tsx`
+  (`app`/jest-expo project) covers pre-populating existing preferences,
+  saving with nothing selected (proving the step is genuinely optional —
+  no disabled-submit gating like the notification form has), toggling a
+  single-select chip off by tapping it again, independent multi-select
+  for allergies vs. equipment, adding/removing disliked ingredients via
+  the tag input, and saving the full combination together.
+  `RootNavigator.test.tsx`'s full-wizard integration test now walks
+  through both steps in the design guide's order (Symptoms ->
+  FoodPreferences -> NotificationPreferences -> Summary), and its
+  Settings integration test covers reaching both editors. One thing to
+  watch for if extending that integration test further: a selected chip
+  label can still be ambiguous with recap text on the Summary screen if
+  the same word appears in both, since native-stack keeps prior pushed
+  screens mounted (not unmounted) — see the code comment where "Vegan" is
+  deliberately not asserted there for this reason.
+
+- **Phase 5 additions:**
+  `src/engine/__tests__/aggregate.test.ts` (`data` project) covers
+  `sumNutrientProfiles` (including the empty-list identity case and
+  OR-not-sum boolean flags), `scaleNutrientProfile` (including the 1/7
+  weekly-average case), and `computeMacroBreakdown` (percentages summing
+  to ~100%, fiber reported as grams not folded into the split, and the
+  divide-by-zero guard for a day with nothing logged yet).
+  `src/engine/__tests__/micronutrients.test.ts` covers the "two reference
+  systems" logic: general-DRI fallback for iron/vitaminD/calcium and for
+  potassium with no CKD active, the active-condition rule taking
+  precedence when one exists (CKD's potassium ceiling, a different value
+  than the general DRI reference), and the DRI-floor-never-conflicts
+  philosophy carrying over from the evaluator.
+  `src/engine/__tests__/recap.test.ts` covers the no-active-conditions
+  prompt, naming the specific condition/fact when something is flagged,
+  the all-clear phrasing, and the low-micronutrient callout.
+  `src/data/__tests__/foodLog.test.ts` (`data` project) is a real
+  WatermelonDB round-trip: manual and recipe-based logging (with portion
+  scaling verified numerically), range filtering, most-recent-first
+  sorting, deletion, and the `getTodayRange`/`getRollingWeekRange` date
+  math.
+  `src/domains/tracker/screens/__tests__/TrackerScreen.test.tsx` and
+  `AddLogEntryScreen.test.tsx` (`app`/jest-expo project) cover the
+  empty/populated states, a genuine multi-condition conflict on an
+  aggregated total (the acceptance-critical case, mirroring Phase 4's
+  cross-condition test), the Day/Week toggle producing different
+  evaluated statuses from the same underlying entries, delete-and-refresh,
+  and (in `AddLogEntryScreen`) both the Food and Recipe logging paths,
+  portion-scale validation, and changing a selection before submitting.
+  `RootNavigator.test.tsx` gained a Tracker -> Add Entry -> back-to-
+  Tracker integration test and now mocks `data/foodLog` (partially — its
+  pure date-range helpers are left real via `jest.requireActual`, only the
+  DB-touching functions are mocked, unlike every other fully-mocked data
+  module in that file).
+  - `useFocusEffect` (unlike a plain `useEffect`) needs a real navigator's
+    focus-tracking context, not just a bare render — `RootNavigator.test.tsx`
+    gets this for free since it renders the real navigator tree, but
+    `TrackerScreen.test.tsx` renders the screen standalone, so that file
+    mocks `@react-navigation/native`'s `useFocusEffect` down to a plain
+    `useEffect` for its own scope only.
 
 ```bash
 npm test          # both projects
@@ -119,11 +808,13 @@ problems — the app code itself is expected to work once either is fixed.
 
 ## AWS
 
-None. Phase 1 has zero AWS dependency — it's a local-only client + local
-SQLite schema. Nothing to spin up or down for this phase; the Phase 0
-stacks (`DietAppSecrets-dev`, `DietAppBackend-dev`, `DietAppCognito-dev`)
-are unaffected by anything in this phase and can stay however they were
-left.
+None. Phases 1-5 have zero AWS dependency — everything so far is a
+local-only client, local SQLite schema, and in-memory seed content
+(Phase 5's placeholder recap included — see "Tracker notes", it's
+template text over already-computed facts, not a Bedrock call). Nothing
+to spin up or down; the Phase 0 stacks (`DietAppSecrets-dev`,
+`DietAppBackend-dev`, `DietAppCognito-dev`) are unaffected by anything in
+these phases and can stay however they were left.
 
 ## Running
 

@@ -1,20 +1,17 @@
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
-import type { MainTabScreenProps } from '../../../navigation/types';
+import type { CookbookStackScreenProps } from '../../../navigation/types';
 
-type Props = MainTabScreenProps<'Cookbook'>;
+type Props = CookbookStackScreenProps<'CookbookHome'>;
 
 export default function CookbookScreen({ navigation }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.title}>Cookbook</Text>
       <Text style={styles.body}>
-        Saved recipes, browse/search against the seed corpus land in Phase 4.
+        Saved recipes land once favoriting is built. Browse the full recipe corpus below.
       </Text>
-      <Pressable
-        style={styles.link}
-        onPress={() => navigation.navigate('RecipeDetail', { recipeId: 'sample-recipe' })}
-      >
-        <Text style={styles.linkText}>View sample recipe detail</Text>
+      <Pressable style={styles.link} onPress={() => navigation.navigate('RecipeList')}>
+        <Text style={styles.linkText}>Browse recipes</Text>
       </Pressable>
     </ScrollView>
   );

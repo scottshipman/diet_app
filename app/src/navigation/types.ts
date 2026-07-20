@@ -7,38 +7,77 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
  * implementation plan's flat Phase 1 screen list (see app/README.md).
  *
  *   RootStack
- *     - Onboarding
+ *     - Onboarding (OnboardingStack)
+ *         - Welcome
+ *         - Conditions
+ *         - Symptoms
+ *         - FoodPreferences
+ *         - NotificationPreferences
+ *         - Summary
  *     - Main (MainTabs)
  *         - Planner
  *         - Tracker
- *         - Cookbook
+ *         - Cookbook (CookbookStack)
+ *             - CookbookHome
+ *             - RecipeList
  *         - Progress
  *         - SettingsTab (SettingsStack)
  *             - SettingsHome
  *             - Conditions
  *             - Symptoms
+ *             - FoodPreferences
+ *             - NotificationPreferences
  *     - RecipeDetail (root-level so it overlays the tab bar, per design
  *       guide — recipe detail is reachable from Planner and Cookbook)
+ *     - AddLogEntry (root-level, same reasoning as RecipeDetail — added
+ *       Phase 5, reachable only from Tracker's "Add entry" button)
+ *
+ * CookbookStack was added in Phase 4, per the owner's decision to nest
+ * full recipe browse/search under Cookbook (List -> Detail) rather than
+ * put it directly in the Cookbook tab screen — see app/README.md.
+ *
+ * OnboardingStack was added in Phase 2. Its Conditions/Symptoms screens
+ * are the SAME components SettingsStack mounts (ConditionPicker /
+ * SymptomChecklist) — each navigator injects a different onComplete
+ * callback at the mount site, per the design guide's "reuse the wizard
+ * steps as standalone editable screens" instruction. See app/README.md.
  */
 
 export type RootStackParamList = {
-  Onboarding: undefined;
+  Onboarding: NavigatorScreenParams<OnboardingStackParamList> | undefined;
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
   RecipeDetail: { recipeId: string } | undefined;
+  AddLogEntry: undefined;
+};
+
+export type OnboardingStackParamList = {
+  Welcome: undefined;
+  Conditions: undefined;
+  Symptoms: undefined;
+  FoodPreferences: undefined;
+  NotificationPreferences: undefined;
+  Summary: undefined;
 };
 
 export type MainTabParamList = {
   Planner: undefined;
   Tracker: undefined;
-  Cookbook: undefined;
+  Cookbook: NavigatorScreenParams<CookbookStackParamList> | undefined;
   Progress: undefined;
   SettingsTab: NavigatorScreenParams<SettingsStackParamList> | undefined;
+};
+
+export type CookbookStackParamList = {
+  CookbookHome: undefined;
+  RecipeList: undefined;
 };
 
 export type SettingsStackParamList = {
   SettingsHome: undefined;
   Conditions: undefined;
   Symptoms: undefined;
+  FoodPreferences: undefined;
+  NotificationPreferences: undefined;
 };
 
 export type RootStackScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<
@@ -56,3 +95,13 @@ export type SettingsStackScreenProps<T extends keyof SettingsStackParamList> =
     NativeStackScreenProps<SettingsStackParamList, T>,
     MainTabScreenProps<'SettingsTab'>
   >;
+
+export type CookbookStackScreenProps<T extends keyof CookbookStackParamList> = CompositeScreenProps<
+  NativeStackScreenProps<CookbookStackParamList, T>,
+  MainTabScreenProps<'Cookbook'>
+>;
+
+export type OnboardingStackScreenProps<T extends keyof OnboardingStackParamList> = CompositeScreenProps<
+  NativeStackScreenProps<OnboardingStackParamList, T>,
+  RootStackScreenProps<'Onboarding'>
+>;

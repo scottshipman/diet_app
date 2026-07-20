@@ -1,23 +1,135 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { database } from '../../../data';
+import { getActiveConditionIds } from '../../../data/activeConditions';
+import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import type { Recipe } from '../../../providers/RecipeProvider';
+import { evaluateNutrientProfile } from '../../../engine/evaluator';
+import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
+import type { ConditionId } from '../../../engine/types';
+import { conditions as conditionCatalog } from '../../../content';
 import type { RootStackScreenProps } from '../../../navigation/types';
 
 type Props = RootStackScreenProps<'RecipeDetail'>;
 
+const recipeProvider = new SeedRecipeProvider();
+const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
+
 export default function RecipeDetailScreen({ route }: Props) {
+  const recipeId = route.params?.recipeId;
+
+  const [recipe, setRecipe] = useState<Recipe | null>(null);
+  const [loadingRecipe, setLoadingRecipe] = useState(true);
+  const [activeConditionIds, setActiveConditionIds] = useState<ConditionId[]>([]);
+  const [loadingConditions, setLoadingConditions] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingRecipe(true);
+
+    if (!recipeId) {
+      setRecipe(null);
+      setLoadingRecipe(false);
+      return;
+    }
+
+    recipeProvider.getRecipe(recipeId).then((result) => {
+      if (!cancelled) {
+        setRecipe(result);
+        setLoadingRecipe(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [recipeId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getActiveConditionIds(database).then((ids) => {
+      if (!cancelled) {
+        setActiveConditionIds(ids);
+        setLoadingConditions(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (loadingRecipe || loadingConditions) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
+  if (!recipe) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.title}>Recipe not found</Text>
+      </View>
+    );
+  }
+
+  const evaluation = activeConditionIds.length > 0 ? evaluateNutrientProfile(recipe.profile, activeConditionIds) : null;
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Recipe Detail</Text>
-      <Text style={styles.body}>
-        {route.params?.recipeId
-          ? `Fit/caution/conflict evaluation for recipe "${route.params.recipeId}" lands in Phase 4.`
-          : 'Fit/caution/conflict evaluation lands in Phase 4.'}
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Text style={styles.title}>{recipe.name}</Text>
+      <Text style={styles.description}>{recipe.description}</Text>
+      <Text style={styles.meta}>
+        {recipe.mealType} · {recipe.servings} serving{recipe.servings === 1 ? '' : 's'}
       </Text>
-    </View>
+
+      <Text style={styles.sectionHeading}>Ingredients</Text>
+      {recipe.ingredients.map((ingredient) => (
+        <Text key={ingredient} style={styles.listItem}>{`• ${ingredient}`}</Text>
+      ))}
+
+      <Text style={styles.sectionHeading}>Instructions</Text>
+      {recipe.instructions.map((step, index) => (
+        <Text key={step} style={styles.listItem}>{`${index + 1}. ${step}`}</Text>
+      ))}
+
+      <Text style={styles.sectionHeading}>Condition fit</Text>
+      {!evaluation ? (
+        <Text style={styles.emptyState}>Add your conditions in Settings to see fit status for this recipe.</Text>
+      ) : (
+        evaluation.perCondition.map((conditionEval) => (
+          <View key={conditionEval.conditionId} style={styles.conditionBlock}>
+            <Text style={[styles.conditionName, { color: STATUS_COLOR[conditionEval.status] }]}>
+              {(conditionNameById.get(conditionEval.conditionId) ?? conditionEval.conditionId)}:{' '}
+              {STATUS_LABEL[conditionEval.status]}
+            </Text>
+            {conditionEval.ruleEvaluations
+              .filter((rule) => rule.status !== 'not_evaluated')
+              .map((rule) => (
+                <Text key={rule.ruleId} style={styles.fact}>
+                  {rule.fact}
+                </Text>
+              ))}
+          </View>
+        ))
+      )}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  title: { fontSize: 22, fontWeight: '600', marginBottom: 8 },
-  body: { fontSize: 15, textAlign: 'center', opacity: 0.7 },
+  container: { flex: 1 },
+  content: { padding: 20 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  title: { fontSize: 22, fontWeight: '600', marginBottom: 4 },
+  description: { fontSize: 15, opacity: 0.8, marginBottom: 4 },
+  meta: { fontSize: 13, opacity: 0.6, marginBottom: 16, textTransform: 'capitalize' },
+  sectionHeading: { fontSize: 17, fontWeight: '600', marginTop: 16, marginBottom: 8 },
+  listItem: { fontSize: 15, marginBottom: 4 },
+  emptyState: { fontSize: 15, opacity: 0.7 },
+  conditionBlock: { marginBottom: 14 },
+  conditionName: { fontSize: 16, fontWeight: '600', marginBottom: 4 },
+  fact: { fontSize: 14, opacity: 0.8, marginBottom: 2 },
 });

@@ -49,7 +49,7 @@ Infrastructure only, no app feature code. Establish the AWS resources and secret
 ### Acceptance criteria
 - [x] IaC stack deploys cleanly to a dev AWS account (`cdk deploy` or equivalent, zero errors) — all 3 stacks (`DietAppSecrets-dev`, `DietAppBackend-dev`, `DietAppCognito-dev`) deployed 2026-07-19; API confirmed rejecting unsigned requests (403), proving IAM auth is actually enforced, not just configured.
 - [x] Secrets Manager secret exists with placeholder keys, confirmed reachable by the Lambda execution role's policy (a permissions check, not a full Lambda yet)
-- [ ] Owner has confirmed Bedrock model access is enabled (explicit check-in, not assumed)
+- [x] Owner has confirmed Bedrock model access is enabled (explicit check-in, not assumed) — confirmed by owner 2026-07-19.
 - [x] Owner has supplied a USDA FDC API key to be loaded into Secrets Manager — loaded 2026-07-19, verified present (not placeholder/empty) without ever displaying the key value.
 
 ---
@@ -75,9 +75,11 @@ Initialize the React Native project and navigation shell (Onboarding, Home/Track
 
 ---
 
-## [ ] Phase 2: Medical History Onboarding (Conditions + Symptoms)
+## [x] Phase 2: Medical History Onboarding (Conditions + Symptoms)
 
 **User stories**: 1, 6 (data capture only — no correlation logic yet, that's Phase 9)
+
+**Built out of sequence, after Phases 3/4** — the owner asked to jump ahead to those first since neither depended on the onboarding UI itself.
 
 ### What to build
 
@@ -85,16 +87,51 @@ The full onboarding flow: condition picker sourced from the 7-condition MVP libr
 
 The two libraries (condition-rules table and symptom-nutrient mapping table) should be bundled as versioned JSON files, referenced by this phase's UI but not hardcoded into components — this matters because Phases 3 and 9 consume the same JSON.
 
+**Decisions confirmed 2026-07-19** (owner asked when ambiguous, per the standing directive):
+- **Severity/frequency data model:** the design guide describes one combined 3-level segmented control (Occasional/Frequent/Persistent) per symptom, but the Phase 1 schema has two separate fields (`severity: number`, `frequency: string`). Owner chose one combined control (per the design guide), with `severity` derived from `frequency`'s rank rather than captured independently — no schema change. See `app/README.md` "Onboarding notes".
+- **Onboarding re-entry behavior:** Phase 1 always showed Onboarding first regardless of prior completion. Owner chose to add a real check (`hasCompletedOnboarding`, gating `RootNavigator`'s initial route on whether at least one condition is already selected) rather than leave it always-show.
+- **Wizard scope, not asked about at the time — settled by the schema itself:** the design guide's full 6-step flow also includes food-preferences and notification-preferences steps, but at the time neither had a backing WatermelonDB table (the architectural decisions section lists only 7 core tables) and neither was assigned to any numbered phase. Originally built Welcome -> Conditions -> Symptoms -> Summary only. **Notification preferences was subsequently added — see "Addendum" below; food preferences remains deferred**, still no backing schema, still not requested.
+- **The PRD's symptom table has 29 rows (27 regular + 2 red-flag), not 28** — transcribed all 29 faithfully into `symptom-library.json`; "28-symptom library" elsewhere in these docs is the PRD's own informal rounding, not a discrepancy.
+
 ### Acceptance criteria
-- [ ] User can select up to 5 conditions from the full library; a 6th selection attempt triggers the deprioritization prompt (not a silent drop)
-- [ ] User can log any number of symptoms with severity/frequency and free text
-- [ ] All entries persist locally across app restarts
-- [ ] Condition and symptom library content lives in versioned JSON files, not inline component code
-- [ ] Edit/remove flow works for both conditions and symptoms post-onboarding
+- [x] User can select up to 5 conditions from the full library; a 6th selection attempt triggers the deprioritization prompt (not a silent drop) — `ConditionPicker`, in-context banner + swap-in/cancel, not a blocking `Alert`, verified via `ConditionPicker.test.tsx`.
+- [x] User can log any number of symptoms with severity/frequency and free text — `SymptomChecklist`, verified via `SymptomChecklist.test.tsx`.
+- [x] All entries persist locally across app restarts — real WatermelonDB write/read verified via `userConditions.test.ts`/`userSymptoms.test.ts`; cross-restart persistence itself rests on the same real `SQLiteAdapter` guarantee Phase 1's `database.test.ts` already verifies (no separate named-db restart test was added, deliberately — see that reasoning in `app/README.md` if revisited).
+- [x] Condition and symptom library content lives in versioned JSON files, not inline component code — `app/src/content/condition-rules.json` (Phase 3) and `app/src/content/symptom-library.json` (this phase).
+- [x] Edit/remove flow works for both conditions and symptoms post-onboarding — `SettingsStack` mounts the same `ConditionPicker`/`SymptomChecklist` components with `onComplete: () => navigation.goBack()`, `submitLabel: "Save"`; verified via `RootNavigator.test.tsx`'s Settings integration test.
+
+### Addendum: notification preferences (2026-07-19, owner-requested, beyond this phase's original AC list)
+
+After Phase 2 shipped, the owner asked directly to build out the design guide's deferred notification-preferences step (design guide §1.1 step 5, §1.6, §4 — this content exists only in the design guide, not the PRD, which has no notification-related content at all). Added as a fourth `OnboardingStack` step (Conditions -> Symptoms -> **NotificationPreferences** -> Summary) and a new Settings edit screen, both mounting a new shared `NotificationPreferencesForm` component following the same reuse pattern as `ConditionPicker`/`SymptomChecklist`.
+
+**Decisions confirmed 2026-07-19:**
+- **Check-in granularity timing:** asked whether the digest-vs-per-meal choice belongs at onboarding or only in Settings later. Owner initially picked "Settings-only, default to digest" (matching the design guide's literal step-5 wording), then explicitly corrected mid-build to "ask at onboarding too" — implemented that way; granularity chips appear inline as soon as meal check-ins are toggled on, within the same onboarding step, not deferred to a later Settings visit.
+- **Time-of-day capture, not asked about — an engineering-judgment scoping call:** rather than add a native time-picker dependency for minute-level precision the design guide never asked for, `NotificationPreferencesForm` uses curated preset time slots (Morning/Midday/Afternoon/Evening/Night) as chips, consistent with the chip-based UI vocabulary already used elsewhere in onboarding.
+
+This required the schema's first real migration (v1 -> v2, `notification_preferences` table, singleton — at most one row) rather than just a version bump with nothing to migrate.
+
+**Scope note:** this only captures the *preference data*. Actually scheduling real device notifications (`expo-notifications` calls, permission requests, foreground handlers, Android notification channels, the cancel/reschedule reconciliation logic described in the architecture doc §2) is not part of this work — that's a distinct, not-yet-scheduled piece of work for whichever phase actually builds the Planner/Tracker features these notifications are about.
+
+**Superseded by the food-preferences addendum below:** `NotificationPreferences` was originally added as `OnboardingStack`'s 4th step, directly after Symptoms. Once food preferences was added, it moved to 5th (after FoodPreferences), matching the design guide's own step order (4 = food preferences, 5 = notification preferences) — see below.
+
+### Addendum: food preferences (2026-07-19, owner-requested, beyond this phase's original AC list)
+
+After the notification-preferences addendum above, the owner asked directly to build out the design guide's other deferred step — food preferences (design guide §1.1 step 4). Inserted as `OnboardingStack`'s 4th step, between Symptoms and NotificationPreferences (Conditions -> Symptoms -> **FoodPreferences** -> NotificationPreferences -> Summary), matching the design guide's step order exactly — `OnboardingStack` now covers all 6 of its steps. Also added a new Settings edit screen, both mounting a new shared `FoodPreferencesForm` component following the same reuse pattern as the other three onboarding components.
+
+The design guide's food-preferences spec is thin — one sentence naming four sub-categories (dietary pattern, allergies/intolerances, disliked ingredients, cooking time/equipment), only one of which is fully specified ("disliked ingredients: free-form tag input"). The PRD has no food-preference content at all beyond naming it as a stored data category. Before building, asked the owner what concrete option lists to use for the other three sub-categories, since none are enumerated in either source document (dietary pattern names 4 examples then "etc."; allergies/intolerances has no list; cooking time/equipment cites "the earlier data-source research" — MyPlate Kitchen's filter taxonomy — which isn't in this repo).
+
+**Decisions confirmed 2026-07-19:**
+- **Dietary pattern list:** 7 options (Omnivore, Vegetarian, Vegan, Pescatarian, Flexitarian, Keto, Paleo) rather than just the design guide's 4 named examples.
+- **Allergies/intolerances list:** the FDA/FASTER Act "Big 9" major food allergens (Milk, Egg, Fish, Shellfish, Tree nuts, Peanuts, Wheat, Soybeans, Sesame) plus Lactose intolerance and Gluten sensitivity, rather than free-form tag input only — the same public-authoritative-source approach already used for condition-rules thresholds (Phase 3).
+- **Cooking time/equipment scope:** build now with a proposed taxonomy (time bands under 15/15-30/30-60/60+ min; equipment: stovetop, oven, slow cooker, pressure cooker, air fryer, microwave, no-cook) rather than defer the sub-step until the actual MyPlate Kitchen filter taxonomy could be confirmed — owner accepted this isn't source-verified and may need revisiting.
+
+This required the schema's second real migration (v2 -> v3, `food_preferences` table, singleton — at most one row, same reasoning as `notification_preferences`). Unlike the weekly reminder, nothing in this step has a "no default" requirement, so the whole step — and every field within it — is skippable; `FoodPreferencesForm`'s submit button is never disabled.
+
+**Scope note, same as the notification addendum:** this only captures *preference data*. Actually using these preferences to filter/match the recipe corpus (Phase 4's `Recipe`/`RecipeSummary` type currently has no dietary-pattern, allergen, or equipment tags at all) is separate, not-yet-scoped work.
 
 ---
 
-## [ ] Phase 3: Nutrient Engine Foundation
+## [x] Phase 3: Nutrient Engine Foundation
 
 **User stories**: foundational (supports 2, 3, 4)
 
@@ -108,15 +145,21 @@ The deterministic core, unit-testable in isolation with no UI dependency. Two pi
 
 This phase is the concrete implementation of the PRD's "LLM explains, never calculates" principle — nothing here should require or assume an LLM call.
 
+**Decisions confirmed 2026-07-19** (owner asked when ambiguous, per the standing directive):
+- No PRD file existed anywhere in this repo at the start of this phase — the owner located it at `/Users/kennethshipman/Claude/Diet App/diet-app-prd.md` and it's now copied into `plans/diet-app-prd.md`. This supplied the real 7-condition MVP table and rule types the earlier phases' docs only partially referenced (they named categories and gave "diabetes + CKD" as an example, but never the actual condition list or any numeric threshold).
+- Numeric ceiling/floor thresholds are sourced from published public clinical guidelines (AHA, FDA, NKF/KDOQI, NIH ODS), cited per rule — owner's explicit choice among three options offered (the alternative being conservative unsourced placeholders, or owner-supplied exact values). Per the PRD's own evaluation strategy, this table needs contracted-RD review before it's considered final; see `app/README.md` "Engine notes".
+- Phase 2 (Medical History Onboarding) was skipped — the owner asked to proceed directly to Phase 3, which doesn't depend on the onboarding UI, only on the condition-rules content. Flagged in both READMEs so it doesn't read as an oversight.
+- Several rule-scoping calls were made as engineering judgment, not asked about individually since they follow directly from the phase's own stated scope (a *single* food/recipe's nutrient profile, not a multi-meal history): pattern rules requiring multi-meal temporal data (carb-consistency, meal-timing) or user data not yet captured (CKD's body-weight-scaled protein) are marked `requires_data` and explicitly surfaced as "not evaluated" rather than approximated; floor rules are capped at "caution" and never reach "conflict". Full reasoning in `app/README.md` "Engine notes".
+
 ### Acceptance criteria
-- [ ] `NutrientDataProvider` interface defined; mock implementation covers at least 10 representative test foods
-- [ ] Condition-rules JSON covers all 7 MVP conditions with ceiling/floor/pattern rules as specified in the PRD
-- [ ] Evaluator has unit tests for: single-condition fit, single-condition conflict, and a genuine multi-condition conflict (diabetes + CKD sodium/potassium, per the PRD's example)
-- [ ] Evaluator output always includes the specific numeric fact required for later LLM grounding — never just a flag with no number behind it
+- [x] `NutrientDataProvider` interface defined; mock implementation covers at least 10 representative test foods — 12 foods, `app/src/providers/mock/foods.ts`, verified via `app/src/providers/mock/__tests__/MockNutrientDataProvider.test.ts`.
+- [x] Condition-rules JSON covers all 7 MVP conditions with ceiling/floor/pattern rules as specified in the PRD — `app/src/content/condition-rules.json`; pattern rules encoded as `requires_data` (see Engine notes above) rather than silently omitted.
+- [x] Evaluator has unit tests for: single-condition fit, single-condition conflict, and a genuine multi-condition conflict (diabetes + CKD sodium/potassium, per the PRD's example) — all in `app/src/engine/__tests__/evaluator.test.ts`, plus additional coverage for the caution boundary, floor-rule capping, flag rules, and `requires_data` handling.
+- [x] Evaluator output always includes the specific numeric fact required for later LLM grounding — never just a flag with no number behind it — every `RuleEvaluation.fact` is populated, including `requires_data` rules (which state their reason instead of a number, rather than nothing at all).
 
 ---
 
-## [ ] Phase 4: Recipe Corpus & Fit Evaluation UI
+## [x] Phase 4: Recipe Corpus & Fit Evaluation UI
 
 **User stories**: 2
 
@@ -124,15 +167,19 @@ This phase is the concrete implementation of the PRD's "LLM explains, never calc
 
 Recipe browse/search/detail screens. Recipe content itself is stubbed: define a `RecipeProvider` interface with a seed implementation of 10–20 hand-entered recipes (full nutrient panels included), standing in for the real MyPlate Kitchen/Nutrition.gov ingestion pipeline — bulk-access terms with USDA/NAL aren't confirmed yet per the PRD's flagged risk, so don't build a scraper against assumptions about those terms. Recipe detail screen wires into the Phase 3 evaluator to display per-condition fit status and its underlying numeric facts.
 
+**Decisions confirmed 2026-07-19** (owner asked when ambiguous, per the standing directive):
+- **Recipe browse/search location:** the design guide frames the Cookbook tab specifically as "saved/favorited recipes" (favoriting isn't built until later) and describes full corpus search as reached via the Planner's suggestion-sheet "search directly" option — but the Planner's weekly-grid/suggestion-sheet UI isn't one of this plan's 10 numbered phases, and this phase's own acceptance criteria require a working list/search screen now. Owner chose to nest it under Cookbook (`CookbookStack`: CookbookHome -> RecipeList) rather than putting it directly in the Cookbook tab screen, so real favoriting can be added later without renavigating. See `app/README.md` "Recipe UI notes".
+- **Active-conditions source for fit evaluation:** Phase 2 (which would populate `user_conditions`) was skipped, so that table is empty right now. Owner chose to wire the real WatermelonDB read anyway (`getActiveConditionIds`) rather than a temporary hardcoded demo set — forward-compatible, no throwaway code, and the screen shows an explicit empty state until Phase 2 exists. Unit tests seed the table directly to prove the wiring.
+
 ### Acceptance criteria
-- [ ] `RecipeProvider` interface defined; seed implementation returns 10–20 recipes with full nutrient panels
-- [ ] Recipe list/search/detail screens work against the seed data
-- [ ] Recipe detail screen shows fit/caution/conflict per active condition, using the Phase 3 evaluator
-- [ ] Cross-condition conflicts are shown explicitly, never silently resolved to a single condition's answer (per PRD Story 2)
+- [x] `RecipeProvider` interface defined; seed implementation returns 10–20 recipes with full nutrient panels — 15 recipes, `app/src/providers/mock/recipes.ts`, verified via `app/src/providers/mock/__tests__/SeedRecipeProvider.test.ts`.
+- [x] Recipe list/search/detail screens work against the seed data — `RecipeListScreen.tsx` (search-as-you-type) and `RecipeDetailScreen.tsx`, verified via dedicated component tests and an end-to-end `RootNavigator.test.tsx` integration test (Cookbook -> Browse recipes -> RecipeList -> RecipeDetail).
+- [x] Recipe detail screen shows fit/caution/conflict per active condition, using the Phase 3 evaluator — active conditions read from the real `user_conditions` table via `getActiveConditionIds`; empty state shown when none exist (expected pre-Phase-2).
+- [x] Cross-condition conflicts are shown explicitly, never silently resolved to a single condition's answer (per PRD Story 2) — verified at both the provider/evaluator layer and the UI layer using two deliberately-crafted seed recipes (`homestyle-miso-ramen-bowl`, `cinnamon-roll-french-toast-bake`) that mirror the PRD's own "diabetes-friendly recipe exceeds a CKD sodium ceiling" example in both directions.
 
 ---
 
-## [ ] Phase 5: Food Tracker
+## [x] Phase 5: Food Tracker
 
 **User stories**: 4
 
@@ -140,10 +187,15 @@ Recipe browse/search/detail screens. Recipe content itself is stubbed: define a 
 
 Manual food entry and log-from-recipe (portion-scaled) logging, both writing to `food_log`. Daily/weekly running nutrient totals computed against every active condition's thresholds via the Phase 3 evaluator. A tracker view showing running totals per active condition.
 
+**Decisions confirmed 2026-07-20** (owner asked when ambiguous, per the standing directive):
+- **Tracker summary scope:** the design guide's Running Summary mockup (§1.3) includes a macro-breakdown chart, a micronutrient-vs-DRI grid, an LLM recap, and a streak tie-in — several needing things this phase doesn't otherwise build (vitamins/minerals fields on `NutrientProfile`, a DRI reference table, an `ExplanationProvider`). Owner chose to build the full mockup now rather than defer it to match this phase's own smaller AC list. The streak/badge tie-in itself is still out of scope — it depends on the Progress tab's gamification system, which isn't part of any numbered phase yet, not just a Phase-5-vs-mockup scope call. See `app/README.md` "Tracker notes".
+- **Weekly evaluation window:** a rolling 7-day window ending today (not a Mon-Sun calendar week) — "this week" always means today and the 6 days before it.
+- **Manual entry scope:** restricted to the mock `NutrientDataProvider`'s 12-food catalog rather than also allowing free-text entry with no nutrient data — every logged entry stays evaluable, consistent with this repo's existing "no silent guessing on safety-relevant numbers" precedent (Phase 3's `requires_data` rules).
+
 ### Acceptance criteria
-- [ ] Manual entry and recipe-based logging both persist to `food_log`
-- [ ] Daily/weekly totals compute correctly against multiple simultaneous conditions
-- [ ] Tracker view updates live as entries are added, per active condition
+- [x] Manual entry and recipe-based logging both persist to `food_log` — `logManualFoodEntry`/`logRecipeEntry` in `app/src/data/foodLog.ts`, verified via a real WatermelonDB round-trip (`foodLog.test.ts`) and `AddLogEntryScreen.test.tsx`.
+- [x] Daily/weekly totals compute correctly against multiple simultaneous conditions — `TrackerScreen` aggregates `food_log` entries via `sumNutrientProfiles`/`scaleNutrientProfile` (`app/src/engine/aggregate.ts`) and evaluates the total with the unmodified Phase 3 `evaluateNutrientProfile`; verified with a genuine multi-condition case (diabetes fits, CKD conflicts on the same aggregated total) in `TrackerScreen.test.tsx`.
+- [x] Tracker view updates live as entries are added, per active condition — `TrackerScreen` refetches on focus (`useFocusEffect`) so a newly logged entry from `AddLogEntryScreen` appears immediately on return, verified end-to-end in `RootNavigator.test.tsx`.
 
 ---
 

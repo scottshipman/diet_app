@@ -10,7 +10,7 @@ export default function PlannerScreen({ navigation }: Props) {
       <Text style={styles.body}>The 7-day x 4-slot weekly grid lands in a later phase.</Text>
       <Pressable
         style={styles.link}
-        onPress={() => navigation.navigate('RecipeDetail', { recipeId: 'sample-recipe' })}
+        onPress={() => navigation.navigate('RecipeDetail', { recipeId: 'grilled-salmon-quinoa-bowl' })}
       >
         <Text style={styles.linkText}>View sample recipe detail</Text>
       </Pressable>
