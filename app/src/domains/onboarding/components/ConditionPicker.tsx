@@ -178,9 +178,9 @@ export default function ConditionPicker({ onComplete, submitLabel }: ConditionPi
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FAF9F6' },
+  container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 20 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FAF9F6' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FEFBE8' },
   heading: { fontSize: 22, fontWeight: '700', marginBottom: 4, color: '#1F2937' },
   subheading: { fontSize: 14, opacity: 0.7, marginBottom: 16, color: '#1F2937' },
   promptBanner: { backgroundColor: '#FEF3C7', borderRadius: 16, padding: 12, marginBottom: 16, gap: 8 },

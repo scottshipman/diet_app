@@ -143,10 +143,12 @@ export default function RecipeDetailScreen({ route }: Props) {
       ) : (
         evaluation.perCondition.map((conditionEval) => (
           <View key={conditionEval.conditionId} style={styles.conditionBlock}>
-            <Text style={[styles.conditionName, { color: STATUS_COLOR[conditionEval.status] }]}>
-              {(conditionNameById.get(conditionEval.conditionId) ?? conditionEval.conditionId)}:{' '}
-              {STATUS_LABEL[conditionEval.status]}
-            </Text>
+            <View style={[styles.conditionPill, { backgroundColor: `${STATUS_COLOR[conditionEval.status]}1A` }]}>
+              <Text style={[styles.conditionName, { color: STATUS_COLOR[conditionEval.status] }]}>
+                {(conditionNameById.get(conditionEval.conditionId) ?? conditionEval.conditionId)}:{' '}
+                {STATUS_LABEL[conditionEval.status]}
+              </Text>
+            </View>
             {conditionEval.ruleEvaluations
               .filter((rule) => rule.status !== 'not_evaluated')
               .map((rule) => (
@@ -162,9 +164,9 @@ export default function RecipeDetailScreen({ route }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 20 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FEFBE8' },
   title: { fontSize: 22, fontWeight: '600', marginBottom: 4 },
   description: { fontSize: 15, opacity: 0.8, marginBottom: 4 },
   meta: { fontSize: 13, opacity: 0.6, marginBottom: 16, textTransform: 'capitalize' },
@@ -172,7 +174,8 @@ const styles = StyleSheet.create({
   listItem: { fontSize: 15, marginBottom: 4 },
   emptyState: { fontSize: 15, opacity: 0.7 },
   conditionBlock: { marginBottom: 14 },
-  conditionName: { fontSize: 16, fontWeight: '600', marginBottom: 4 },
+  conditionPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, alignSelf: 'flex-start', marginBottom: 4 },
+  conditionName: { fontSize: 16, fontWeight: '600' },
   fact: { fontSize: 14, opacity: 0.8, marginBottom: 2 },
   narrationBox: { backgroundColor: '#E6F7EF', borderRadius: 12, padding: 12, marginBottom: 14 },
   narrationText: { fontSize: 14, color: '#1F2937', lineHeight: 20 },

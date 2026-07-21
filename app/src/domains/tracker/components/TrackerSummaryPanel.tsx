@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 0.5, borderTopColor: '#E5E7EB', marginVertical: 14 },
   sectionHeading: { fontSize: 12, fontWeight: '600', color: '#6B7280', marginBottom: 8 },
   gaugeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  recapBox: { marginTop: 14, backgroundColor: '#FAF9F6', borderRadius: 12, padding: 10 },
+  recapBox: { marginTop: 14, backgroundColor: '#FEFBE8', borderRadius: 12, padding: 10 },
   recapText: { fontSize: 13, color: '#1F2937', lineHeight: 18 },
   symptomNoteBox: { marginTop: 14, backgroundColor: '#FDF6EC', borderRadius: 12, padding: 10 },
   symptomNoteHeading: { fontSize: 11, fontWeight: '700', color: '#9A6B1E', marginBottom: 4 },

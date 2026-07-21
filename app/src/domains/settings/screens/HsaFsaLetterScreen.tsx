@@ -82,9 +82,9 @@ export default function HsaFsaLetterScreen(_props: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 20, paddingBottom: 40 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FEFBE8' },
   disclaimerBox: { backgroundColor: '#FDF6EC', borderRadius: 12, padding: 12, marginBottom: 16 },
   disclaimerText: { fontSize: 13, color: '#9A6B1E', lineHeight: 18 },
   letterText: { fontSize: 14, color: '#1F2937', lineHeight: 21, marginBottom: 20 },

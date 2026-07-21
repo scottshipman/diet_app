@@ -175,7 +175,7 @@ export default function MealSuggestionChatScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 20 },
   subtitle: { fontSize: 14, opacity: 0.7, marginBottom: 12 },
   input: {

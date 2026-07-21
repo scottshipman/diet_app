@@ -200,7 +200,7 @@ export default function AddLogEntryScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16 },
+  container: { flex: 1, padding: 16, backgroundColor: '#FEFBE8' },
   segmentedControl: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderRadius: 999, borderWidth: 0.5, borderColor: '#E5E7EB', padding: 3, marginBottom: 16 },
   segment: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
   segmentActive: { backgroundColor: '#1B8A5A' },

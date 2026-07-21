@@ -196,9 +196,9 @@ export default function FoodPreferencesForm({ onComplete, submitLabel }: FoodPre
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FAF9F6' },
+  container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 20 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FAF9F6' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FEFBE8' },
   heading: { fontSize: 22, fontWeight: '700', marginBottom: 4, color: '#1F2937' },
   sectionHeading: { fontSize: 16, fontWeight: '600', marginTop: 16, marginBottom: 8, color: '#1B8A5A' },
   sectionSubtext: { fontSize: 13, opacity: 0.7, marginBottom: 4, color: '#1F2937' },

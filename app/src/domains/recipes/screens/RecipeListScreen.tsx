@@ -53,7 +53,7 @@ export default function RecipeListScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16 },
+  container: { flex: 1, padding: 16, backgroundColor: '#FEFBE8' },
   searchInput: {
     borderWidth: 1,
     borderColor: '#D1D5DB',
