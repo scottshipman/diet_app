@@ -1,6 +1,7 @@
 import { createDatabase } from '../database';
 import {
   deleteFoodLogEntry,
+  getAllFoodLogEntries,
   getFoodLogEntriesInRange,
   getRollingWeekRange,
   getTodayRange,
@@ -123,6 +124,31 @@ describe('foodLog', () => {
 
     expect(entries).toHaveLength(1);
     expect(entries[0].description).toBe('In range');
+  });
+
+  it('getAllFoodLogEntries returns every entry regardless of date, most-recent-first (Phase 10 export)', async () => {
+    const database = createDatabase();
+
+    await logManualFoodEntry(database, {
+      foodName: 'Old entry',
+      mealSlot: 'lunch',
+      portionScale: 1,
+      perServingProfile: profile(),
+      loggedAt: new Date('2020-01-01T12:00:00Z'),
+    });
+    await logManualFoodEntry(database, {
+      foodName: 'Recent entry',
+      mealSlot: 'dinner',
+      portionScale: 1,
+      perServingProfile: profile(),
+      loggedAt: new Date('2026-07-20T12:00:00Z'),
+    });
+
+    const entries = await getAllFoodLogEntries(database);
+
+    expect(entries).toHaveLength(2);
+    expect(entries[0].description).toBe('Recent entry');
+    expect(entries[1].description).toBe('Old entry');
   });
 
   it('deletes an entry by id', async () => {

@@ -1,6 +1,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import SettingsScreen from '../domains/settings/screens/SettingsScreen';
+import HsaFsaLetterScreen from '../domains/settings/screens/HsaFsaLetterScreen';
 import ConditionPicker from '../domains/onboarding/components/ConditionPicker';
 import SymptomChecklist from '../domains/onboarding/components/SymptomChecklist';
 import FoodPreferencesForm from '../domains/onboarding/components/FoodPreferencesForm';
@@ -34,6 +35,11 @@ export default function SettingsStack() {
           <NotificationPreferencesForm onComplete={() => navigation.goBack()} submitLabel="Save" />
         )}
       </Stack.Screen>
+      <Stack.Screen
+        name="HsaFsaLetter"
+        component={HsaFsaLetterScreen}
+        options={{ title: 'HSA/FSA Letter' }}
+      />
     </Stack.Navigator>
   );
 }

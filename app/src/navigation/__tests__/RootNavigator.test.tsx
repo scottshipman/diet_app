@@ -177,7 +177,7 @@ describe('RootNavigator', () => {
     await screen.findByText(/weekly grid/);
 
     await fireEvent.press(screen.getByText('Settings'));
-    expect(await screen.findByText(/HSA\/FSA doc/)).toBeOnTheScreen();
+    expect(await screen.findByText('Export my data')).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByText('Conditions'));
     expect(await screen.findByText('Selected (1/5)')).toBeOnTheScreen();
@@ -192,6 +192,18 @@ describe('RootNavigator', () => {
 
     await fireEvent.press(await screen.findByText('Notifications'));
     expect(await screen.findByText('Pick a day and time for the weekly reminder to continue.')).toBeOnTheScreen();
+  });
+
+  it('navigates Settings tab -> HSA/FSA letter (Phase 10), showing the real template with active conditions', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
+    await render(<RootNavigator />);
+    await screen.findByText(/weekly grid/);
+
+    await fireEvent.press(screen.getByText('Settings'));
+    await fireEvent.press(await screen.findByText('HSA/FSA letter'));
+
+    expect(await screen.findByText(/LETTER OF MEDICAL NECESSITY/)).toBeOnTheScreen();
+    expect(screen.getByText(/Hypertension \(High Blood Pressure\)/)).toBeOnTheScreen();
   });
 
   it('navigates to Recipe Detail with a route param from Planner, showing real recipe content', async () => {

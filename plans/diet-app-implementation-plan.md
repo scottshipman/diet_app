@@ -296,7 +296,7 @@ Wire the symptom log (Phase 2) and tracked intake (Phase 5) into the determinist
 
 ---
 
-## [ ] Phase 10: Settings, Data Export, HSA/FSA Doc, Local Backup
+## [x] Phase 10: Settings, Data Export, HSA/FSA Doc, Local Backup
 
 **User stories**: supports the PRD's local-data-loss risk mitigation
 
@@ -304,7 +304,13 @@ Wire the symptom log (Phase 2) and tracked intake (Phase 5) into the determinist
 
 Settings screen (condition/symptom management if not fully covered by Phase 2, app preferences). A local data export-to-file feature, mitigating the "no cloud backup in v1" risk flagged in the PRD. A downloadable HSA/FSA superbill/Letter-of-Medical-Necessity template.
 
+**Decisions confirmed 2026-07-21** (owner asked when ambiguous, per the standing directive):
+- **Settings AC was already satisfied before this phase started:** Phase 2 already built full condition/symptom/food-preference/notification editing under the Settings tab (reusing the onboarding wizard components, per the design guide's own instruction). No new "app preferences" concept was identified beyond what Phase 2 already covers, so nothing further was added there.
+- **Export scope:** all local data (conditions, symptoms, food/notification preferences, and full tracker history — not date-windowed), not just the 3 things the AC literally names. A backup that silently dropped preferences wouldn't actually restore a user's full setup.
+- **HSA/FSA content:** a Letter of Medical Necessity template only, not a traditional superbill — this app performs no billable medical procedures and has no CPT/ICD-10 codes to issue, so a superbill doesn't map onto anything real here. The LMN is Claude Code's draft, not owner- or attorney-supplied, same "first draft, needs real review before this is final" status as condition-rules.json and the Bedrock Guardrail wording.
+- **Delivery:** both the export and the LMN leave the device via the native share sheet (`expo-sharing` + `expo-file-system`) as plain JSON/text — no PDF generation, no new rendering dependency. The LMN is shown as readable in-app text first (with the disclaimer directly above it) before the user shares it, since unlike the export (the user's own data, to their own storage/apps), this document is meant for a third party (their doctor).
+
 ### Acceptance criteria
-- [ ] User can export all local data to a file and confirm it contains conditions, symptoms, and tracker history
-- [ ] HSA/FSA template is downloadable/shareable from within the app
-- [ ] Settings screen supports condition/symptom edits and basic app preferences
+- [x] User can export all local data to a file and confirm it contains conditions, symptoms, and tracker history — `data/exportData.ts`'s `buildLocalDataExport` (real WatermelonDB round-trip tested) assembles all 5 local data sources; `data/exportToFile.ts` writes it as JSON and opens the share sheet, triggered from a new "Export my data" button on `SettingsScreen`.
+- [x] HSA/FSA template is downloadable/shareable from within the app — `content/hsaFsaLetterTemplate.ts`'s `buildHsaFsaLetterText` (pure, unit-tested) generates the letter text, pre-filled with the user's real active condition names; `HsaFsaLetterScreen` (new Settings sub-screen) shows it with a mandatory disclaimer above and a "Share" button.
+- [x] Settings screen supports condition/symptom edits and basic app preferences — already true going into this phase (Phase 2); unchanged here.

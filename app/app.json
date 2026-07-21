@@ -27,9 +27,12 @@
     "plugins": [
       [
         "@morrowdigital/watermelondb-expo-plugin",
-        { "disableJsi": true }
+        {
+          "disableJsi": true
+        }
       ],
-      "expo-dev-client"
+      "expo-dev-client",
+      "expo-sharing"
     ],
     "extra": {
       "apiBaseUrl": "https://x5qq31xa7k.execute-api.us-east-1.amazonaws.com/prod",

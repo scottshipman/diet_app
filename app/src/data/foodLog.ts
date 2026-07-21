@@ -108,6 +108,13 @@ export async function getFoodLogEntriesInRange(
   return rows.map(toSummary);
 }
 
+/** Every entry ever logged, sorted most-recent-first — Phase 10's data
+ * export needs the full tracker history, not just a rolling window. */
+export async function getAllFoodLogEntries(database: Database): Promise<FoodLogEntrySummary[]> {
+  const rows = await database.get<FoodLogEntry>('food_log').query(Q.sortBy('logged_at', Q.desc)).fetch();
+  return rows.map(toSummary);
+}
+
 export async function deleteFoodLogEntry(database: Database, entryId: string): Promise<void> {
   await database.write(async () => {
     const row = await database.get<FoodLogEntry>('food_log').find(entryId);

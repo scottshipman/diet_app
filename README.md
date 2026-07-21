@@ -166,6 +166,22 @@ red-flag symptoms bypass all of this by construction, showing a
 persistent clinician-referral banner instead. See `app/README.md` "Phase 9
 notes" for the full testing trail.
 
+**Phase 10 (Settings, Data Export, HSA/FSA Doc, Local Backup): code
+complete and verified via Jest.** Settings' condition/symptom/preference
+editing was already done (Phase 2); this phase adds a local data export
+(all conditions, symptoms, preferences, and full tracker history, as
+JSON, via the native share sheet — mitigating the PRD's "no cloud backup
+in v1" risk) and a Letter of Medical Necessity template for HSA/FSA
+purposes (not a superbill — this app issues no billable procedure codes),
+pre-filled with the user's real active conditions and shown in-app with a
+mandatory disclaimer before it can be shared. Both features use the same
+`expo-sharing`/`expo-file-system` delivery mechanism; the export skips a
+preview (the user's own data, to their own apps) while the LMN shows full
+readable text first (a document meant for a third party). `expo-sharing`
+registered a new native config plugin, so a rebuild is needed before this
+is tested on-device — not yet done as of this phase's completion. See
+`app/README.md` "Phase 10 notes".
+
 ## Repo layout
 
 ```
