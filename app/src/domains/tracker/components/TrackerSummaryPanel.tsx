@@ -14,6 +14,10 @@ interface Props {
   consistencyDaysTracked: number;
   consistencyWindowDays: number;
   recap: string;
+  /** Phase 9 — a short note about currently-logged (non-red-flag)
+   * symptoms whose associated nutrient is trending low/high, shown only
+   * when at least one such correlation exists. */
+  symptomCorrelationNote?: string | null;
 }
 
 /**
@@ -34,6 +38,7 @@ export default function TrackerSummaryPanel({
   consistencyDaysTracked,
   consistencyWindowDays,
   recap,
+  symptomCorrelationNote,
 }: Props) {
   const breakdown = computeMacroBreakdown(totalProfile);
 
@@ -84,9 +89,17 @@ export default function TrackerSummaryPanel({
             limit={item.limit}
             percentOfLimit={item.percentOfLimit}
             status={item.status}
+            relatedSymptoms={item.relatedSymptoms}
           />
         ))}
       </View>
+
+      {symptomCorrelationNote && (
+        <View style={styles.symptomNoteBox}>
+          <Text style={styles.symptomNoteHeading}>Symptom notes</Text>
+          <Text style={styles.recapText}>{symptomCorrelationNote}</Text>
+        </View>
+      )}
 
       <View style={styles.recapBox}>
         <Text style={styles.recapText}>{recap}</Text>
@@ -113,4 +126,6 @@ const styles = StyleSheet.create({
   gaugeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   recapBox: { marginTop: 14, backgroundColor: '#FAF9F6', borderRadius: 12, padding: 10 },
   recapText: { fontSize: 13, color: '#1F2937', lineHeight: 18 },
+  symptomNoteBox: { marginTop: 14, backgroundColor: '#FDF6EC', borderRadius: 12, padding: 10 },
+  symptomNoteHeading: { fontSize: 11, fontWeight: '700', color: '#9A6B1E', marginBottom: 4 },
 });

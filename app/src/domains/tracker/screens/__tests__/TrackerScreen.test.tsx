@@ -27,6 +27,7 @@ jest.mock('../../../../data/foodLog', () => ({
   getFoodLogEntriesInRange: jest.fn(),
   deleteFoodLogEntry: jest.fn(),
 }));
+jest.mock('../../../../data/userSymptoms');
 
 const mockExplain = jest.fn();
 jest.mock('../../../../providers/real/RealExplanationProvider', () => ({
@@ -39,10 +40,12 @@ jest.mock('../../../../providers/real/RealExplanationProvider', () => ({
 
 import { getActiveConditionIds } from '../../../../data/activeConditions';
 import { deleteFoodLogEntry, getFoodLogEntriesInRange } from '../../../../data/foodLog';
+import { getUserSymptomEntries } from '../../../../data/userSymptoms';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
 const mockedGetFoodLogEntriesInRange = getFoodLogEntriesInRange as jest.Mock;
 const mockedDeleteFoodLogEntry = deleteFoodLogEntry as jest.Mock;
+const mockedGetUserSymptomEntries = getUserSymptomEntries as jest.Mock;
 
 function profile(overrides: Partial<NutrientProfile> = {}): NutrientProfile {
   return {
@@ -61,6 +64,17 @@ function profile(overrides: Partial<NutrientProfile> = {}): NutrientProfile {
     ironMg: 1,
     vitaminDMcg: 1,
     calciumMg: 50,
+    zincMg: 1,
+    biotinMcg: 1,
+    vitaminAMcg: 1,
+    vitaminCMg: 1,
+    vitaminKMcg: 1,
+    vitaminB12Mcg: 1,
+    vitaminB6Mg: 1,
+    folateMcg: 1,
+    magnesiumMg: 1,
+    riboflavinMg: 1,
+    niacinMg: 1,
     containsArtificialDyes: false,
     containsArtificialPreservatives: false,
     containsAlcohol: false,
@@ -98,6 +112,7 @@ describe('TrackerScreen', () => {
     mockedGetActiveConditionIds.mockResolvedValue([]);
     mockedGetFoodLogEntriesInRange.mockResolvedValue([]);
     mockedDeleteFoodLogEntry.mockResolvedValue(undefined);
+    mockedGetUserSymptomEntries.mockResolvedValue([]);
     // Defaults to a rejection so the Phase 5 template recap keeps showing
     // in tests that don't care about the real narration specifically —
     // real narration is covered in its own describe block below.
@@ -194,6 +209,62 @@ describe('TrackerScreen', () => {
       expect(await screen.findByText(/Hypertension \(High Blood Pressure\): Caution/)).toBeOnTheScreen();
       // The template recap (engine/recap.ts) still renders — never a blank recap box.
       expect(mockExplain).toHaveBeenCalled();
+    });
+  });
+
+  describe('Phase 9 — symptom correlation', () => {
+    it('shows the red-flag banner (never a nutrient note) when a red-flag symptom is logged', async () => {
+      mockedGetUserSymptomEntries.mockResolvedValue([
+        { symptomId: 'excessive-thirst-frequent-urination', frequency: 'persistent' },
+      ]);
+      await renderScreen();
+
+      expect(await screen.findByText('Please see a healthcare provider')).toBeOnTheScreen();
+      expect(screen.getByText(/Excessive thirst \/ frequent urination/)).toBeOnTheScreen();
+    });
+
+    it('does not show the red-flag banner when no red-flag symptom is logged', async () => {
+      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue', frequency: 'occasional' }]);
+      await renderScreen();
+
+      await screen.findByText('Nothing logged yet today.');
+      expect(screen.queryByText('Please see a healthcare provider')).toBeNull();
+    });
+
+    it('highlights the affected gauges with the logged symptom name when their nutrients are trending low', async () => {
+      // Default profile() ironMg (2) is well under the general 18mg DRI
+      // reference at any active-condition state, since none of the 7 MVP
+      // conditions define an iron rule — always the general reference.
+      // Persistent fatigue names 4 nutrients (iron/B12/vitaminD/folate),
+      // all trending low with the default test profile's placeholder
+      // values — so several gauges get the caption, not just one.
+      mockedGetFoodLogEntriesInRange.mockResolvedValue([entry({ profile: profile({ ironMg: 2 }) })]);
+      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue', frequency: 'occasional' }]);
+      await renderScreen();
+
+      await screen.findByText('Vitamins & minerals');
+      expect(screen.getAllByText(/May relate to logged Persistent fatigue/).length).toBeGreaterThan(0);
+    });
+
+    it('shows a deterministic (non-LLM) symptom-correlation note in its own "Symptom notes" box', async () => {
+      // Not an LLM call (Phase 9, revised) — engine/symptomCorrelation.ts's
+      // buildSymptomCorrelationNote, so no explain()/mockExplain wiring is
+      // needed here at all; the note appears synchronously with the grid.
+      mockedGetFoodLogEntriesInRange.mockResolvedValue([entry({ profile: profile({ ironMg: 2 }) })]);
+      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue', frequency: 'occasional' }]);
+      await renderScreen();
+
+      await screen.findByText('Symptom notes');
+      expect(screen.getByText(/Iron intake has averaged/)).toBeOnTheScreen();
+      expect(screen.getByText(/healthcare provider/)).toBeOnTheScreen();
+    });
+
+    it('shows no "Symptom notes" box when nothing is noteworthy', async () => {
+      mockedGetUserSymptomEntries.mockResolvedValue([]);
+      await renderScreen();
+
+      await screen.findByText('Nothing logged yet today.');
+      expect(screen.queryByText('Symptom notes')).toBeNull();
     });
   });
 });

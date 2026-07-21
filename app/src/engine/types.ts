@@ -41,6 +41,29 @@ export interface NutrientProfile {
   ironMg: number;
   vitaminDMcg: number;
   calciumMg: number;
+  /**
+   * Micronutrients (Phase 9) — added so the symptom-nutrient correlation
+   * feature (content/symptom-nutrient-mapping.json) has a real field to
+   * check most of the PRD's 28-symptom library against, rather than
+   * marking the majority of symptoms "not evaluated". Deliberately does
+   * NOT include a "fluids"/water field even though the PRD names fluids
+   * for one symptom (chronic constipation) — a food's own water content
+   * isn't a meaningful proxy for the user's separate hydration habits, so
+   * that one nutrient-rule stays `requiresData` rather than being
+   * force-fit onto this type. See app/README.md "Symptom correlation
+   * notes" for the full per-symptom nutrient-mapping rationale.
+   */
+  zincMg: number;
+  biotinMcg: number;
+  vitaminAMcg: number;
+  vitaminCMg: number;
+  vitaminKMcg: number;
+  vitaminB12Mcg: number;
+  vitaminB6Mg: number;
+  folateMcg: number;
+  magnesiumMg: number;
+  riboflavinMg: number;
+  niacinMg: number;
   containsArtificialDyes: boolean;
   containsArtificialPreservatives: boolean;
   containsAlcohol: boolean;
@@ -213,4 +236,111 @@ export interface MicronutrientGridItem {
   status: FitStatus;
   source: string;
   fromConditionRule: boolean;
+  /**
+   * Symptom names (Phase 9) currently logged that name this nutrient in
+   * content/symptom-nutrient-mapping.json — populated only when merging
+   * in `engine/symptomCorrelation.ts`'s output (see
+   * `mergeSymptomCorrelationIntoGrid`). Undefined/empty for a plain
+   * condition- or DRI-sourced row with no symptom link, per the design
+   * guide's "highlighted row in this same micronutrient list" instruction
+   * rather than a separate screen.
+   */
+  relatedSymptoms?: string[];
+}
+
+/**
+ * Phase 9 — the direction a symptom's associated nutrient should be
+ * checked in. Almost every PRD symptom-nutrient pair is a floor (a
+ * shortfall is the concern, same as condition-rules.json's FloorRule);
+ * "Swelling / edema"'s sodium entry is the one PRD-named exception
+ * ("Sodium excess (common)" — too much, not too little).
+ */
+export type NutrientDirection = 'floor' | 'ceiling';
+
+/** One evaluable nutrient rule within a symptom's mapping entry. */
+export interface SymptomNutrientRule {
+  nutrient: NutrientKey;
+  direction: NutrientDirection;
+  evidenceStrength: EvidenceStrength;
+}
+
+/**
+ * A nutrient the PRD names for a symptom but that isn't evaluable today —
+ * either no NutrientProfile field exists for it at all (a fully generic
+ * mention like "B Vitamins"), or it isn't a meaningful per-food nutrient
+ * to sum (fluids/water — see NutrientProfile's own doc comment). Mirrors
+ * ConditionRule's `RequiresDataRule` — surfaced explicitly, never silently
+ * dropped.
+ */
+export interface SymptomRequiresDataRule {
+  label: string;
+  reason: string;
+}
+
+/**
+ * content/symptom-nutrient-mapping.json's per-symptom entry — the PRD's
+ * "second, related dataset" (§4) alongside condition-rules.json, joined to
+ * symptom-library.json by `symptomId`. Red-flag symptoms (per
+ * symptom-library.json's own `isRedFlag`) carry no nutrient rules at all —
+ * bypassing the correlation note entirely is enforced by construction,
+ * not by a runtime check the LLM/UI could get wrong.
+ */
+export interface SymptomMapping {
+  symptomId: string;
+  isRedFlag: boolean;
+  nutrientRules: SymptomNutrientRule[];
+  requiresData: SymptomRequiresDataRule[];
+}
+
+/** One logged symptom's real, computed correlation fact for a single
+ * nutrient rule — engine/symptomCorrelation.ts's per-pair output, before
+ * grouping across symptoms that share a nutrient. */
+export interface SymptomNutrientCorrelation {
+  symptomId: string;
+  symptomName: string;
+  nutrient: NutrientKey;
+  label: string;
+  direction: NutrientDirection;
+  value: number;
+  limit: number;
+  percentOfLimit: number;
+  /** Never "conflict" — a symptom correlation is advisory, not a safety
+   * threshold, same "floor rules never reach conflict" philosophy as
+   * FloorRule, applied here to ceiling-direction rules too (deliberately
+   * softer framing for this specific feature). */
+  status: 'fits' | 'caution';
+  evidenceStrength: EvidenceStrength;
+  fact: string;
+}
+
+/** Same nutrient, grouped across every currently-logged symptom that
+ * names it — the Tracker UI shows one row per nutrient, not one per
+ * symptom. `evidenceStrength` is the weakest tier among the contributing
+ * symptoms (the more conservative/more-hedged choice), per
+ * engine/symptomCorrelation.ts's own reasoning. */
+export interface GroupedSymptomNutrientCorrelation extends Omit<SymptomNutrientCorrelation, 'symptomId' | 'symptomName'> {
+  relatedSymptomNames: string[];
+}
+
+export interface SymptomRedFlag {
+  symptomId: string;
+  symptomName: string;
+}
+
+export interface SymptomNotEvaluated {
+  symptomId: string;
+  symptomName: string;
+  label: string;
+  reason: string;
+}
+
+/** engine/symptomCorrelation.ts's top-level output — red flags, grouped
+ * nutrient correlations, and the not-evaluated list, kept as three
+ * separate arrays rather than one combined shape so the red-flag/
+ * clinician-referral path can never be accidentally conflated with the
+ * ordinary nutrient-note path at a call site. */
+export interface SymptomCorrelationEvaluation {
+  redFlags: SymptomRedFlag[];
+  nutrientCorrelations: GroupedSymptomNutrientCorrelation[];
+  notEvaluated: SymptomNotEvaluated[];
 }

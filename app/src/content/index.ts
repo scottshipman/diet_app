@@ -1,7 +1,8 @@
 import rawConditionRules from './condition-rules.json';
 import rawSymptomLibrary from './symptom-library.json';
 import rawNutrientReferenceValues from './nutrient-reference-values.json';
-import type { ConditionMeta, ConditionRule, NutrientKey } from '../engine/types';
+import rawSymptomNutrientMapping from './symptom-nutrient-mapping.json';
+import type { ConditionMeta, ConditionRule, NutrientDirection, NutrientKey, SymptomMapping } from '../engine/types';
 import type { SymptomMeta } from './symptomTypes';
 
 /**
@@ -52,6 +53,9 @@ export type {
 export interface NutrientReferenceValue {
   dailyTarget: number;
   adequacyThresholdPct: number;
+  /** Defaults to "floor" when omitted — see this file's own JSON
+   * "_disclaimer" for why only one entry (sodium) is "ceiling". */
+  direction?: NutrientDirection;
   source: string;
 }
 
@@ -59,3 +63,11 @@ export const nutrientReferenceValuesContentVersion: number = rawNutrientReferenc
 
 export const nutrientReferenceValues: Partial<Record<NutrientKey, NutrientReferenceValue>> =
   rawNutrientReferenceValues.references as Partial<Record<NutrientKey, NutrientReferenceValue>>;
+
+/**
+ * Bundled symptom-nutrient mapping (Phase 9) — see
+ * symptom-nutrient-mapping.json's own "_disclaimer" field.
+ */
+export const symptomNutrientMappingContentVersion: number = rawSymptomNutrientMapping.contentVersion;
+
+export const symptomNutrientMapping: SymptomMapping[] = rawSymptomNutrientMapping.mappings as SymptomMapping[];

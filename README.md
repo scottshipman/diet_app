@@ -146,6 +146,26 @@ content exists for a fresh query the way Phase 7's Tracker recap does, so
 on any failure the screen falls back to the plain pre-filtered list itself
 rather than a blank or broken screen. See `app/README.md` "Phase 8 notes".
 
+**Phase 9 (Symptom-to-Nutrient Correlation + Red-Flag Routing): code complete
+and verified via Jest, including live Guardrail testing.** A new bundled
+table (`content/symptom-nutrient-mapping.json`, 29 entries) maps every PRD
+symptom to the nutrient(s) commonly associated with it; checking those
+against tracked intake required extending `NutrientProfile` with 11 new
+nutrients (owner's explicit choice, the bigger of two scope options) and
+backfilling realistic values across every mock food and recipe. Results
+surface as highlighted rows in the Tracker's existing micronutrient grid
+(no new screen, per the design guide) plus a "Symptom notes" box. That box
+was originally real LLM narration; live Guardrail testing then measured
+an ~80% block rate and found it structural (any output mentioning a
+symptom and its nutrient together got blocked on topical proximity alone,
+regardless of phrasing — confirmed by narrowing the Guardrail's own topic
+definition and even removing its examples, with zero change). Replaced
+with a deterministic template that guarantees the same correlation-only,
+clinician-referral-including wording every time at zero AWS cost. The two
+red-flag symptoms bypass all of this by construction, showing a
+persistent clinician-referral banner instead. See `app/README.md` "Phase 9
+notes" for the full testing trail.
+
 ## Repo layout
 
 ```

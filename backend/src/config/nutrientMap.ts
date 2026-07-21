@@ -28,6 +28,35 @@ export const USDA_NUTRIENT_NUMBERS = {
   saturatedFatG: '606',
   transFatG: '605',
   vitaminDMcg: '328',
+  /**
+   * Phase 9 additions — standard USDA SR/legacy nutrient numbers from
+   * general nutrition-data knowledge, not independently re-verified
+   * against USDA's own published nutrient-number documentation the way
+   * the original set above implicitly was (a live fetch attempt against
+   * FDC's docs failed during this phase; low-stakes since
+   * RealNutrientDataProvider isn't wired in as the app's default yet —
+   * see the Phase 6 open follow-up). `findNutrientAmount` already
+   * defaults any nutrient number a given food doesn't report to 0, same
+   * as every other field here. Biotin in particular is rarely
+   * label-declared even on Branded Foods, so expect it to resolve to 0
+   * far more often than the others regardless of number accuracy. Biotin
+   * is omitted here entirely (not just uncertain) — unlike the others,
+   * every candidate number recalled for it collided with a nutrient
+   * already confidently mapped above (e.g. Vitamin B-12's 418), and a
+   * wrong-but-plausible-looking number risks silently attributing another
+   * nutrient's real value to biotin, which is worse than the honest,
+   * always-0 fallback `mapNutrients()` uses for it instead.
+   */
+  zincMg: '309',
+  vitaminAMcg: '320',
+  vitaminCMg: '401',
+  vitaminKMcg: '430',
+  vitaminB12Mcg: '418',
+  vitaminB6Mg: '415',
+  folateMcg: '417',
+  magnesiumMg: '304',
+  riboflavinMg: '405',
+  niacinMg: '406',
 } as const;
 
 /**

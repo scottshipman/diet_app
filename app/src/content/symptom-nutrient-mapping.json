@@ -1,0 +1,281 @@
+{
+  "contentVersion": 1,
+  "_disclaimer": "Phase 9's own bundled table (PRD §4: 'a second, related dataset... mapping each loggable symptom to the nutrient floor(s) commonly associated with it, plus an evidence-strength tag and a red-flag indicator'), joined to symptom-library.json by symptomId. Unlike symptom-library.json's Phase-2 `associatedNutrients: string[]` (free-text, one evidenceStrength per symptom), this table is per-nutrient-keyed against real NutrientProfile fields with its own per-nutrient evidenceStrength, since the PRD's own source table tags individual nutrients within a symptom at different evidence tiers (e.g. hair thinning: strong for iron/protein, moderate for zinc/biotin) that a single symptom-level tag can't represent. Every nutrient the PRD names that has no engine field, or that isn't a meaningful per-food nutrient to sum (fluids/water), is listed under requiresData instead of nutrientRules — never silently dropped. Both red-flag symptoms carry isRedFlag: true and empty nutrientRules/requiresData by construction, per PRD Story 6's 'bypasses the nutrient-correlation note entirely'. Reviewed alongside condition-rules.json by the same contracted RD per the PRD's own maintenance note — not yet RD-reviewed as of this commit.",
+  "mappings": [
+    {
+      "symptomId": "hair-thinning-hair-loss",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "biotinMcg", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "brittle-or-ridged-nails",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "biotinMcg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "dry-flaky-skin",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "vitaminAMcg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "slow-wound-healing",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "strong" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "easy-bruising",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "vitaminKMcg", "direction": "floor", "evidenceStrength": "strong" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "bleeding-swollen-gums",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "strong" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "persistent-fatigue",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "strong" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "muscle-cramps-spasms",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "potassiumMg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "calciumMg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "sodiumMg", "direction": "floor", "evidenceStrength": "strong" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "general-muscle-weakness",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "restless-legs",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "numbness-tingling-hands-feet",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "vitaminB6Mg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "strong" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "brain-fog-trouble-concentrating",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "mood-changes-irritability",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": [
+        { "label": "B Vitamins (general)", "reason": "The PRD's source table names \"B Vitamins\" generically for this symptom, not a single measurable nutrient — magnesium, omega-3, and vitamin D (also named for this symptom) are evaluated instead; see the symptom's own 'nonspecific' note in symptom-library.json." }
+      ]
+    },
+    {
+      "symptomId": "memory-difficulty",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "bone-pain-frequent-fractures",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "calciumMg", "direction": "floor", "evidenceStrength": "strong" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "joint-pain-stiffness",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "poor-night-vision",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminAMcg", "direction": "floor", "evidenceStrength": "strong" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "persistently-dry-eyes",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminAMcg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "cracked-corners-of-mouth",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "riboflavinMg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "sore-swollen-tongue",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "niacinMg", "direction": "floor", "evidenceStrength": "strong" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "recurring-mouth-ulcers",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "chronic-constipation",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "fiberG", "direction": "floor", "evidenceStrength": "strong" },
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "strong" }
+      ],
+      "requiresData": [
+        { "label": "Fluids", "reason": "A food's own water content isn't a meaningful proxy for the user's separate hydration/fluid-intake habits, which this app doesn't track — see NutrientProfile's own doc comment." }
+      ]
+    },
+    {
+      "symptomId": "frequent-bloating-gas",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "fiberG", "direction": "floor", "evidenceStrength": "weak" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "heart-palpitations",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "potassiumMg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "cold-hands-feet",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "frequent-infections-slow-recovery",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate" },
+        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "swelling-edema",
+      "isRedFlag": false,
+      "nutrientRules": [
+        { "nutrient": "sodiumMg", "direction": "ceiling", "evidenceStrength": "moderate" },
+        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "moderate" }
+      ],
+      "requiresData": []
+    },
+    {
+      "symptomId": "excessive-thirst-frequent-urination",
+      "isRedFlag": true,
+      "nutrientRules": [],
+      "requiresData": []
+    },
+    {
+      "symptomId": "unexplained-rapid-weight-loss",
+      "isRedFlag": true,
+      "nutrientRules": [],
+      "requiresData": []
+    }
+  ]
+}

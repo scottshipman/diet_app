@@ -4,6 +4,7 @@ import type {
   ConditionId,
   ConditionRule,
   FitStatus,
+  GroupedSymptomNutrientCorrelation,
   MicronutrientGridItem,
   NutrientKey,
   NutrientProfile,
@@ -121,4 +122,56 @@ export function buildMicronutrientGrid(
       fromConditionRule: false,
     };
   });
+}
+
+/**
+ * Phase 9 — folds `symptomCorrelation.ts`'s output into the Tracker's
+ * grid, per the design guide's own instruction: "if a logged symptom's
+ * associated nutrient is trending low, that shows up as a highlighted row
+ * in this same micronutrient list rather than as a separate screen." Two
+ * cases:
+ *  - The nutrient is already one of the fixed 4 grid rows (Iron/Vitamin D/
+ *    Potassium/Calcium) — tag that existing row with `relatedSymptoms`
+ *    only. Its value/limit/status stay exactly what `buildMicronutrientGrid`
+ *    already computed (which may be a stricter condition-rule reference)
+ *    — never overwritten by the symptom correlation's own (always
+ *    general-reference) computation, so the two can't disagree on the
+ *    same row.
+ *  - The nutrient isn't in the fixed 4 — append a new row from the
+ *    correlation's own value/limit/status, `fromConditionRule: false`
+ *    (a symptom correlation is never condition-rule-sourced, by
+ *    construction — see content/symptom-nutrient-mapping.json).
+ * Only "caution" correlations are merged in — a "fits" correlation has
+ * nothing to highlight, same reasoning as
+ * `symptomCorrelation.ts`'s `buildSymptomCorrelationNote`.
+ */
+export function mergeSymptomCorrelationsIntoGrid(
+  grid: MicronutrientGridItem[],
+  correlations: GroupedSymptomNutrientCorrelation[],
+): MicronutrientGridItem[] {
+  const noteworthy = correlations.filter((c) => c.status === 'caution');
+  const byNutrient = new Map(noteworthy.map((c) => [c.nutrient, c]));
+
+  const merged = grid.map((item) => {
+    const correlation = byNutrient.get(item.nutrient);
+    if (!correlation) {
+      return item;
+    }
+    byNutrient.delete(item.nutrient);
+    return { ...item, relatedSymptoms: correlation.relatedSymptomNames };
+  });
+
+  const extraRows: MicronutrientGridItem[] = Array.from(byNutrient.values()).map((correlation) => ({
+    nutrient: correlation.nutrient,
+    label: correlation.label,
+    value: correlation.value,
+    limit: correlation.limit,
+    percentOfLimit: correlation.percentOfLimit,
+    status: correlation.status,
+    source: correlation.fact,
+    fromConditionRule: false,
+    relatedSymptoms: correlation.relatedSymptomNames,
+  }));
+
+  return [...merged, ...extraRows];
 }

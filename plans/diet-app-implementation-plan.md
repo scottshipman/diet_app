@@ -275,7 +275,7 @@ Chat-style input UI. Backend orchestration: take the free-text query plus the us
 
 ---
 
-## [ ] Phase 9: Symptom-to-Nutrient Correlation + Red-Flag Routing
+## [x] Phase 9: Symptom-to-Nutrient Correlation + Red-Flag Routing
 
 **User stories**: 6 (completion)
 
@@ -283,10 +283,16 @@ Chat-style input UI. Backend orchestration: take the free-text query plus the us
 
 Wire the symptom log (Phase 2) and tracked intake (Phase 5) into the deterministic engine (Phase 3) to check the nutrient floors associated with each logged symptom, using the bundled symptom-nutrient mapping JSON (28-symptom library, per the PRD). Use the Phase 7 explanation provider to narrate results in strict correlation-only language. Implement the hard-coded red-flag path — excessive thirst/frequent urination, unexplained rapid weight loss — that bypasses the nutrient-correlation note entirely and returns a direct clinician-referral response instead.
 
+**Decisions confirmed 2026-07-21** (owner asked when ambiguous, per the standing directive):
+- **Nutrient coverage:** only ~8 of the PRD's ~20 named symptom-nutrient pairs had a real `NutrientProfile` field before this phase. Owner chose to extend `NutrientProfile` now (11 new fields: zinc, biotin, vitamins A/C/K/B12/B6, folate, magnesium, riboflavin, niacin) rather than mark most symptoms `requiresData` — a materially bigger lift (all 12 mock foods + 15 seed recipes backfilled with realistic per-item estimates, the DRI reference table extended, the USDA nutrient-number map extended) but it means the mapping table has a real computed fact for nearly every PRD row. One deliberate exception: "fluids" (chronic constipation) stays `requiresData` — a food's own water content isn't a meaningful proxy for the user's separate hydration habits, so no field was added for it.
+- **UI placement:** no new screen — a "highlighted row" in the Tracker's existing micronutrient grid, exactly matching the design guide's own stated intent for this feature, plus a short "Symptom notes" text box.
+- **Red-flag UI:** a persistent banner on the Tracker screen (the design guide's reserved Alert/caution banner component), shown whenever a red-flag symptom is currently logged, always primary/never paired with a nutrient note for that same symptom (enforced by construction — a red-flag symptom's mapping entry carries no nutrient rules at all).
+- **Narration approach — revised after live testing:** initially shipped with real LLM narration via `ExplanationProvider`, accepting an expected-higher Guardrail fallback rate. Live testing against the deployed Guardrail then measured that rate directly (~80% blocked) and found the block was structural — any output mentioning a symptom and its nutrient together got blocked on topical proximity alone, regardless of phrasing, confirmed by narrowing the Guardrail topic's own definition and even removing its examples entirely with zero change in behavior. Owner's follow-up call: replace the LLM call with a deterministic template (`buildSymptomCorrelationNote`) rather than keep paying for a ~20%-successful call whose entire value-add (phrasing polish) is secondary to information the grid already shows in full. See app/README.md "Phase 9 notes" for the complete testing trail.
+
 ### Acceptance criteria
-- [ ] Symptom-nutrient mapping table implemented as bundled JSON, covering all 28 symptoms from the PRD
-- [ ] Red-flag symptoms always trigger the direct clinician-referral response, never a nutrient correlation note
-- [ ] All non-red-flag symptom outputs use correlation-only language, verified against Guardrails (no causal claims)
+- [x] Symptom-nutrient mapping table implemented as bundled JSON, covering all 28 symptoms from the PRD — `content/symptom-nutrient-mapping.json`, 29 entries (27 regular + 2 red-flag, same count as symptom-library.json), verified by a dedicated content-integrity test (`content/__tests__/symptomNutrientMapping.test.ts`) that every symptom joins, every referenced nutrient resolves, and red-flag/non-red-flag shape invariants hold.
+- [x] Red-flag symptoms always trigger the direct clinician-referral response, never a nutrient correlation note — enforced structurally (red-flag mapping entries have empty `nutrientRules`), not by a runtime branch that could be gotten wrong; `engine/symptomCorrelation.ts` routes them to a separate `redFlags` array entirely, and `RedFlagBanner` renders from that array alone.
+- [x] All non-red-flag symptom outputs use correlation-only language, verified against Guardrails (no causal claims) — verified live via `apply-guardrail` (see app/README.md "Phase 9 notes" for the full trail); the LLM-narration approach originally built for this AC was replaced by a deterministic template (`buildSymptomCorrelationNote`) as a direct result of that verification, since the Guardrail testing showed no LLM output could reliably satisfy this AC at an acceptable cost/success ratio — the template guarantees compliant, correlation-only, clinician-referral-including wording by construction, with nothing to verify against a live Guardrail at all.
 
 ---
 

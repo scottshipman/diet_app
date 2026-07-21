@@ -11,15 +11,18 @@ import {
   getTodayRange,
   type FoodLogEntrySummary,
 } from '../../../data/foodLog';
+import { getUserSymptomEntries } from '../../../data/userSymptoms';
 import { EMPTY_NUTRIENT_PROFILE, scaleNutrientProfile, sumNutrientProfiles } from '../../../engine/aggregate';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
 import { buildConditionFacts, buildMicronutrientFacts } from '../../../engine/explanationFacts';
-import { buildMicronutrientGrid } from '../../../engine/micronutrients';
+import { buildMicronutrientGrid, mergeSymptomCorrelationsIntoGrid } from '../../../engine/micronutrients';
 import { buildTrackerRecap } from '../../../engine/recap';
+import { buildSymptomCorrelationNote, evaluateSymptomCorrelations } from '../../../engine/symptomCorrelation';
 import type { ConditionId } from '../../../engine/types';
-import { conditions as conditionCatalog } from '../../../content';
+import { conditions as conditionCatalog, symptomLibrary } from '../../../content';
 import type { MainTabScreenProps } from '../../../navigation/types';
 import { RealExplanationProvider } from '../../../providers/real/RealExplanationProvider';
+import RedFlagBanner from '../components/RedFlagBanner';
 import TrackerSummaryPanel from '../components/TrackerSummaryPanel';
 
 const explanationProvider = new RealExplanationProvider();
@@ -27,6 +30,7 @@ const explanationProvider = new RealExplanationProvider();
 type Props = MainTabScreenProps<'Tracker'>;
 
 const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
+const symptomNameById = new Map(symptomLibrary.map((s) => [s.id, s.name]));
 
 type Period = 'Day' | 'Week';
 
@@ -46,17 +50,20 @@ export default function TrackerScreen({ navigation }: Props) {
   const [period, setPeriod] = useState<Period>('Day');
   const [activeConditionIds, setActiveConditionIds] = useState<ConditionId[]>([]);
   const [weekEntries, setWeekEntries] = useState<FoodLogEntrySummary[]>([]);
+  const [loggedSymptomIds, setLoggedSymptomIds] = useState<string[]>([]);
   const [narration, setNarration] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const now = new Date();
     const { start, end } = getRollingWeekRange(now);
-    const [ids, entries] = await Promise.all([
+    const [ids, entries, symptomEntries] = await Promise.all([
       getActiveConditionIds(database),
       getFoodLogEntriesInRange(database, start, end),
+      getUserSymptomEntries(database),
     ]);
     setActiveConditionIds(ids);
     setWeekEntries(entries);
+    setLoggedSymptomIds(symptomEntries.map((e) => e.symptomId));
     setLoading(false);
   }, []);
 
@@ -86,12 +93,23 @@ export default function TrackerScreen({ navigation }: Props) {
   const totalProfile = period === 'Day' ? todayTotal : averageDayThisWeek;
   const periodLabel = period === 'Day' ? 'today' : 'this week';
   const evaluation = evaluateNutrientProfile(totalProfile, activeConditionIds);
-  const micronutrientGrid = buildMicronutrientGrid(totalProfile, activeConditionIds);
-  const templateRecap = buildTrackerRecap(evaluation, micronutrientGrid, conditionNameById, periodLabel);
+  const baseMicronutrientGrid = buildMicronutrientGrid(totalProfile, activeConditionIds);
+  const symptomCorrelation = evaluateSymptomCorrelations(totalProfile, loggedSymptomIds, symptomNameById);
+  const micronutrientGrid = mergeSymptomCorrelationsIntoGrid(baseMicronutrientGrid, symptomCorrelation.nutrientCorrelations);
+  const templateRecap = buildTrackerRecap(evaluation, baseMicronutrientGrid, conditionNameById, periodLabel);
   const daysTracked = countDaysTracked(weekEntries);
 
-  const facts = [...buildConditionFacts(evaluation, conditionNameById), ...buildMicronutrientFacts(micronutrientGrid)];
+  const facts = [...buildConditionFacts(evaluation, conditionNameById), ...buildMicronutrientFacts(baseMicronutrientGrid)];
   const explanationRequestKey = JSON.stringify({ kind: 'tracker_recap', periodLabel, facts });
+
+  // Deterministic, not an LLM call (Phase 9, revised 2026-07-21) — live
+  // Guardrail testing found the block on this narration kind was
+  // structural (~80% of realistic outputs blocked on topical proximity
+  // alone, unrelated to actual causal-claim wording), so every Bedrock/
+  // Guardrail-billed call was mostly paying for phrasing polish on
+  // information the highlighted grid rows already show in full. See
+  // engine/symptomCorrelation.ts's own doc comment for the full finding.
+  const symptomCorrelationNote = buildSymptomCorrelationNote(symptomCorrelation.nutrientCorrelations);
 
   // Automatic-on-view, cached-per-input, silent-fallback-on-failure — same
   // Phase 7 decisions as Recipe Detail. The fallback here is the Phase 5
@@ -157,6 +175,8 @@ export default function TrackerScreen({ navigation }: Props) {
         </View>
       </View>
 
+      <RedFlagBanner symptomNames={symptomCorrelation.redFlags.map((r) => r.symptomName)} />
+
       <TrackerSummaryPanel
         totalProfile={totalProfile}
         evaluation={evaluation}
@@ -165,6 +185,7 @@ export default function TrackerScreen({ navigation }: Props) {
         consistencyDaysTracked={daysTracked}
         consistencyWindowDays={7}
         recap={recap}
+        symptomCorrelationNote={symptomCorrelationNote}
       />
 
       <View style={styles.mealsHeader}>

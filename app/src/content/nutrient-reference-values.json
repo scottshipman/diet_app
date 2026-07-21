@@ -1,6 +1,6 @@
 {
   "contentVersion": 1,
-  "_disclaimer": "General adult Dietary Reference Intake (DRI) values from NIH Office of Dietary Supplements (ODS) fact sheets, used ONLY as a fallback for the Tracker's vitamins/minerals grid when no active condition has its own ceiling/floor rule for that nutrient (see condition-rules.json) — per the design guide's 'two reference systems' instruction. These are single representative adult values, not personalized by age/sex/life-stage, following the same unpersonalized-representative-default caveat already applied to condition-rules.json's obesity calorie ceiling and ADHD protein floor. Must be reviewed by a contracted RD alongside condition-rules.json before this is considered final.",
+  "_disclaimer": "General adult Dietary Reference Intake (DRI) values from NIH Office of Dietary Supplements (ODS) fact sheets, used as a fallback for the Tracker's vitamins/minerals grid when no active condition has its own ceiling/floor rule for that nutrient (see condition-rules.json), AND (Phase 9) as the general-population target every content/symptom-nutrient-mapping.json rule checks against — symptom correlation isn't condition-gated, so it always uses this table directly, never a condition rule. These are single representative adult values, not personalized by age/sex/life-stage, following the same unpersonalized-representative-default caveat already applied to condition-rules.json's obesity calorie ceiling and ADHD protein floor. `direction` defaults to \"floor\" when omitted (the original 4 entries predate this field); `sodiumMg` is the one \"ceiling\" entry, for the one PRD symptom-nutrient rule that's about excess rather than shortfall (Swelling/edema). Must be reviewed by a contracted RD alongside condition-rules.json and symptom-nutrient-mapping.json before this is considered final.",
   "references": {
     "potassiumMg": {
       "dailyTarget": 2600,
@@ -21,6 +21,82 @@
       "dailyTarget": 1000,
       "adequacyThresholdPct": 0.75,
       "source": "NIH ODS Calcium Fact Sheet — RDA, adults 19-50"
+    },
+    "zincMg": {
+      "dailyTarget": 11,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Zinc Fact Sheet — RDA, adult male (higher representative default)"
+    },
+    "biotinMcg": {
+      "dailyTarget": 30,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Biotin Fact Sheet — Adequate Intake, adult"
+    },
+    "vitaminAMcg": {
+      "dailyTarget": 900,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Vitamin A Fact Sheet — RDA, adult male (mcg RAE)"
+    },
+    "vitaminCMg": {
+      "dailyTarget": 90,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Vitamin C Fact Sheet — RDA, adult male"
+    },
+    "vitaminKMcg": {
+      "dailyTarget": 120,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Vitamin K Fact Sheet — Adequate Intake, adult male"
+    },
+    "vitaminB12Mcg": {
+      "dailyTarget": 2.4,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Vitamin B12 Fact Sheet — RDA, adult"
+    },
+    "vitaminB6Mg": {
+      "dailyTarget": 1.7,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Vitamin B6 Fact Sheet — RDA, adult over 50 (higher representative default)"
+    },
+    "folateMcg": {
+      "dailyTarget": 400,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Folate Fact Sheet — RDA, adult (mcg DFE)"
+    },
+    "magnesiumMg": {
+      "dailyTarget": 420,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Magnesium Fact Sheet — RDA, adult male (higher representative default)"
+    },
+    "omega3G": {
+      "dailyTarget": 1.6,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Omega-3 Fatty Acids Fact Sheet — ALA Adequate Intake, adult male (higher representative default; same figure condition-rules.json's ADHD floor rule cites, reused here as the general-population reference for symptom correlation)"
+    },
+    "fiberG": {
+      "dailyTarget": 28,
+      "adequacyThresholdPct": 0.75,
+      "source": "Dietary Guidelines for Americans — general adult adequate intake, approx. 14g per 1,000 kcal at a 2,000 kcal reference diet (same figure condition-rules.json's hyperlipidemia floor rule cites, reused here as the general-population reference for symptom correlation)"
+    },
+    "riboflavinMg": {
+      "dailyTarget": 1.3,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Riboflavin Fact Sheet — RDA, adult male"
+    },
+    "niacinMg": {
+      "dailyTarget": 16,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Niacin Fact Sheet — RDA, adult male (mg NE)"
+    },
+    "proteinG": {
+      "dailyTarget": 56,
+      "adequacyThresholdPct": 0.75,
+      "source": "NIH ODS Protein — general adult RDA (male), used only for symptom correlation's general-population check (Swelling/edema); condition-specific protein floors (e.g. ADHD's 60g target) still come from condition-rules.json, not this entry"
+    },
+    "sodiumMg": {
+      "dailyTarget": 2300,
+      "adequacyThresholdPct": 1.0,
+      "direction": "ceiling",
+      "source": "FDA/AHA general-population sodium limit — the same 2300mg figure condition-rules.json cites for hypertension's ceiling, reused here as the general-population reference for symptom correlation's one excess-direction rule (Swelling/edema)"
     }
   }
 }

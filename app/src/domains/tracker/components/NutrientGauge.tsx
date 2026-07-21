@@ -11,6 +11,13 @@ interface Props {
   status: FitStatus;
   /** e.g. "mg", "mcg" — appended to value/limit in the accessibility label only, keeps the visual row terse. */
   unit?: string;
+  /** Phase 9 — "may relate to your logged X" caption, shown for a row a
+   * currently-logged symptom names (engine/micronutrients.ts's
+   * `mergeSymptomCorrelationsIntoGrid`). The design guide's own
+   * "highlighted row" instruction — this caption plus the caution color
+   * already applied via `status` together are the "highlight", no
+   * separate visual treatment needed. */
+  relatedSymptoms?: string[];
 }
 
 /**
@@ -20,7 +27,7 @@ interface Props {
  * vitamins/minerals grid (engine/micronutrients.ts output) and could be
  * reused for a future per-rule ceiling/floor display elsewhere.
  */
-export default function NutrientGauge({ label, value, limit, percentOfLimit, status, unit }: Props) {
+export default function NutrientGauge({ label, value, limit, percentOfLimit, status, unit, relatedSymptoms }: Props) {
   const pct = Math.round(percentOfLimit * 100);
   const color = STATUS_COLOR[status];
 
@@ -36,6 +43,9 @@ export default function NutrientGauge({ label, value, limit, percentOfLimit, sta
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${Math.min(100, Math.max(0, pct))}%`, backgroundColor: color }]} />
       </View>
+      {relatedSymptoms && relatedSymptoms.length > 0 && (
+        <Text style={styles.symptomCaption}>May relate to logged {relatedSymptoms.join(', ')}</Text>
+      )}
     </View>
   );
 }
@@ -47,4 +57,5 @@ const styles = StyleSheet.create({
   percent: { fontSize: 12, fontWeight: '600' },
   track: { height: 6, borderRadius: 999, backgroundColor: '#F1EFE8', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 999 },
+  symptomCaption: { fontSize: 10, color: '#6B7280', marginTop: 3 },
 });

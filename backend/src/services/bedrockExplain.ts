@@ -30,15 +30,29 @@ export interface ExplanationRequest {
  * a replacement for this prompt being careful.
  *
  * Deliberately does NOT mention symptom-to-condition/nutrient correlation
- * at all, even to prohibit it — Phase 7's facts (recipe_fit/tracker_recap)
- * never reference symptoms in the first place, and testing directly
- * against the deployed Guardrail (`aws bedrock-runtime apply-guardrail`)
- * found that instructional text *about* that topic trips its classifier
- * even when phrased as a prohibition or using correlation-only language
- * ("linked to", "associated with") — the classifier matches on topical
- * similarity, not the negation/permission framing around it. Revisit this
- * specific wording problem in Phase 9, where symptom-correlation narration
- * actually is in scope and needs solving properly, not just avoided.
+ * at all, even to prohibit it — this prompt's facts (recipe_fit/
+ * tracker_recap) never reference symptoms in the first place, and testing
+ * directly against the deployed Guardrail (`aws bedrock-runtime
+ * apply-guardrail`) found that instructional text *about* that topic
+ * trips its classifier even when phrased as a prohibition or using
+ * correlation-only language ("linked to", "associated with") — the
+ * classifier matches on topical similarity, not the negation/permission
+ * framing around it.
+ *
+ * Phase 9 tried adding a real `symptom_correlation` kind here (system-
+ * prompt rule worded positively/behaviorally, the same fix that worked
+ * for the diagnostic-language rule above). Live Guardrail testing found
+ * the block on that kind's *output* was structural, not a wording
+ * problem: any narration mentioning a symptom and its correlated
+ * nutrient together got blocked (~80% of realistic outputs) purely on
+ * topical proximity, regardless of phrasing — confirmed by testing 6
+ * different rewordings and even removing the topic's own examples
+ * entirely, with zero change in behavior. Since the Tracker's highlighted
+ * grid rows already carry every safety-relevant fact independent of
+ * narration, that kind was removed in favor of a deterministic template
+ * (`app/src/engine/symptomCorrelation.ts`'s `buildSymptomCorrelationNote`)
+ * — zero Guardrail/model cost, and no possibility of the classifier
+ * intervening on text that never leaves the device.
  */
 const SYSTEM_PROMPT = `You are a plain-language nutrition narrator for a lifestyle-support app. Stay strictly in that lifestyle-support register at all times.
 Rules:

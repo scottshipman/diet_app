@@ -24,6 +24,17 @@ export interface UsdaNutrientProfile {
   ironMg: number;
   vitaminDMcg: number;
   calciumMg: number;
+  zincMg: number;
+  biotinMcg: number;
+  vitaminAMcg: number;
+  vitaminCMg: number;
+  vitaminKMcg: number;
+  vitaminB12Mcg: number;
+  vitaminB6Mg: number;
+  folateMcg: number;
+  magnesiumMg: number;
+  riboflavinMg: number;
+  niacinMg: number;
   containsArtificialDyes: boolean;
   containsArtificialPreservatives: boolean;
   containsAlcohol: boolean;
@@ -82,6 +93,20 @@ function mapNutrients(detail: FdcFoodDetailResponse): UsdaNutrientProfile {
     saturatedFatG: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.saturatedFatG),
     transFatG: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.transFatG),
     vitaminDMcg: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.vitaminDMcg),
+    zincMg: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.zincMg),
+    // Biotin has no confidently-known USDA nutrient number mapped (see
+    // nutrientMap.ts) — always 0 rather than risking a wrong nutrient's
+    // value under biotin's name.
+    biotinMcg: 0,
+    vitaminAMcg: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.vitaminAMcg),
+    vitaminCMg: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.vitaminCMg),
+    vitaminKMcg: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.vitaminKMcg),
+    vitaminB12Mcg: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.vitaminB12Mcg),
+    vitaminB6Mg: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.vitaminB6Mg),
+    folateMcg: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.folateMcg),
+    magnesiumMg: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.magnesiumMg),
+    riboflavinMg: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.riboflavinMg),
+    niacinMg: findNutrientAmount(nutrients, USDA_NUTRIENT_NUMBERS.niacinMg),
     omega3G,
     ...inferIngredientFlags(detail.ingredients),
   };
