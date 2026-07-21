@@ -1,4 +1,4 @@
-import { filterCandidateRecipes } from '../mealSuggestionFilter';
+import { filterCandidateRecipes, rankFavoritesFirst } from '../mealSuggestionFilter';
 import type { FoodPreferencesData } from '../../data/foodPreferences';
 import type { Recipe } from '../../providers/RecipeProvider';
 import type { NutrientProfile } from '../types';
@@ -132,5 +132,55 @@ describe('filterCandidateRecipes', () => {
     const result = filterCandidateRecipes([a, b], [], null);
 
     expect(result.map((r) => r.id)).toEqual(['a', 'b']);
+  });
+
+  it('hard-filters to the given meal type when one is passed (Phase 11 planner slots)', () => {
+    const breakfast = recipe({ id: 'breakfast-dish', mealType: 'breakfast' });
+    const dinner = recipe({ id: 'dinner-dish', mealType: 'dinner' });
+
+    const result = filterCandidateRecipes([breakfast, dinner], [], null, undefined, 'breakfast');
+
+    expect(result.map((r) => r.id)).toEqual(['breakfast-dish']);
+  });
+
+  it('applies no meal-type filtering when none is passed (Cookbook\'s free-text suggestions)', () => {
+    const breakfast = recipe({ id: 'breakfast-dish', mealType: 'breakfast' });
+    const dinner = recipe({ id: 'dinner-dish', mealType: 'dinner' });
+
+    const result = filterCandidateRecipes([breakfast, dinner], [], null);
+
+    expect(result.map((r) => r.id)).toEqual(['breakfast-dish', 'dinner-dish']);
+  });
+});
+
+describe('rankFavoritesFirst', () => {
+  it('sorts favorited recipes ahead of non-favorited ones', () => {
+    const a = recipe({ id: 'a' });
+    const b = recipe({ id: 'b' });
+    const c = recipe({ id: 'c' });
+
+    const result = rankFavoritesFirst([a, b, c], new Set(['c']));
+
+    expect(result.map((r) => r.id)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('does not exclude non-favorited recipes', () => {
+    const a = recipe({ id: 'a' });
+    const b = recipe({ id: 'b' });
+
+    const result = rankFavoritesFirst([a, b], new Set());
+
+    expect(result.map((r) => r.id).sort()).toEqual(['a', 'b']);
+  });
+
+  it('preserves relative order within each group (stable sort)', () => {
+    const a = recipe({ id: 'a' });
+    const b = recipe({ id: 'b' });
+    const c = recipe({ id: 'c' });
+    const d = recipe({ id: 'd' });
+
+    const result = rankFavoritesFirst([a, b, c, d], new Set(['b', 'd']));
+
+    expect(result.map((r) => r.id)).toEqual(['b', 'd', 'a', 'c']);
   });
 });

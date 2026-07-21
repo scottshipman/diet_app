@@ -1,11 +1,41 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import RecipeListScreen from '../RecipeListScreen';
 
+/**
+ * Same pattern as TrackerScreen.test.tsx — `useFocusEffect` mocked down to
+ * a plain `useEffect` for this standalone single-screen test, and the real
+ * WatermelonDB singleton (touched via data/favoriteRecipes, Phase 11) is
+ * mocked to avoid the native SQLiteAdapter under jest-expo.
+ */
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
+}));
+jest.mock('../../../../data', () => ({ database: {} }));
+jest.mock('../../../../data/favoriteRecipes');
+jest.mock('../../../../data/plannedMeals');
+
+import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../../data/favoriteRecipes';
+import { setPlannedMeal } from '../../../../data/plannedMeals';
+
+const mockedGetFavoriteRecipeIds = getFavoriteRecipeIds as jest.Mock;
+const mockedSetRecipeFavorited = setRecipeFavorited as jest.Mock;
+const mockedSetPlannedMeal = setPlannedMeal as jest.Mock;
+
 function makeNavigation() {
   return { navigate: jest.fn() } as unknown as { navigate: jest.Mock };
 }
 
 describe('RecipeListScreen', () => {
+  beforeEach(() => {
+    mockedGetFavoriteRecipeIds.mockReset();
+    mockedGetFavoriteRecipeIds.mockResolvedValue(new Set());
+    mockedSetRecipeFavorited.mockReset();
+    mockedSetRecipeFavorited.mockResolvedValue(undefined);
+    mockedSetPlannedMeal.mockReset();
+    mockedSetPlannedMeal.mockResolvedValue(undefined);
+  });
+
   it('lists seed recipes by default (no search query)', async () => {
     const navigation = makeNavigation();
     await render(<RecipeListScreen navigation={navigation as never} route={{} as never} />);
@@ -37,7 +67,7 @@ describe('RecipeListScreen', () => {
     expect(await screen.findByText('No recipes match your search.')).toBeOnTheScreen();
   });
 
-  it('navigates to RecipeDetail with the selected recipe id', async () => {
+  it('navigates to RecipeDetail with the selected recipe id when not in pick mode', async () => {
     const navigation = makeNavigation();
     await render(<RecipeListScreen navigation={navigation as never} route={{} as never} />);
 
@@ -45,5 +75,29 @@ describe('RecipeListScreen', () => {
     await fireEvent.press(await screen.findByText('Turkey Chili'));
 
     expect(navigation.navigate).toHaveBeenCalledWith('RecipeDetail', { recipeId: 'turkey-chili' });
+  });
+
+  it('fills the planner slot and returns to Planner instead of opening RecipeDetail, when in pick mode (Phase 11)', async () => {
+    const navigation = makeNavigation();
+    const route = { params: { pickMode: { plannedDate: '2026-07-21', mealSlot: 'dinner' } } };
+    await render(<RecipeListScreen navigation={navigation as never} route={route as never} />);
+
+    await fireEvent.changeText(screen.getByLabelText('Search recipes'), 'Turkey Chili');
+    await fireEvent.press(await screen.findByText('Turkey Chili'));
+
+    expect(mockedSetPlannedMeal).toHaveBeenCalledWith({}, '2026-07-21', 'dinner', 'turkey-chili');
+    expect(navigation.navigate).toHaveBeenCalledWith('Main', { screen: 'Planner' });
+    expect(navigation.navigate).not.toHaveBeenCalledWith('RecipeDetail', expect.anything());
+  });
+
+  it('toggles a recipe as favorited', async () => {
+    const navigation = makeNavigation();
+    await render(<RecipeListScreen navigation={navigation as never} route={{} as never} />);
+    await screen.findByText('Turkey Chili');
+
+    const toggles = await screen.findAllByLabelText('Add to favorites');
+    await fireEvent.press(toggles[0]);
+
+    expect(mockedSetRecipeFavorited).toHaveBeenCalled();
   });
 });

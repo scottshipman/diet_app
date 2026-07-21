@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import RecipeDetailScreen from '../RecipeDetailScreen';
 
 /**
@@ -8,6 +8,7 @@ import RecipeDetailScreen from '../RecipeDetailScreen';
  */
 jest.mock('../../../../data', () => ({ database: {} }));
 jest.mock('../../../../data/activeConditions');
+jest.mock('../../../../data/favoriteRecipes');
 
 const mockExplain = jest.fn();
 jest.mock('../../../../providers/real/RealExplanationProvider', () => ({
@@ -19,8 +20,11 @@ jest.mock('../../../../providers/real/RealExplanationProvider', () => ({
 }));
 
 import { getActiveConditionIds } from '../../../../data/activeConditions';
+import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../../data/favoriteRecipes';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
+const mockedGetFavoriteRecipeIds = getFavoriteRecipeIds as jest.Mock;
+const mockedSetRecipeFavorited = setRecipeFavorited as jest.Mock;
 
 function renderScreen(recipeId?: string) {
   const route = { key: 'RecipeDetail', name: 'RecipeDetail', params: recipeId ? { recipeId } : undefined };
@@ -30,6 +34,10 @@ function renderScreen(recipeId?: string) {
 describe('RecipeDetailScreen', () => {
   beforeEach(() => {
     mockedGetActiveConditionIds.mockReset();
+    mockedGetFavoriteRecipeIds.mockReset();
+    mockedGetFavoriteRecipeIds.mockResolvedValue(new Set());
+    mockedSetRecipeFavorited.mockReset();
+    mockedSetRecipeFavorited.mockResolvedValue(undefined);
     mockExplain.mockReset();
     mockExplain.mockRejectedValue(new Error('no network in tests'));
   });
@@ -101,5 +109,30 @@ describe('RecipeDetailScreen', () => {
 
     await screen.findByText('Turkey Chili');
     expect(mockExplain).not.toHaveBeenCalled();
+  });
+
+  it('shows unfavorited by default and favorites the recipe on tap (Phase 11)', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue([]);
+    mockedGetFavoriteRecipeIds.mockResolvedValue(new Set());
+    await renderScreen('turkey-chili');
+    await screen.findByText('Turkey Chili');
+
+    const toggle = await screen.findByLabelText('Add to favorites');
+    await fireEvent.press(toggle);
+
+    expect(mockedSetRecipeFavorited).toHaveBeenCalledWith({}, 'turkey-chili', true);
+    expect(await screen.findByLabelText('Remove from favorites')).toBeOnTheScreen();
+  });
+
+  it('shows already-favorited state and unfavorites on tap', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue([]);
+    mockedGetFavoriteRecipeIds.mockResolvedValue(new Set(['turkey-chili']));
+    await renderScreen('turkey-chili');
+
+    const toggle = await screen.findByLabelText('Remove from favorites');
+    await fireEvent.press(toggle);
+
+    expect(mockedSetRecipeFavorited).toHaveBeenCalledWith({}, 'turkey-chili', false);
+    expect(await screen.findByLabelText('Add to favorites')).toBeOnTheScreen();
   });
 });

@@ -8,6 +8,7 @@ import MealSuggestionChatScreen from '../MealSuggestionChatScreen';
 jest.mock('../../../../data', () => ({ database: {} }));
 jest.mock('../../../../data/activeConditions');
 jest.mock('../../../../data/foodPreferences');
+jest.mock('../../../../data/favoriteRecipes');
 
 const mockSuggest = jest.fn();
 jest.mock('../../../../providers/real/RealMealSuggestionProvider', () => ({
@@ -20,9 +21,12 @@ jest.mock('../../../../providers/real/RealMealSuggestionProvider', () => ({
 
 import { getActiveConditionIds } from '../../../../data/activeConditions';
 import { getFoodPreferences } from '../../../../data/foodPreferences';
+import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../../data/favoriteRecipes';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
 const mockedGetFoodPreferences = getFoodPreferences as jest.Mock;
+const mockedGetFavoriteRecipeIds = getFavoriteRecipeIds as jest.Mock;
+const mockedSetRecipeFavorited = setRecipeFavorited as jest.Mock;
 
 const mockNavigate = jest.fn();
 
@@ -41,9 +45,14 @@ describe('MealSuggestionChatScreen', () => {
   beforeEach(() => {
     mockedGetActiveConditionIds.mockReset();
     mockedGetFoodPreferences.mockReset();
+    mockedGetFavoriteRecipeIds.mockReset();
+    mockedSetRecipeFavorited.mockReset();
     mockSuggest.mockReset();
+    mockNavigate.mockClear();
     mockedGetActiveConditionIds.mockResolvedValue([]);
     mockedGetFoodPreferences.mockResolvedValue(null);
+    mockedGetFavoriteRecipeIds.mockResolvedValue(new Set());
+    mockedSetRecipeFavorited.mockResolvedValue(undefined);
   });
 
   it('shows the LLM-picked suggestions with their narration when the request succeeds', async () => {
@@ -124,5 +133,30 @@ describe('MealSuggestionChatScreen', () => {
     await fireEvent.press(screen.getByText('Ask'));
 
     await waitFor(() => expect(mockSuggest).not.toHaveBeenCalled());
+  });
+
+  it('sends favorited candidates ahead of non-favorited ones to the suggestion provider (Phase 11)', async () => {
+    mockedGetFavoriteRecipeIds.mockResolvedValue(new Set(['homestyle-miso-ramen-bowl']));
+    mockSuggest.mockResolvedValue([]);
+
+    await renderScreen();
+    await ask('anything');
+
+    await screen.findByText(/Personalized suggestions aren.t available right now/);
+    const sentCandidates = mockSuggest.mock.calls[0][0].candidates;
+    expect(sentCandidates[0].id).toBe('homestyle-miso-ramen-bowl');
+  });
+
+  it('toggles a suggested recipe as favorited without navigating away', async () => {
+    mockSuggest.mockResolvedValue([{ recipeId: 'turkey-chili', reason: 'Good fit.' }]);
+
+    await renderScreen();
+    await ask('something for dinner');
+    await screen.findByText('Turkey Chili');
+
+    await fireEvent.press(screen.getByLabelText('Add to favorites'));
+
+    expect(mockedSetRecipeFavorited).toHaveBeenCalledWith({}, 'turkey-chili', true);
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });

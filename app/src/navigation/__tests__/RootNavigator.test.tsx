@@ -28,6 +28,7 @@ jest.mock('../../data/userConditions');
 jest.mock('../../data/userSymptoms');
 jest.mock('../../data/foodPreferences');
 jest.mock('../../data/notificationPreferences');
+jest.mock('../../data/favoriteRecipes');
 // Partial mock, not a blanket auto-mock: getTodayRange/getRollingWeekRange
 // are pure date math (no DB access) that TrackerScreen relies on to
 // actually run — only the DB-touching functions need mocking here.
@@ -37,6 +38,14 @@ jest.mock('../../data/foodLog', () => ({
   deleteFoodLogEntry: jest.fn(),
   logManualFoodEntry: jest.fn(),
   logRecipeEntry: jest.fn(),
+}));
+// Same partial-mock reasoning as foodLog above: getPlannerWeekDates is
+// pure date math PlannerScreen relies on to actually run.
+jest.mock('../../data/plannedMeals', () => ({
+  ...jest.requireActual('../../data/plannedMeals'),
+  getPlannedMealsForDates: jest.fn(),
+  setPlannedMeal: jest.fn(),
+  clearPlannedMeal: jest.fn(),
 }));
 // RecipeDetailScreen/TrackerScreen (Phase 7) both instantiate this at
 // module scope — mocked so this integration test never depends on
@@ -67,6 +76,8 @@ import { getUserSymptomEntries, saveUserSymptomEntries } from '../../data/userSy
 import { getFoodPreferences, saveFoodPreferences } from '../../data/foodPreferences';
 import { getNotificationPreferences, saveNotificationPreferences } from '../../data/notificationPreferences';
 import { getFoodLogEntriesInRange, logManualFoodEntry } from '../../data/foodLog';
+import { getFavoriteRecipeIds } from '../../data/favoriteRecipes';
+import { getPlannedMealsForDates, getPlannerWeekDates, setPlannedMeal } from '../../data/plannedMeals';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
 const mockedHasCompletedOnboarding = hasCompletedOnboarding as jest.Mock;
@@ -80,6 +91,9 @@ const mockedGetNotificationPreferences = getNotificationPreferences as jest.Mock
 const mockedSaveNotificationPreferences = saveNotificationPreferences as jest.Mock;
 const mockedGetFoodLogEntriesInRange = getFoodLogEntriesInRange as jest.Mock;
 const mockedLogManualFoodEntry = logManualFoodEntry as jest.Mock;
+const mockedGetFavoriteRecipeIds = getFavoriteRecipeIds as jest.Mock;
+const mockedGetPlannedMealsForDates = getPlannedMealsForDates as jest.Mock;
+const mockedSetPlannedMeal = setPlannedMeal as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -98,6 +112,9 @@ beforeEach(() => {
   mockedSaveNotificationPreferences.mockResolvedValue(undefined);
   mockedGetFoodLogEntriesInRange.mockResolvedValue([]);
   mockedLogManualFoodEntry.mockResolvedValue(undefined);
+  mockedGetFavoriteRecipeIds.mockResolvedValue(new Set());
+  mockedGetPlannedMealsForDates.mockResolvedValue([]);
+  mockedSetPlannedMeal.mockResolvedValue(undefined);
   mockSuggest.mockReset();
 });
 
@@ -113,7 +130,7 @@ describe('RootNavigator', () => {
     mockedHasCompletedOnboarding.mockResolvedValue(true);
     await render(<RootNavigator />);
 
-    expect(await screen.findByText(/weekly grid/)).toBeOnTheScreen();
+    expect(await screen.findByText(/Ready to plan the week ahead/)).toBeOnTheScreen();
     expect(screen.queryByText('Welcome')).toBeNull();
   });
 
@@ -156,16 +173,16 @@ describe('RootNavigator', () => {
     expect(screen.getByText(/Weekly reminder: Sunday at 18:00/)).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByText('Finish'));
-    expect(await screen.findByText(/weekly grid/)).toBeOnTheScreen();
+    expect(await screen.findByText(/Ready to plan the week ahead/)).toBeOnTheScreen();
   });
 
   it.each([
     ['Tracker', /Nothing logged yet today/],
-    ['Cookbook', /Saved recipes/],
+    ['Cookbook', /No favorites yet/],
     ['Progress', /badge case/],
   ])('navigates from Planner to the %s tab', async (tabLabel, bodyPattern) => {
     await render(<RootNavigator />);
-    await screen.findByText(/weekly grid/);
+    await screen.findByText(/Ready to plan the week ahead/);
 
     await fireEvent.press(screen.getByText(tabLabel));
     expect(await screen.findByText(bodyPattern)).toBeOnTheScreen();
@@ -174,7 +191,7 @@ describe('RootNavigator', () => {
   it('navigates Settings tab -> Conditions, Symptoms, Food preferences, and Notifications editors', async () => {
     mockedGetUserConditionSelections.mockResolvedValue([{ conditionId: 'ckd' }]);
     await render(<RootNavigator />);
-    await screen.findByText(/weekly grid/);
+    await screen.findByText(/Ready to plan the week ahead/);
 
     await fireEvent.press(screen.getByText('Settings'));
     expect(await screen.findByText('Export my data')).toBeOnTheScreen();
@@ -197,7 +214,7 @@ describe('RootNavigator', () => {
   it('navigates Settings tab -> HSA/FSA letter (Phase 10), showing the real template with active conditions', async () => {
     mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
     await render(<RootNavigator />);
-    await screen.findByText(/weekly grid/);
+    await screen.findByText(/Ready to plan the week ahead/);
 
     await fireEvent.press(screen.getByText('Settings'));
     await fireEvent.press(await screen.findByText('HSA/FSA letter'));
@@ -206,22 +223,46 @@ describe('RootNavigator', () => {
     expect(screen.getByText(/Hypertension \(High Blood Pressure\)/)).toBeOnTheScreen();
   });
 
-  it('navigates to Recipe Detail with a route param from Planner, showing real recipe content', async () => {
+  it('fills a Planner slot via the suggestion sheet, then shows it filled back on the grid (Phase 11)', async () => {
+    mockSuggest.mockResolvedValue([{ recipeId: 'overnight-oats-berries-walnuts', reason: 'A quick, easy breakfast.' }]);
+    const today = getPlannerWeekDates()[0];
     await render(<RootNavigator />);
-    await screen.findByText(/weekly grid/);
+    await screen.findByText(/Ready to plan the week ahead/);
 
-    await fireEvent.press(screen.getByText('View sample recipe detail'));
-    expect(await screen.findByText('Grilled Salmon & Quinoa Bowl')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('+ Add breakfast'));
+    expect(await screen.findByText('Overnight Oats with Berries & Walnuts')).toBeOnTheScreen();
+
+    // Once picked, the grid's next focus-triggered refetch needs to see the newly-filled slot.
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: today, mealSlot: 'breakfast', recipeId: 'overnight-oats-berries-walnuts' },
+    ]);
+    await fireEvent.press(screen.getByText('Overnight Oats with Berries & Walnuts'));
+
+    expect(mockedSetPlannedMeal).toHaveBeenCalledWith({}, today, 'breakfast', 'overnight-oats-berries-walnuts');
+    // Back on the grid (the sheet modal is popped via goBack) showing the filled slot.
+    expect(await screen.findByText('Overnight Oats with Berries & Walnuts')).toBeOnTheScreen();
+    expect(screen.queryByText(/Ready to plan the week ahead/)).toBeNull();
+  });
+
+  it('navigates to Recipe Detail from a filled Planner slot, showing real recipe content', async () => {
+    const today = getPlannerWeekDates()[0];
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'grilled-salmon-quinoa-bowl' },
+    ]);
+    await render(<RootNavigator />);
+
+    await fireEvent.press(await screen.findByText('Grilled Salmon & Quinoa Bowl'));
+    expect(await screen.findByText(/Grilled salmon/)).toBeOnTheScreen();
     // No active conditions (mocked to []) -> the empty state, not a crash.
     expect(await screen.findByText(/Add your conditions in Settings/)).toBeOnTheScreen();
   });
 
   it('browses from Cookbook -> RecipeList -> RecipeDetail (Phase 4 nested stack)', async () => {
     await render(<RootNavigator />);
-    await screen.findByText(/weekly grid/);
+    await screen.findByText(/Ready to plan the week ahead/);
 
     await fireEvent.press(screen.getByText('Cookbook'));
-    await screen.findByText(/Saved recipes/);
+    await screen.findByText(/No favorites yet/);
 
     await fireEvent.press(screen.getByText('Browse recipes'));
     const searchInput = await screen.findByLabelText('Search recipes');
@@ -235,10 +276,10 @@ describe('RootNavigator', () => {
   it('opens the meal-suggestion chat modal from Cookbook (Phase 8, root-level overlay like Recipe Detail)', async () => {
     mockSuggest.mockResolvedValue([{ recipeId: 'turkey-chili', reason: 'A hearty, filling dinner.' }]);
     await render(<RootNavigator />);
-    await screen.findByText(/weekly grid/);
+    await screen.findByText(/Ready to plan the week ahead/);
 
     await fireEvent.press(screen.getByText('Cookbook'));
-    await screen.findByText(/Saved recipes/);
+    await screen.findByText(/No favorites yet/);
 
     await fireEvent.press(screen.getByText('Ask for a suggestion'));
     const queryInput = await screen.findByPlaceholderText('What are you in the mood for?');
@@ -252,7 +293,7 @@ describe('RootNavigator', () => {
 
   it('logs a manual food entry from Tracker -> Add Entry (Phase 5), root-level overlay like Recipe Detail', async () => {
     await render(<RootNavigator />);
-    await screen.findByText(/weekly grid/);
+    await screen.findByText(/Ready to plan the week ahead/);
 
     await fireEvent.press(screen.getByText('Tracker'));
     await screen.findByText(/Nothing logged yet today/);

@@ -4,16 +4,18 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { database } from '../../../data';
 import { getActiveConditionIds } from '../../../data/activeConditions';
 import { getFoodPreferences } from '../../../data/foodPreferences';
+import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../data/favoriteRecipes';
 import { conditions as conditionCatalog } from '../../../content';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
 import { buildConditionFacts } from '../../../engine/explanationFacts';
-import { filterCandidateRecipes } from '../../../engine/mealSuggestionFilter';
+import { filterCandidateRecipes, rankFavoritesFirst } from '../../../engine/mealSuggestionFilter';
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
 import type { ConditionId, FitStatus } from '../../../engine/types';
 import type { MealSuggestionPick, SuggestionCandidate } from '../../../providers/MealSuggestionProvider';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
 import type { Recipe } from '../../../providers/RecipeProvider';
 import { RealMealSuggestionProvider } from '../../../providers/real/RealMealSuggestionProvider';
+import FavoriteToggle from '../components/FavoriteToggle';
 import type { RootStackScreenProps } from '../../../navigation/types';
 
 type Props = RootStackScreenProps<'MealSuggestionChat'>;
@@ -55,6 +57,7 @@ async function loadAllRecipes(): Promise<Recipe[]> {
 export default function MealSuggestionChatScreen({ navigation }: Props) {
   const [query, setQuery] = useState('');
   const [state, setState] = useState<ResultState>({ kind: 'idle' });
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
 
   async function handleAsk() {
     const trimmed = query.trim();
@@ -63,14 +66,16 @@ export default function MealSuggestionChatScreen({ navigation }: Props) {
     }
     setState({ kind: 'loading' });
 
-    const [activeConditionIds, preferences, allRecipes] = await Promise.all([
+    const [activeConditionIds, preferences, allRecipes, favorites] = await Promise.all([
       getActiveConditionIds(database),
       getFoodPreferences(database),
       loadAllRecipes(),
+      getFavoriteRecipeIds(database),
     ]);
     const typedConditionIds = activeConditionIds as ConditionId[];
+    setFavoriteIds(favorites);
 
-    const candidates = filterCandidateRecipes(allRecipes, typedConditionIds, preferences);
+    const candidates = rankFavoritesFirst(filterCandidateRecipes(allRecipes, typedConditionIds, preferences), favorites);
     if (candidates.length === 0) {
       setState({ kind: 'no_candidates' });
       return;
@@ -123,6 +128,20 @@ export default function MealSuggestionChatScreen({ navigation }: Props) {
     }
   }
 
+  async function toggleFavorite(recipeId: string) {
+    const next = !favoriteIds.has(recipeId);
+    await setRecipeFavorited(database, recipeId, next);
+    setFavoriteIds((prev) => {
+      const updated = new Set(prev);
+      if (next) {
+        updated.add(recipeId);
+      } else {
+        updated.delete(recipeId);
+      }
+      return updated;
+    });
+  }
+
   const isLoading = state.kind === 'loading';
 
   return (
@@ -157,18 +176,21 @@ export default function MealSuggestionChatScreen({ navigation }: Props) {
 
       {(state.kind === 'suggested' || state.kind === 'fallback') &&
         state.results.map(({ recipe, reason, status }) => (
-          <Pressable
-            key={recipe.id}
-            style={styles.card}
-            onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}
-          >
-            <View style={styles.cardHeader}>
-              <Text style={styles.cardTitle}>{recipe.name}</Text>
-              {status && <Text style={[styles.cardStatus, { color: STATUS_COLOR[status] }]}>{STATUS_LABEL[status]}</Text>}
-            </View>
-            <Text style={styles.cardMeta}>{recipe.mealType}</Text>
-            {reason && <Text style={styles.cardReason}>{reason}</Text>}
-          </Pressable>
+          <View key={recipe.id} style={styles.card}>
+            <Pressable style={styles.cardBody} onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>{recipe.name}</Text>
+                {status && (
+                  <View style={[styles.statusPill, { backgroundColor: `${STATUS_COLOR[status]}1A` }]}>
+                    <Text style={[styles.cardStatus, { color: STATUS_COLOR[status] }]}>{STATUS_LABEL[status]}</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={styles.cardMeta}>{recipe.mealType}</Text>
+              {reason && <Text style={styles.cardReason}>{reason}</Text>}
+            </Pressable>
+            <FavoriteToggle favorited={favoriteIds.has(recipe.id)} onToggle={() => toggleFavorite(recipe.id)} />
+          </View>
         ))}
     </ScrollView>
   );
@@ -193,10 +215,21 @@ const styles = StyleSheet.create({
   spinner: { marginBottom: 16 },
   emptyState: { fontSize: 15, opacity: 0.7 },
   note: { fontSize: 13, opacity: 0.6, marginBottom: 12 },
-  card: { backgroundColor: '#F1F5F1', borderRadius: 16, padding: 14, marginBottom: 12 },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    backgroundColor: '#F1F5F1',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+    gap: 8,
+  },
+  cardBody: { flex: 1 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardTitle: { fontSize: 16, fontWeight: '600', flexShrink: 1 },
-  cardStatus: { fontSize: 13, fontWeight: '600' },
+  statusPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
+  cardStatus: { fontSize: 12, fontWeight: '600' },
   cardMeta: { fontSize: 13, opacity: 0.6, textTransform: 'capitalize', marginBottom: 6 },
   cardReason: { fontSize: 14, opacity: 0.85, lineHeight: 20 },
 });

@@ -33,8 +33,18 @@ export function filterCandidateRecipes(
   activeConditionIds: ConditionId[],
   preferences: FoodPreferencesData | null,
   rules: ConditionRule[] = defaultConditionRules,
+  /** Phase 11 — the Planner's per-slot sheet hard-filters to the slot's
+   * own meal type before candidates ever reach the LLM (a breakfast slot
+   * should never suggest a dinner recipe). `undefined` (Cookbook's
+   * free-text "ask for a suggestion", which isn't tied to a slot) keeps
+   * the original Phase 8 behavior of no meal-type filtering at all. */
+  mealType?: Recipe['mealType'],
 ): Recipe[] {
   return recipes.filter((recipe) => {
+    if (mealType && recipe.mealType !== mealType) {
+      return false;
+    }
+
     if (activeConditionIds.length > 0) {
       const evaluation = evaluateNutrientProfile(recipe.profile, activeConditionIds, rules);
       if (evaluation.hasConflict) {
@@ -64,5 +74,23 @@ export function filterCandidateRecipes(
     }
 
     return true;
+  });
+}
+
+/**
+ * Phase 11 — the design guide's §1.4 "you've saved this before" signal: a
+ * favorited candidate is sorted ahead of a non-favorited one before the
+ * (already condition/preference-filtered) candidate list reaches the LLM,
+ * so it's more likely to be picked/narrated without ever excluding a
+ * non-favorited candidate from consideration. A sort-priority boost only
+ * — stable otherwise (favorited-vs-favorited and non-favorited-vs-
+ * non-favorited keep their original relative order) — no ranking model,
+ * per the design guide's own "no ML required for MVP" line.
+ */
+export function rankFavoritesFirst(recipes: Recipe[], favoriteRecipeIds: ReadonlySet<string>): Recipe[] {
+  return [...recipes].sort((a, b) => {
+    const aFav = favoriteRecipeIds.has(a.id) ? 0 : 1;
+    const bFav = favoriteRecipeIds.has(b.id) ? 0 : 1;
+    return aFav - bFav;
   });
 }

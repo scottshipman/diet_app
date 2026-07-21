@@ -317,7 +317,7 @@ Settings screen (condition/symptom management if not fully covered by Phase 2, a
 
 ---
 
-## [ ] Phase 11: Weekly Meal Planner (Grid, Suggestion Sheet, Favoriting)
+## [x] Phase 11: Weekly Meal Planner (Grid, Suggestion Sheet, Favoriting)
 
 **User stories**: extends Story 5 (meal suggestions) to the design guide's originally-intended entry point. No PRD story covers the grid/favoriting mechanics directly — like Phases 8–10's UI decisions, this phase is driven by the design guide (§1.2, §1.4), not a numbered PRD story.
 
@@ -342,12 +342,17 @@ The core design-guide §1.2 planner: a real 7×4 weekly grid replacing the Phase
 - **No recipe images**, here as everywhere else in the app so far (Recipe Detail/List/Meal-Suggestion cards are all text-only despite the design guide calling for thumbnails) — an already-accepted, standing deviation, not reopened by this phase.
 
 ### Acceptance criteria
-- [ ] Planner tab shows a real 7×4 grid (today + next 6 days × Breakfast/Lunch/Dinner/Snack), replacing the Phase 1 placeholder screen.
-- [ ] Tapping an empty slot opens a suggestion sheet with all three paths: LLM-narrated suggestions (Phase 8 engine, hard-filtered to the slot's meal type), search directly (full recipe corpus), and pick from Cookbook (favorited recipes).
-- [ ] Accepting a suggestion or picking a recipe fills the slot, persisted in the new `planned_meals` table, and the grid reflects it immediately with a compact card (recipe name, meal type, condition-fit pill reusing the Phase 3 evaluator).
-- [ ] A recipe can be favorited/unfavorited from every recipe-card surface in the app, backed by the new `favorite_recipes` table; `CookbookScreen` lists actual favorited recipes instead of its current placeholder text.
-- [ ] Favorited recipes are sorted ahead of non-favorited ones in LLM meal suggestions (both the per-slot sheet and Cookbook's existing "Ask for a suggestion"), without excluding non-favorited candidates from consideration.
-- [ ] All new local writes (`planned_meals`, `favorite_recipes`) covered by the same real-WatermelonDB-round-trip test convention already used for every other `data/` table.
+- [x] Planner tab shows a real 7×4 grid (today + next 6 days × Breakfast/Lunch/Dinner/Snack), replacing the Phase 1 placeholder screen — `PlannerScreen.tsx`; presented as a horizontal day-strip over that day's 4 slots rather than a literal 28-cell table (an engineering-judgment layout call for phone-width screens, all 28 cells still addressable). Verified via `PlannerScreen.test.tsx` and a `RootNavigator.test.tsx` end-to-end case.
+- [x] Tapping an empty slot opens a suggestion sheet with all three paths: LLM-narrated suggestions (Phase 8 engine, hard-filtered to the slot's meal type), search directly (full recipe corpus), and pick from Cookbook (favorited recipes) — `PlannerSuggestionSheetScreen.tsx`, a root-level modal; `mealSuggestionFilter.ts`'s `filterCandidateRecipes` gained an optional `mealType` hard-filter param for this.
+- [x] Accepting a suggestion or picking a recipe fills the slot, persisted in the new `planned_meals` table, and the grid reflects it immediately with a compact card (recipe name, meal type, condition-fit pill reusing the Phase 3 evaluator) — `data/plannedMeals.ts`'s `setPlannedMeal` (upsert on `(planned_date, meal_slot)`); `PlannerScreen` refetches on focus, same convention as `TrackerScreen`.
+- [x] A recipe can be favorited/unfavorited from every recipe-card surface in the app, backed by the new `favorite_recipes` table; `CookbookScreen` lists actual favorited recipes instead of its current placeholder text — `data/favoriteRecipes.ts` + a shared `FavoriteToggle` component wired into Recipe Detail, Recipe List, Meal Suggestion Chat's result cards, and the new Planner sheet.
+- [x] Favorited recipes are sorted ahead of non-favorited ones in LLM meal suggestions (both the per-slot sheet and Cookbook's existing "Ask for a suggestion"), without excluding non-favorited candidates from consideration — `mealSuggestionFilter.ts`'s new `rankFavoritesFirst` (a stable sort-priority boost, no ranking model), applied in both `MealSuggestionChatScreen` and `PlannerSuggestionSheetScreen`.
+- [x] All new local writes (`planned_meals`, `favorite_recipes`) covered by the same real-WatermelonDB-round-trip test convention already used for every other `data/` table — `plannedMeals.test.ts`, `favoriteRecipes.test.ts`.
+
+**Bonus fix found while building this phase:** `MealSuggestionChatScreen`'s result cards had the same bare-colored-status-text-on-light-background contrast issue just fixed on Recipe Detail (STATUS_COLOR text with no tinted pill wrapper). Fixed the same way here and in the new Planner sheet/grid, rather than introducing a third instance of the same bug.
+
+### Open follow-up — not yet scheduled to a phase
+- [ ] **The Planner suggestion sheet's "search directly" path switches tabs to Cookbook and back** (`navigation.navigate('Main', { screen: 'Cookbook', params: { screen: 'RecipeList', ... } })`, then back to `Main`/`Planner` on pick) rather than staying within the modal — reuses `RecipeListScreen` exactly as scoped, but the tab-switch is a slightly different feel than the rest of the sheet's in-place tabs. Revisit only if it reads as jarring once actually in front of a user.
 
 ---
 

@@ -8,6 +8,7 @@ import { hasCompletedOnboarding } from '../data/onboardingStatus';
 import OnboardingStack from './OnboardingStack';
 import RecipeDetailScreen from '../domains/recipes/screens/RecipeDetailScreen';
 import MealSuggestionChatScreen from '../domains/recipes/screens/MealSuggestionChatScreen';
+import PlannerSuggestionSheetScreen from '../domains/planner/screens/PlannerSuggestionSheetScreen';
 import AddLogEntryScreen from '../domains/tracker/screens/AddLogEntryScreen';
 import MainTabs from './MainTabs';
 import type { RootStackParamList } from './types';
@@ -56,6 +57,11 @@ export default function RootNavigator() {
           name="MealSuggestionChat"
           component={MealSuggestionChatScreen}
           options={{ title: 'Ask for a suggestion', presentation: 'modal' }}
+        />
+        <Stack.Screen
+          name="PlannerSuggestionSheet"
+          component={PlannerSuggestionSheetScreen}
+          options={{ title: 'Plan this meal', presentation: 'modal' }}
         />
       </Stack.Navigator>
     </NavigationContainer>

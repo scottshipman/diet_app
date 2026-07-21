@@ -1,27 +1,197 @@
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { database } from '../../../data';
+import { getActiveConditionIds } from '../../../data/activeConditions';
+import { clearPlannedMeal, getPlannedMealsForDates, getPlannerWeekDates } from '../../../data/plannedMeals';
+import type { PlannedMealEntry } from '../../../data/plannedMeals';
+import { evaluateNutrientProfile } from '../../../engine/evaluator';
+import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
+import type { ConditionId, FitStatus } from '../../../engine/types';
+import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import type { MealType, Recipe } from '../../../providers/RecipeProvider';
 import type { MainTabScreenProps } from '../../../navigation/types';
 
 type Props = MainTabScreenProps<'Planner'>;
 
+const recipeProvider = new SeedRecipeProvider();
+const MEAL_SLOTS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+const WEEKDAY_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function slotKey(dateKey: string, mealSlot: MealType): string {
+  return `${dateKey}:${mealSlot}`;
+}
+
+function dayLabel(dateKey: string): { weekday: string; day: string } {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  return { weekday: WEEKDAY_LABEL[date.getDay()], day: String(date.getDate()) };
+}
+
+/**
+ * The design guide's §1.2 7×4 weekly planner grid (Phase 11), replacing
+ * the Phase 1 placeholder. All 28 (date, slot) cells exist and are
+ * addressable, but rather than a literal cramped 2D table on a phone-width
+ * screen, this presents as a horizontal day-strip (the "7") over a
+ * vertical list of that day's 4 meal slots — an engineering-judgment
+ * layout call the design guide doesn't dictate at this level of detail.
+ * The rolling week runs forward from today (see `getPlannerWeekDates`),
+ * the opposite direction from Tracker's backward-looking week, since
+ * planning is about what hasn't happened yet.
+ */
 export default function PlannerScreen({ navigation }: Props) {
+  const [weekDates] = useState(() => getPlannerWeekDates());
+  const [selectedDate, setSelectedDate] = useState(weekDates[0]);
+  const [entriesByKey, setEntriesByKey] = useState<Map<string, PlannedMealEntry>>(new Map());
+  const [recipesById, setRecipesById] = useState<Map<string, Recipe>>(new Map());
+  const [activeConditionIds, setActiveConditionIds] = useState<ConditionId[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    const [entries, conditionIds] = await Promise.all([
+      getPlannedMealsForDates(database, weekDates),
+      getActiveConditionIds(database),
+    ]);
+    setActiveConditionIds(conditionIds);
+    setEntriesByKey(new Map(entries.map((entry) => [slotKey(entry.plannedDate, entry.mealSlot), entry])));
+
+    const uniqueRecipeIds = [...new Set(entries.map((entry) => entry.recipeId))];
+    const recipes = await Promise.all(uniqueRecipeIds.map((id) => recipeProvider.getRecipe(id)));
+    setRecipesById(new Map(recipes.filter((recipe): recipe is Recipe => recipe !== null).map((r) => [r.id, r])));
+    setLoading(false);
+  }, [weekDates]);
+
+  // Refetch on focus, same convention as TrackerScreen — right after the
+  // suggestion sheet (or RecipeList in pick mode) navigates back having
+  // just filled a slot.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  function statusFor(recipe: Recipe): FitStatus | null {
+    if (activeConditionIds.length === 0) {
+      return null;
+    }
+    const evaluation = evaluateNutrientProfile(recipe.profile, activeConditionIds);
+    return evaluation.hasCaution ? 'caution' : 'fits';
+  }
+
+  async function handleClear(mealSlot: MealType) {
+    await clearPlannedMeal(database, selectedDate, mealSlot);
+    load();
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <Text style={styles.title}>Planner</Text>
-      <Text style={styles.body}>The 7-day x 4-slot weekly grid lands in a later phase.</Text>
-      <Pressable
-        style={styles.link}
-        onPress={() => navigation.navigate('RecipeDetail', { recipeId: 'grilled-salmon-quinoa-bowl' })}
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.dayStrip}
+        contentContainerStyle={styles.dayStripContent}
       >
-        <Text style={styles.linkText}>View sample recipe detail</Text>
-      </Pressable>
-    </ScrollView>
+        {weekDates.map((dateKey) => {
+          const { weekday, day } = dayLabel(dateKey);
+          const isSelected = dateKey === selectedDate;
+          return (
+            <Pressable
+              key={dateKey}
+              style={[styles.dayChip, isSelected && styles.dayChipActive]}
+              onPress={() => setSelectedDate(dateKey)}
+              accessibilityRole="button"
+              accessibilityLabel={`${weekday} ${day}`}
+            >
+              <Text style={[styles.dayWeekday, isSelected && styles.dayTextActive]}>{weekday}</Text>
+              <Text style={[styles.dayNumber, isSelected && styles.dayTextActive]}>{day}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {entriesByKey.size === 0 && (
+        <View style={styles.emptyBanner}>
+          <Text style={styles.emptyBannerText}>Ready to plan the week ahead? Tap a slot below to get started.</Text>
+        </View>
+      )}
+
+      <ScrollView contentContainerStyle={styles.slotList}>
+        {MEAL_SLOTS.map((slot) => {
+          const entry = entriesByKey.get(slotKey(selectedDate, slot));
+          const recipe = entry ? recipesById.get(entry.recipeId) : undefined;
+          const status = recipe ? statusFor(recipe) : null;
+
+          return (
+            <View key={slot} style={styles.slotRow}>
+              <Text style={styles.slotLabel}>{slot}</Text>
+              {recipe ? (
+                <View style={styles.filledCard}>
+                  <Pressable
+                    style={styles.filledCardBody}
+                    onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}
+                  >
+                    <Text style={styles.filledCardTitle}>{recipe.name}</Text>
+                    {status && (
+                      <View style={[styles.statusPill, { backgroundColor: `${STATUS_COLOR[status]}1A` }]}>
+                        <Text style={[styles.filledCardStatus, { color: STATUS_COLOR[status] }]}>
+                          {STATUS_LABEL[status]}
+                        </Text>
+                      </View>
+                    )}
+                  </Pressable>
+                  <Pressable onPress={() => handleClear(slot)}>
+                    <Text style={styles.removeLink}>Remove</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  style={styles.emptySlot}
+                  onPress={() => navigation.navigate('PlannerSuggestionSheet', { plannedDate: selectedDate, mealSlot: slot })}
+                >
+                  <Text style={styles.emptySlotText}>+ Add {slot}</Text>
+                </Pressable>
+              )}
+            </View>
+          );
+        })}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
-  title: { fontSize: 22, fontWeight: '600', marginBottom: 8 },
-  body: { fontSize: 15, textAlign: 'center', opacity: 0.7, marginBottom: 16 },
-  link: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 8, backgroundColor: '#F1F5F1' },
-  linkText: { fontSize: 16 },
+  container: { flex: 1, backgroundColor: '#FEFBE8' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FEFBE8' },
+  title: { fontSize: 22, fontWeight: '600', color: '#1F2937', marginTop: 16, marginHorizontal: 16 },
+  dayStrip: { flexGrow: 0, marginTop: 12, marginBottom: 8 },
+  dayStripContent: { paddingHorizontal: 16, gap: 8 },
+  dayChip: { alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 0.5, borderColor: '#E5E7EB' },
+  dayChipActive: { backgroundColor: '#1B8A5A', borderColor: '#1B8A5A' },
+  dayWeekday: { fontSize: 11, fontWeight: '600', color: '#6B7280', textTransform: 'uppercase' },
+  dayNumber: { fontSize: 16, fontWeight: '600', color: '#1F2937', marginTop: 2 },
+  dayTextActive: { color: '#FFFFFF' },
+  emptyBanner: { backgroundColor: '#E6F7EF', borderRadius: 12, padding: 12, marginHorizontal: 16, marginBottom: 8 },
+  emptyBannerText: { fontSize: 13, color: '#1B8A5A' },
+  slotList: { padding: 16, paddingTop: 8 },
+  slotRow: { marginBottom: 14 },
+  slotLabel: { fontSize: 13, fontWeight: '600', color: '#6B7280', textTransform: 'capitalize', marginBottom: 6 },
+  filledCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 0.5, borderColor: '#E5E7EB', padding: 12 },
+  filledCardBody: { flex: 1 },
+  filledCardTitle: { fontSize: 15, fontWeight: '500', color: '#1F2937', marginBottom: 4 },
+  statusPill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
+  filledCardStatus: { fontSize: 12, fontWeight: '600' },
+  removeLink: { fontSize: 12, fontWeight: '600', color: '#DC2626', marginLeft: 8 },
+  emptySlot: { borderWidth: 1, borderColor: '#D1D5DB', borderStyle: 'dashed', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
+  emptySlotText: { fontSize: 14, fontWeight: '600', color: '#6B7280' },
 });

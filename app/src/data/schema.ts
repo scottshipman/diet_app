@@ -8,7 +8,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
  * src/data/migrations.ts) instead of editing existing table shapes in place.
  */
 export const schema = appSchema({
-  version: 3,
+  version: 4,
   tables: [
     // Reference/catalog tables mirroring the bundled condition-rules and
     // symptom-nutrient JSON (src/content) into queryable local rows.
@@ -125,6 +125,33 @@ export const schema = appSchema({
         { name: 'equipment_json', type: 'string', isOptional: true },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },
+      ],
+    }),
+
+    // Phase 11 (v4). One row per filled (planned_date, meal_slot) grid
+    // cell — `planned_date` is a day-granularity 'YYYY-MM-DD' string, not
+    // an epoch timestamp like food_log's `logged_at`, since a plan has no
+    // time-of-day (the meal_slot itself is the time granularity).
+    // Re-planning an already-filled slot overwrites its row rather than
+    // stacking history — a plan is current-state, not a log.
+    tableSchema({
+      name: 'planned_meals',
+      columns: [
+        { name: 'planned_date', type: 'string', isIndexed: true },
+        { name: 'meal_slot', type: 'string' },
+        { name: 'recipe_id', type: 'string' },
+        { name: 'created_at', type: 'number' },
+        { name: 'updated_at', type: 'number' },
+      ],
+    }),
+
+    // Phase 11 (v4). A plain toggle, not a rated/annotated save — at most
+    // one row per recipe_id.
+    tableSchema({
+      name: 'favorite_recipes',
+      columns: [
+        { name: 'recipe_id', type: 'string', isIndexed: true },
+        { name: 'created_at', type: 'number' },
       ],
     }),
   ],

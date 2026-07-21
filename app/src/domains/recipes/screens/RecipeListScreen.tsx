@@ -1,17 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { database } from '../../../data';
+import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../data/favoriteRecipes';
+import { setPlannedMeal } from '../../../data/plannedMeals';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
 import type { RecipeSummary } from '../../../providers/RecipeProvider';
+import FavoriteToggle from '../components/FavoriteToggle';
 import type { CookbookStackScreenProps } from '../../../navigation/types';
 
 type Props = CookbookStackScreenProps<'RecipeList'>;
 
 const recipeProvider = new SeedRecipeProvider();
 
-export default function RecipeListScreen({ navigation }: Props) {
+/**
+ * Full recipe corpus browse/search (Phase 4). Phase 11 adds two things
+ * without changing its normal-entry behavior: a favorite toggle on every
+ * row, and an optional `pickMode` (set only when reached via the Planner
+ * suggestion sheet's "search directly" path) that redirects row selection
+ * to filling that planner slot instead of opening Recipe Detail.
+ */
+export default function RecipeListScreen({ navigation, route }: Props) {
+  const pickMode = route.params?.pickMode;
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<RecipeSummary[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -24,6 +38,35 @@ export default function RecipeListScreen({ navigation }: Props) {
       cancelled = true;
     };
   }, [query]);
+
+  useFocusEffect(
+    useCallback(() => {
+      getFavoriteRecipeIds(database).then(setFavoriteIds);
+    }, [])
+  );
+
+  async function toggleFavorite(recipeId: string) {
+    const next = !favoriteIds.has(recipeId);
+    await setRecipeFavorited(database, recipeId, next);
+    setFavoriteIds((prev) => {
+      const updated = new Set(prev);
+      if (next) {
+        updated.add(recipeId);
+      } else {
+        updated.delete(recipeId);
+      }
+      return updated;
+    });
+  }
+
+  async function selectRecipe(recipeId: string) {
+    if (pickMode) {
+      await setPlannedMeal(database, pickMode.plannedDate, pickMode.mealSlot, recipeId);
+      navigation.navigate('Main', { screen: 'Planner' });
+      return;
+    }
+    navigation.navigate('RecipeDetail', { recipeId });
+  }
 
   return (
     <View style={styles.container}>
@@ -38,13 +81,13 @@ export default function RecipeListScreen({ navigation }: Props) {
         data={results}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <Pressable
-            style={styles.row}
-            onPress={() => navigation.navigate('RecipeDetail', { recipeId: item.id })}
-          >
-            <Text style={styles.recipeName}>{item.name}</Text>
-            <Text style={styles.mealType}>{item.mealType}</Text>
-          </Pressable>
+          <View style={styles.row}>
+            <Pressable style={styles.rowBody} onPress={() => selectRecipe(item.id)}>
+              <Text style={styles.recipeName}>{item.name}</Text>
+              <Text style={styles.mealType}>{item.mealType}</Text>
+            </Pressable>
+            <FavoriteToggle favorited={favoriteIds.has(item.id)} onToggle={() => toggleFavorite(item.id)} />
+          </View>
         )}
         ListEmptyComponent={<Text style={styles.empty}>No recipes match your search.</Text>}
       />
@@ -63,7 +106,15 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     fontSize: 16,
   },
-  row: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F1F5F1' },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F1',
+  },
+  rowBody: { flex: 1 },
   recipeName: { fontSize: 16, fontWeight: '500' },
   mealType: { fontSize: 13, opacity: 0.6, textTransform: 'capitalize' },
   empty: { textAlign: 'center', opacity: 0.6, marginTop: 24 },

@@ -9,10 +9,12 @@ const Stack = createNativeStackNavigator<CookbookStackParamList>();
 /**
  * Nested inside the Cookbook tab, added in Phase 4. The design guide
  * frames the Cookbook tab itself as "saved/favorited recipes" (favoriting
- * isn't built yet), with full corpus browse/search reached separately —
- * nesting RecipeList here (rather than putting browse/search directly in
- * CookbookScreen) means adding real favorites later won't require
- * renavigating. See app/README.md for the full reasoning.
+ * wasn't built yet at the time), with full corpus browse/search reached
+ * separately — nesting RecipeList here (rather than putting browse/search
+ * directly in CookbookScreen) meant adding real favorites later wouldn't
+ * require renavigating. Phase 11 added real favoriting exactly as
+ * anticipated, with no change needed to this stack's shape. See
+ * app/README.md for the full reasoning.
  */
 export default function CookbookStack() {
   return (

@@ -1,6 +1,7 @@
 import type { CompositeScreenProps, NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import type { MealType } from '../providers/RecipeProvider';
 
 /**
  * Navigation structure follows the design guide's §1.5 5-tab IA, not the
@@ -35,6 +36,11 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
  *       Phase 8, reachable only from Cookbook's "Ask for a suggestion"
  *       button, per the owner's decision since Planner's own suggestion
  *       sheet was never built in any numbered phase)
+ *     - PlannerSuggestionSheet (root-level, presented as a native modal —
+ *       Phase 11, the per-slot suggestion sheet the note above refers to.
+ *       Reuses the same modal-presentation pattern as MealSuggestionChat
+ *       rather than a real bottom-sheet library, per Phase 11's own
+ *       engineering-judgment scoping note.)
  *
  * CookbookStack was added in Phase 4, per the owner's decision to nest
  * full recipe browse/search under Cookbook (List -> Detail) rather than
@@ -53,6 +59,7 @@ export type RootStackParamList = {
   RecipeDetail: { recipeId: string } | undefined;
   AddLogEntry: undefined;
   MealSuggestionChat: undefined;
+  PlannerSuggestionSheet: { plannedDate: string; mealSlot: MealType };
 };
 
 export type OnboardingStackParamList = {
@@ -74,7 +81,15 @@ export type MainTabParamList = {
 
 export type CookbookStackParamList = {
   CookbookHome: undefined;
-  RecipeList: undefined;
+  /**
+   * `pickMode` (Phase 11) — set when reached via the Planner suggestion
+   * sheet's "search directly" path (a deep navigate from the root-level
+   * `PlannerSuggestionSheet` modal into this same, otherwise-unchanged
+   * browse/search screen). When present, selecting a recipe fills that
+   * planner slot instead of navigating to RecipeDetail. `undefined` is
+   * Cookbook's own normal browse/search entry, unchanged since Phase 4.
+   */
+  RecipeList: { pickMode?: { plannedDate: string; mealSlot: MealType } } | undefined;
 };
 
 export type SettingsStackParamList = {

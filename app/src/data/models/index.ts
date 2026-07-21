@@ -7,3 +7,5 @@ export { default as RecipeCacheEntry } from './RecipeCacheEntry';
 export { default as NutrientCacheEntry } from './NutrientCacheEntry';
 export { default as NotificationPreferences } from './NotificationPreferences';
 export { default as FoodPreferences } from './FoodPreferences';
+export { default as PlannedMeal } from './PlannedMeal';
+export { default as FavoriteRecipe } from './FavoriteRecipe';

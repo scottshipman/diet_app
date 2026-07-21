@@ -3,6 +3,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 
 import { database } from '../../../data';
 import { getActiveConditionIds } from '../../../data/activeConditions';
+import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../data/favoriteRecipes';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
 import type { Recipe } from '../../../providers/RecipeProvider';
 import { RealExplanationProvider } from '../../../providers/real/RealExplanationProvider';
@@ -11,6 +12,7 @@ import { buildConditionFacts } from '../../../engine/explanationFacts';
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
 import type { ConditionId } from '../../../engine/types';
 import { conditions as conditionCatalog } from '../../../content';
+import FavoriteToggle from '../components/FavoriteToggle';
 import type { RootStackScreenProps } from '../../../navigation/types';
 
 type Props = RootStackScreenProps<'RecipeDetail'>;
@@ -27,6 +29,7 @@ export default function RecipeDetailScreen({ route }: Props) {
   const [activeConditionIds, setActiveConditionIds] = useState<ConditionId[]>([]);
   const [loadingConditions, setLoadingConditions] = useState(true);
   const [narration, setNarration] = useState<string | null>(null);
+  const [favorited, setFavorited] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +52,31 @@ export default function RecipeDetailScreen({ route }: Props) {
       cancelled = true;
     };
   }, [recipeId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!recipeId) {
+      setFavorited(false);
+      return;
+    }
+    getFavoriteRecipeIds(database).then((ids) => {
+      if (!cancelled) {
+        setFavorited(ids.has(recipeId));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [recipeId]);
+
+  async function toggleFavorite() {
+    if (!recipeId) {
+      return;
+    }
+    const next = !favorited;
+    setFavorited(next);
+    await setRecipeFavorited(database, recipeId, next);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -116,7 +144,10 @@ export default function RecipeDetailScreen({ route }: Props) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>{recipe.name}</Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>{recipe.name}</Text>
+        <FavoriteToggle favorited={favorited} onToggle={toggleFavorite} size="large" />
+      </View>
       <Text style={styles.description}>{recipe.description}</Text>
       <Text style={styles.meta}>
         {recipe.mealType} · {recipe.servings} serving{recipe.servings === 1 ? '' : 's'}
@@ -167,7 +198,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 20 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FEFBE8' },
-  title: { fontSize: 22, fontWeight: '600', marginBottom: 4 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  title: { fontSize: 22, fontWeight: '600', marginBottom: 4, flexShrink: 1 },
   description: { fontSize: 15, opacity: 0.8, marginBottom: 4 },
   meta: { fontSize: 13, opacity: 0.6, marginBottom: 16, textTransform: 'capitalize' },
   sectionHeading: { fontSize: 17, fontWeight: '600', marginTop: 16, marginBottom: 8 },
