@@ -182,6 +182,29 @@ registered a new native config plugin, so a rebuild is needed before this
 is tested on-device — not yet done as of this phase's completion. See
 `app/README.md` "Phase 10 notes".
 
+**Phase 11 (Weekly Meal Planner — Grid, Suggestion Sheet, Favoriting) and
+Phase 12 (Whole-Week Rapid Planning + Shopping List): scoped, not yet
+built.** All 10 originally-numbered phases are complete; these two close
+a gap flagged repeatedly during those 10 (Phases 1, 4, and 8's notes all
+call out that the design guide's §1.2 7×4 weekly planner grid — meant to
+be the app's home screen — was never one of the original numbered
+phases, so Planner has stayed a Phase-1 placeholder and Phase 8 routed
+meal suggestions through a Cookbook modal instead). Split into two
+phases along a real dependency line, not just for size: **Phase 11** is
+the self-contained core — the real grid (rolling week, forward from
+today, unlike Tracker's backward-looking window), a per-slot suggestion
+sheet reusing Phase 8's suggestion engine (LLM suggestions / search
+directly / pick from Cookbook), and recipe favoriting (never built
+before now — Cookbook has only ever linked to full-corpus search).
+**Phase 12** is two accelerants that depend on Phase 11 already
+existing — a "Plan my week" rapid-fire mode (batches Phase 11's own
+per-slot suggestion flow across all 28 slots) and shopping list
+generation (summarizes whatever Phase 11's grid already has filled in;
+requires restructuring `Recipe.ingredients` from free-text lines into a
+structured quantity/unit/category shape first). See
+`plans/diet-app-implementation-plan.md` "Phase 11" and "Phase 12" for the
+full specs and the engineering-judgment calls behind each.
+
 ## Repo layout
 
 ```

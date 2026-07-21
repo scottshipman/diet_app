@@ -314,3 +314,58 @@ Settings screen (condition/symptom management if not fully covered by Phase 2, a
 - [x] User can export all local data to a file and confirm it contains conditions, symptoms, and tracker history — `data/exportData.ts`'s `buildLocalDataExport` (real WatermelonDB round-trip tested) assembles all 5 local data sources; `data/exportToFile.ts` writes it as JSON and opens the share sheet, triggered from a new "Export my data" button on `SettingsScreen`.
 - [x] HSA/FSA template is downloadable/shareable from within the app — `content/hsaFsaLetterTemplate.ts`'s `buildHsaFsaLetterText` (pure, unit-tested) generates the letter text, pre-filled with the user's real active condition names; `HsaFsaLetterScreen` (new Settings sub-screen) shows it with a mandatory disclaimer above and a "Share" button.
 - [x] Settings screen supports condition/symptom edits and basic app preferences — already true going into this phase (Phase 2); unchanged here.
+
+---
+
+## [ ] Phase 11: Weekly Meal Planner (Grid, Suggestion Sheet, Favoriting)
+
+**User stories**: extends Story 5 (meal suggestions) to the design guide's originally-intended entry point. No PRD story covers the grid/favoriting mechanics directly — like Phases 8–10's UI decisions, this phase is driven by the design guide (§1.2, §1.4), not a numbered PRD story.
+
+**Why this phase exists:** the design guide's §1.2 describes the Planner tab as a 7-day × 4-slot grid and names it the app's home screen, but this was never one of the original 10 numbered phases — flagged explicitly in Phase 4's, Phase 8's, and now this note's own scoping sections rather than silently built or silently dropped. Phase 1 shipped `PlannerScreen` as a placeholder ("lands in a later phase") and Phase 8 deliberately routed meal suggestions through a Cookbook modal instead of building this grid. This phase is that later phase.
+
+### What to build
+
+The core design-guide §1.2 planner: a real 7×4 weekly grid replacing the Phase 1 placeholder, a per-slot suggestion sheet reusing Phase 8's suggestion engine, and recipe favoriting (a real gap since Phase 4 — Cookbook has never had a save/favorite action, only full-corpus search). This is the load-bearing half of the full design-guide feature set — a fully usable planner (see the grid, fill slots one at a time, favorite recipes) — with the accelerated/batch and grocery-list layers split out to **Phase 12**, since both of those depend on this phase's grid, `planned_meals` table, and suggestion engine already existing, not the other way around.
+
+**Decisions confirmed 2026-07-21** (owner asked when ambiguous, per the standing directive):
+- **Split into two phases, not one:** originally scoped as a single Phase 11 covering the full design-guide feature set (grid + sheet + favoriting + rapid-fire mode + shopping list). Owner asked to break it into two logical phases instead — this phase is the self-contained core; Phase 12 (below) is the two dependent features layered on top.
+- **Favoriting, built now, not deferred:** the suggestion sheet's design-guide spec includes a "pick from Cookbook" tab, which has no meaning without real favoriting. Rather than drop that tab (Phase 4's original workaround for this exact gap), build a minimal `favorite_recipes` table + heart/bookmark toggle now, and rewrite `CookbookScreen` to list real favorited recipes instead of its current placeholder text.
+
+**Engineering-judgment scoping** (follows from the confirmed decisions above, not asked about individually):
+- **Grid direction — forward, not the Tracker's backward window:** Tracker's rolling week ends today (reviewing what already happened); the Planner's rolling week starts today and runs 6 days forward (scheduling what hasn't happened yet). Same "rolling window, not calendar week" convention as Phase 5's tracker, opposite direction because planning and reviewing are opposite in time by definition.
+- **New table, `planned_meals`:** one row per filled `(planned_date, meal_slot)` pair — `planned_date` (indexed, day-granularity string, matching `food_log`'s day-level semantics), `meal_slot`, `recipe_id`, `created_at`/`updated_at`. Re-planning an already-filled slot overwrites that slot's row rather than stacking history — a plan is current-state, not a log (that distinction, and its `food_log` counterpart, is the design guide's own §1.3 framing).
+- **New table, `favorite_recipes`:** `recipe_id` (indexed) + `created_at` only — a toggle, not a rated/annotated save.
+- **No new UI dependency for the "sheet":** the design guide calls for a bottom sheet; this app has no bottom-sheet library (`@gorhom/bottom-sheet` + reanimated + gesture-handler aren't installed and no prior phase pulled them in). Reuse the existing React Navigation modal-presentation pattern already established for `MealSuggestionChatScreen` (Phase 8) instead of adding a new native dependency for a v1 sheet — revisit if the modal's fixed-full-screen feel turns out to matter once it's actually in front of a user.
+- **Suggestion-sheet paths:** (a) LLM suggestions — Phase 8's `filterCandidateRecipes` + `RealMealSuggestionProvider`, with an added hard filter on the slot's own meal type (breakfast/lunch/dinner/snack) before candidates reach the LLM; (b) search directly — reuses the existing `RecipeListScreen` in a "picking for this slot" mode; (c) pick from Cookbook — lists `favorite_recipes`.
+- **Favoriting surfaces:** heart/bookmark toggle added to every existing recipe-card surface (Recipe Detail, Recipe List, Meal Suggestion Chat's result cards, the new planner sheet) — one shared toggle affordance, not a one-off per screen.
+- **Cookbook-priority signal in suggestions:** per the design guide's §1.4 "you've saved this before" — favorited candidates are sorted ahead of non-favorited ones before the (already condition-filtered) candidate list reaches the LLM. A sort-priority boost only, no ranking model, per the design guide's own "no ML required for MVP" line.
+- **No recipe images**, here as everywhere else in the app so far (Recipe Detail/List/Meal-Suggestion cards are all text-only despite the design guide calling for thumbnails) — an already-accepted, standing deviation, not reopened by this phase.
+
+### Acceptance criteria
+- [ ] Planner tab shows a real 7×4 grid (today + next 6 days × Breakfast/Lunch/Dinner/Snack), replacing the Phase 1 placeholder screen.
+- [ ] Tapping an empty slot opens a suggestion sheet with all three paths: LLM-narrated suggestions (Phase 8 engine, hard-filtered to the slot's meal type), search directly (full recipe corpus), and pick from Cookbook (favorited recipes).
+- [ ] Accepting a suggestion or picking a recipe fills the slot, persisted in the new `planned_meals` table, and the grid reflects it immediately with a compact card (recipe name, meal type, condition-fit pill reusing the Phase 3 evaluator).
+- [ ] A recipe can be favorited/unfavorited from every recipe-card surface in the app, backed by the new `favorite_recipes` table; `CookbookScreen` lists actual favorited recipes instead of its current placeholder text.
+- [ ] Favorited recipes are sorted ahead of non-favorited ones in LLM meal suggestions (both the per-slot sheet and Cookbook's existing "Ask for a suggestion"), without excluding non-favorited candidates from consideration.
+- [ ] All new local writes (`planned_meals`, `favorite_recipes`) covered by the same real-WatermelonDB-round-trip test convention already used for every other `data/` table.
+
+---
+
+## [ ] Phase 12: Whole-Week Rapid Planning + Shopping List
+
+**User stories**: same design-guide basis as Phase 11 (§1.2) — no dedicated PRD story.
+
+**Why this phase is separate from Phase 11:** both features here are accelerants/derivatives layered on top of a planner that already works — rapid-fire mode is a batch variant of Phase 11's own per-slot suggestion flow, and the shopping list summarizes whatever Phase 11's grid already has filled in. Neither is meaningful before Phase 11's grid, `planned_meals` table, and suggestion engine exist; splitting them out keeps Phase 11 a self-contained, shippable slice instead of one that can't land without also finishing these two.
+
+### What to build
+
+A "Plan my week" rapid-fire mode that fills all remaining empty slots quickly (accept/skip through one top suggestion at a time, rather than opening the full per-slot sheet for each), and a "Generate shopping list" action that consolidates ingredients across every currently-planned recipe for the visible week.
+
+**Engineering-judgment scoping:**
+- **Rapid-fire mode** reuses Phase 11's exact suggestion engine (`filterCandidateRecipes` + `RealMealSuggestionProvider`, same per-slot meal-type filter, same favorited-first sort) but surfaces only the single top-ranked candidate per empty slot with Accept/Skip actions, advancing automatically — no sheet, no search/Cookbook tabs, by design (the point is speed through all 28 slots, not per-slot browsing).
+- **Shopping list requires restructuring `Recipe.ingredients`:** today `ingredients` is `string[]` of free-text lines (e.g. `"2 cups spinach"`) — there is no quantity/unit/category structure to sum or group by, and this app's existing precedent (Phase 5's "no free-text nutrient guessing," Phase 6's real-data-only stance) argues against regex-guessing quantities out of free text for something users will shop from. Restructure to `{ name: string; quantity: number; unit: string; category: GroceryCategory }[]` and re-author all 15 seed recipes into the new shape (comparable lift to Phase 8's per-recipe dietary/allergen tagging pass) — "Generate shopping list" sums by `name`+`unit` across every filled slot in the visible week and groups by `category` (produce/protein/dairy/pantry/etc.) with checkboxes, per the design guide.
+
+### Acceptance criteria
+- [ ] A "Plan my week" rapid-fire mode (prominent CTA in the grid's empty/partial state) presents one top suggestion per remaining empty slot in sequence with Accept/Skip, advancing automatically until all 28 slots are handled or the user exits early.
+- [ ] A "Generate shopping list" action, available once at least one slot is filled for the visible week, consolidates ingredients across every filled slot — summed by quantity+unit, grouped by grocery category, with checkboxes — backed by the restructured `Recipe.ingredients` shape (all 15 seed recipes re-authored).
+- [ ] Restructuring `Recipe.ingredients` does not regress any existing screen that renders ingredients as plain text (Recipe Detail's ingredient list) — those surfaces render the new structured shape's `name`(+ quantity/unit) instead, verified by the existing `RecipeDetailScreen` test suite still passing.
