@@ -1,34 +1,46 @@
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { ImageBackground, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import type { SettingsStackScreenProps } from '../../../navigation/types';
 
 type Props = SettingsStackScreenProps<'SettingsHome'>;
 
+const LINKS: { route: 'Conditions' | 'Symptoms' | 'FoodPreferences' | 'NotificationPreferences'; label: string }[] = [
+  { route: 'Conditions', label: 'Conditions' },
+  { route: 'Symptoms', label: 'Symptoms' },
+  { route: 'FoodPreferences', label: 'Food preferences' },
+  { route: 'NotificationPreferences', label: 'Notifications' },
+];
+
 export default function SettingsScreen({ navigation }: Props) {
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Settings</Text>
-      <Text style={styles.body}>Export and HSA/FSA doc land in Phase 10.</Text>
+    <ImageBackground
+      source={require('../../../../assets/settings-main-background.png')}
+      style={styles.background}
+      resizeMode="cover"
+    >
+      <ScrollView contentContainerStyle={styles.container}>
+        <Text style={styles.title}>Settings</Text>
+        <Text style={styles.body}>Export and HSA/FSA doc land in Phase 10.</Text>
 
-      <Pressable style={styles.link} onPress={() => navigation.navigate('Conditions')}>
-        <Text style={styles.linkText}>Conditions</Text>
-      </Pressable>
-      <Pressable style={styles.link} onPress={() => navigation.navigate('Symptoms')}>
-        <Text style={styles.linkText}>Symptoms</Text>
-      </Pressable>
-      <Pressable style={styles.link} onPress={() => navigation.navigate('FoodPreferences')}>
-        <Text style={styles.linkText}>Food preferences</Text>
-      </Pressable>
-      <Pressable style={styles.link} onPress={() => navigation.navigate('NotificationPreferences')}>
-        <Text style={styles.linkText}>Notifications</Text>
-      </Pressable>
-    </ScrollView>
+        {LINKS.map(({ route, label }) => (
+          <Pressable key={route} style={styles.link} onPress={() => navigation.navigate(route)}>
+            <Text style={styles.linkText}>{label}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, alignItems: 'stretch', justifyContent: 'flex-start', padding: 24, gap: 8 },
-  title: { fontSize: 22, fontWeight: '600', marginBottom: 8, textAlign: 'center' },
-  body: { fontSize: 15, textAlign: 'center', opacity: 0.7, marginBottom: 16 },
-  link: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 8, backgroundColor: '#F1F5F1' },
-  linkText: { fontSize: 16 },
+  background: { flex: 1 },
+  container: { flexGrow: 1, alignItems: 'stretch', justifyContent: 'flex-start', padding: 24, gap: 10 },
+  title: { fontSize: 28, fontWeight: '700', marginBottom: 4, textAlign: 'center', color: '#1F2937' },
+  body: { fontSize: 15, textAlign: 'center', color: '#1F2937', opacity: 0.75, marginBottom: 16 },
+  link: {
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+  },
+  linkText: { fontSize: 16, fontWeight: '600', color: '#1B8A5A' },
 });

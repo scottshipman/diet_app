@@ -20,7 +20,7 @@ describe('SymptomChecklist', () => {
     mockedGet.mockResolvedValue([{ symptomId: 'persistent-fatigue', frequency: 'persistent', notes: 'worse PM' }]);
     await render(<SymptomChecklist onComplete={jest.fn()} submitLabel="Next" />);
 
-    expect(await screen.findByText('Persistent fatigue')).toBeOnTheScreen();
+    expect((await screen.findAllByText('Persistent fatigue')).length).toBeGreaterThan(0);
     expect(screen.getByDisplayValue('worse PM')).toBeOnTheScreen();
   });
 
@@ -41,10 +41,10 @@ describe('SymptomChecklist', () => {
     await render(<SymptomChecklist onComplete={jest.fn()} submitLabel="Next" />);
     await screen.findByText('Symptoms');
 
-    await fireEvent.press(screen.getByText('Chronic constipation'));
+    await fireEvent.press(screen.getByTestId('symptom-chip-chronic-constipation'));
     await screen.findByText('Occasional');
 
-    await fireEvent.press(screen.getByText('Chronic constipation'));
+    await fireEvent.press(screen.getByTestId('symptom-chip-chronic-constipation'));
     await waitFor(() => expect(screen.queryByText('Occasional')).toBeNull());
   });
 

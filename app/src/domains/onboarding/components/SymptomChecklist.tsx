@@ -26,6 +26,8 @@ const FREQUENCY_OPTIONS: { value: SymptomFrequency; label: string }[] = [
   { value: 'persistent', label: 'Persistent' },
 ];
 
+const symptomNameById = new Map(symptomLibrary.map((s) => [s.id, s.name]));
+
 export interface SymptomChecklistProps {
   onComplete: () => void;
   submitLabel: string;
@@ -89,6 +91,42 @@ export default function SymptomChecklist({ onComplete, submitLabel, helperText }
       <Text style={styles.heading}>Symptoms</Text>
       <Text style={styles.subheading}>{helperText ?? 'Log any symptoms you’re currently experiencing.'}</Text>
 
+      {entries.length > 0 && (
+        <View style={styles.selectedSection}>
+          <Text style={styles.selectedHeading}>Selected ({entries.length})</Text>
+          {entries.map((entry) => (
+            <View key={entry.symptomId} style={styles.selectedCard}>
+              <View style={styles.selectedRowHeader}>
+                <Text style={styles.selectedName}>{symptomNameById.get(entry.symptomId)}</Text>
+                <Pressable onPress={() => toggleSymptom(entry.symptomId)}>
+                  <Text style={styles.removeLink}>Remove</Text>
+                </Pressable>
+              </View>
+              <View style={styles.segmentedControl}>
+                {FREQUENCY_OPTIONS.map((option) => {
+                  const active = entry.frequency === option.value;
+                  return (
+                    <Pressable
+                      key={option.value}
+                      style={[styles.segmentButton, active && styles.segmentButtonActive]}
+                      onPress={() => setFrequency(entry.symptomId, option.value)}
+                    >
+                      <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{option.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <TextInput
+                style={styles.notesInput}
+                placeholder="Add a note (optional)"
+                value={entry.notes ?? ''}
+                onChangeText={(text) => setNotes(entry.symptomId, text)}
+              />
+            </View>
+          ))}
+        </View>
+      )}
+
       {BODY_SYSTEM_ORDER.map(({ system, label }) => {
         const symptoms = symptomLibrary.filter((s) => s.bodySystem === system);
         if (symptoms.length === 0) {
@@ -97,43 +135,21 @@ export default function SymptomChecklist({ onComplete, submitLabel, helperText }
         return (
           <View key={system} style={styles.group}>
             <Text style={styles.groupHeading}>{label}</Text>
-            {symptoms.map((symptom) => {
-              const entry = entryFor(symptom.id);
-              const selected = !!entry;
-              return (
-                <View key={symptom.id} style={styles.symptomBlock}>
-                  <Pressable style={styles.symptomRow} onPress={() => toggleSymptom(symptom.id)}>
-                    <Text style={[styles.symptomName, selected && styles.symptomNameSelected]}>{symptom.name}</Text>
+            <View style={styles.chipRow}>
+              {symptoms.map((symptom) => {
+                const selected = !!entryFor(symptom.id);
+                return (
+                  <Pressable
+                    key={symptom.id}
+                    testID={`symptom-chip-${symptom.id}`}
+                    style={[styles.chip, selected && styles.chipSelected]}
+                    onPress={() => toggleSymptom(symptom.id)}
+                  >
+                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{symptom.name}</Text>
                   </Pressable>
-                  {entry && (
-                    <View style={styles.symptomDetail}>
-                      <View style={styles.segmentedControl}>
-                        {FREQUENCY_OPTIONS.map((option) => {
-                          const active = entry.frequency === option.value;
-                          return (
-                            <Pressable
-                              key={option.value}
-                              style={[styles.segmentButton, active && styles.segmentButtonActive]}
-                              onPress={() => setFrequency(symptom.id, option.value)}
-                            >
-                              <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                                {option.label}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                      <TextInput
-                        style={styles.notesInput}
-                        placeholder="Add a note (optional)"
-                        value={entry.notes ?? ''}
-                        onChangeText={(text) => setNotes(symptom.id, text)}
-                      />
-                    </View>
-                  )}
-                </View>
-              );
-            })}
+                );
+              })}
+            </View>
           </View>
         );
       })}
@@ -146,43 +162,65 @@ export default function SymptomChecklist({ onComplete, submitLabel, helperText }
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#FAF9F6' },
   content: { padding: 20 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  heading: { fontSize: 22, fontWeight: '600', marginBottom: 4 },
-  subheading: { fontSize: 14, opacity: 0.7, marginBottom: 16 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FAF9F6' },
+  heading: { fontSize: 22, fontWeight: '700', marginBottom: 4, color: '#1F2937' },
+  subheading: { fontSize: 14, opacity: 0.7, marginBottom: 16, color: '#1F2937' },
+  selectedSection: { marginBottom: 20 },
+  selectedHeading: { fontSize: 16, fontWeight: '600', marginBottom: 8, color: '#1F2937' },
+  selectedCard: {
+    backgroundColor: '#E6F7EF',
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 10,
+    gap: 8,
+  },
+  selectedRowHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  selectedName: { fontSize: 15, fontWeight: '600', color: '#1B8A5A' },
+  removeLink: { fontSize: 13, color: '#DC2626' },
   group: { marginBottom: 18 },
-  groupHeading: { fontSize: 15, fontWeight: '600', marginBottom: 8, opacity: 0.8 },
-  symptomBlock: { marginBottom: 6 },
-  symptomRow: { paddingVertical: 8 },
-  symptomName: { fontSize: 15 },
-  symptomNameSelected: { fontWeight: '600', color: '#2FA84F' },
-  symptomDetail: { paddingBottom: 10, paddingLeft: 4, gap: 8 },
+  groupHeading: { fontSize: 15, fontWeight: '600', marginBottom: 8, color: '#1B8A5A' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
+  },
+  chipSelected: { backgroundColor: '#1B8A5A', borderColor: '#1B8A5A' },
+  chipText: { fontSize: 14, color: '#1F2937' },
+  chipTextSelected: { color: '#FFFFFF', fontWeight: '600' },
   segmentedControl: { flexDirection: 'row', gap: 6 },
   segmentButton: {
     paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: '#1B8A5A',
+    backgroundColor: '#FFFFFF',
   },
-  segmentButtonActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  segmentText: { fontSize: 12 },
-  segmentTextActive: { color: '#FFFFFF', fontWeight: '600' },
+  segmentButtonActive: { backgroundColor: '#1B8A5A' },
+  segmentText: { fontSize: 12, color: '#1B8A5A', fontWeight: '600' },
+  segmentTextActive: { color: '#FFFFFF' },
   notesInput: {
     borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 6,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 8,
     fontSize: 13,
+    backgroundColor: '#FFFFFF',
+    color: '#1F2937',
   },
   submitButton: {
     marginTop: 12,
     paddingVertical: 14,
-    borderRadius: 8,
-    backgroundColor: '#111827',
+    borderRadius: 12,
+    backgroundColor: '#1B8A5A',
     alignItems: 'center',
   },
-  submitButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  submitButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
 });

@@ -140,7 +140,7 @@ export default function NotificationPreferencesForm({ onComplete, submitLabel }:
       </Pressable>
 
       {mealCheckInsEnabled && (
-        <View style={styles.chipRow}>
+        <View style={[styles.chipRow, styles.granularityRow]}>
           {GRANULARITY_OPTIONS.map((option) => {
             const selected = mealCheckInGranularity === option.value;
             return (
@@ -166,44 +166,45 @@ export default function NotificationPreferencesForm({ onComplete, submitLabel }:
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#FAF9F6' },
   content: { padding: 20 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  heading: { fontSize: 22, fontWeight: '600', marginBottom: 4 },
-  sectionHeading: { fontSize: 16, fontWeight: '600', marginTop: 16, marginBottom: 4 },
-  sectionSubtext: { fontSize: 13, opacity: 0.7, marginBottom: 10 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FAF9F6' },
+  heading: { fontSize: 22, fontWeight: '700', marginBottom: 4, color: '#1F2937' },
+  sectionHeading: { fontSize: 16, fontWeight: '600', marginTop: 16, marginBottom: 4, color: '#1B8A5A' },
+  sectionSubtext: { fontSize: 13, opacity: 0.7, marginBottom: 10, color: '#1F2937' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
+  granularityRow: { marginTop: 12 },
   chip: {
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 16,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: '#E5E7EB',
     backgroundColor: '#FFFFFF',
   },
-  chipSelected: { backgroundColor: '#2FA84F', borderColor: '#2FA84F' },
-  chipText: { fontSize: 14 },
+  chipSelected: { backgroundColor: '#1B8A5A', borderColor: '#1B8A5A' },
+  chipText: { fontSize: 14, color: '#1F2937' },
   chipTextSelected: { color: '#FFFFFF', fontWeight: '600' },
   toggle: {
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
+    borderColor: '#E5E7EB',
     backgroundColor: '#FFFFFF',
     alignSelf: 'flex-start',
   },
-  toggleOn: { backgroundColor: '#111827', borderColor: '#111827' },
-  toggleText: { fontSize: 14 },
+  toggleOn: { backgroundColor: '#1B8A5A', borderColor: '#1B8A5A' },
+  toggleText: { fontSize: 14, color: '#1F2937' },
   toggleTextOn: { color: '#FFFFFF', fontWeight: '600' },
   hint: { fontSize: 13, color: '#DC2626', marginTop: 12 },
   submitButton: {
     marginTop: 16,
     paddingVertical: 14,
-    borderRadius: 8,
-    backgroundColor: '#111827',
+    borderRadius: 12,
+    backgroundColor: '#1B8A5A',
     alignItems: 'center',
   },
   submitButtonDisabled: { backgroundColor: '#9CA3AF' },
-  submitButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  submitButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
 });
