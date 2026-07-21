@@ -3,14 +3,17 @@ import { Template, Match } from "aws-cdk-lib/assertions";
 import { SecretsStack } from "../lib/secrets-stack";
 import { BackendStack } from "../lib/backend-stack";
 import { CognitoStack } from "../lib/cognito-stack";
+import { GuardrailsStack } from "../lib/guardrails-stack";
 
 function buildCognitoTemplate() {
   const app = new cdk.App();
   const env = { region: "us-east-1" };
   const secrets = new SecretsStack(app, "TestSecretsStack", { env });
+  const guardrails = new GuardrailsStack(app, "TestGuardrailsStack", { env });
   const backend = new BackendStack(app, "TestBackendStack", {
     env,
     apiKeysSecret: secrets.apiKeysSecret,
+    guardrail: guardrails.guardrail,
   });
   const cognito = new CognitoStack(app, "TestCognitoStack", {
     env,

@@ -2,14 +2,17 @@ import * as cdk from "aws-cdk-lib/core";
 import { Template, Match } from "aws-cdk-lib/assertions";
 import { SecretsStack } from "../lib/secrets-stack";
 import { BackendStack } from "../lib/backend-stack";
+import { GuardrailsStack } from "../lib/guardrails-stack";
 
 function buildBackendTemplate() {
   const app = new cdk.App();
   const env = { region: "us-east-1" };
   const secrets = new SecretsStack(app, "TestSecretsStack", { env });
+  const guardrails = new GuardrailsStack(app, "TestGuardrailsStack", { env });
   const backend = new BackendStack(app, "TestBackendStack", {
     env,
     apiKeysSecret: secrets.apiKeysSecret,
+    guardrail: guardrails.guardrail,
   });
   return Template.fromStack(backend);
 }
@@ -47,4 +50,37 @@ test("Lambda execution role can invoke only Anthropic Bedrock models", () => {
       ]),
     },
   });
+});
+
+test("Lambda execution role can apply only the diet-app guardrail", () => {
+  const template = buildBackendTemplate();
+
+  template.hasResourceProperties("AWS::IAM::Policy", {
+    PolicyDocument: {
+      Statement: Match.arrayWith([
+        Match.objectLike({
+          Sid: "ApplyDietAppGuardrail",
+          Action: "bedrock:ApplyGuardrail",
+          Resource: Match.anyValue(),
+        }),
+      ]),
+    },
+  });
+});
+
+test("real USDA routes exist, both requiring IAM authorization", () => {
+  const template = buildBackendTemplate();
+
+  template.hasResourceProperties("AWS::ApiGateway::Resource", {
+    PathPart: "search",
+  });
+  template.hasResourceProperties("AWS::ApiGateway::Resource", {
+    PathPart: "{fdcId}",
+  });
+
+  const methods = template.findResources("AWS::ApiGateway::Method", {
+    Properties: { HttpMethod: "GET", AuthorizationType: "AWS_IAM" },
+  });
+  // /health, /usda/search, /usda/food/{fdcId}
+  expect(Object.keys(methods)).toHaveLength(3);
 });

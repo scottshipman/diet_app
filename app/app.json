@@ -30,6 +30,11 @@
         { "disableJsi": true }
       ],
       "expo-dev-client"
-    ]
+    ],
+    "extra": {
+      "apiBaseUrl": "https://x5qq31xa7k.execute-api.us-east-1.amazonaws.com/prod",
+      "identityPoolId": "us-east-1:b79f5c16-7f72-448b-95fd-21b0d8bf6474",
+      "awsRegion": "us-east-1"
+    }
   }
 }

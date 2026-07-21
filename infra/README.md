@@ -1,6 +1,6 @@
 # infra — AWS CDK app
 
-Deploys the AWS backend for the Condition-Aware Nutrition Companion: three
+Deploys the AWS backend for the Condition-Aware Nutrition Companion: four
 stacks, deliberately small, deliberately least-privilege. See
 `../plans/diet-app-architecture.md` §2–§4 for the reasoning behind every
 resource here — this file documents *what exists and how to operate it*,
@@ -11,16 +11,22 @@ not why.
 | Stack | File | Resources |
 |---|---|---|
 | `DietAppSecrets-<env>` | `lib/secrets-stack.ts` | One Secrets Manager secret, `diet-app/api-keys`, holding third-party API keys (USDA FDC now; Edamam/Spoonacular reserved for Pro tier). Placeholder values only — see "Loading real secrets" below. |
-| `DietAppBackend-<env>` | `lib/backend-stack.ts` | One Lambda (`diet-app-api-handler`, Node.js 20), its least-privilege execution role (Secrets Manager read scoped to the one secret above, Bedrock invoke scoped to `anthropic.*` foundation models only, CloudWatch Logs scoped to its own log group), and one API Gateway REST API with a single placeholder `GET /health` route requiring IAM auth. |
+| `DietAppGuardrails-<env>` | `lib/guardrails-stack.ts` | One Bedrock Guardrail (`diet-app-lifestyle-support-guardrail`) with two denied topics: diagnostic/treatment/medication-dosage claims, and symptom-to-condition/nutrient causal claims. Configured in Phase 6, not called from any live prompt until Phase 7. |
+| `DietAppBackend-<env>` | `lib/backend-stack.ts` | One Lambda (`diet-app-api-handler`, Node.js 20), its least-privilege execution role (Secrets Manager read scoped to the one secret above, Bedrock invoke scoped to `anthropic.*` foundation models only, `bedrock:ApplyGuardrail` scoped to the one guardrail above, CloudWatch Logs scoped to its own log group), and one API Gateway REST API: `GET /health` (liveness), `GET /usda/search?query=` and `GET /usda/food/{fdcId}` (real USDA FoodData Central lookups, Phase 6) — all three requiring IAM auth. |
 | `DietAppCognito-<env>` | `lib/cognito-stack.ts` | One Cognito Identity Pool with **unauthenticated identities only** (no user pool — this is not a login system), and its IAM role scoped to exactly one permission: `execute-api:Invoke` on the backend API above. |
 
-Deploy order is enforced by cross-stack references: Secrets → Backend →
-Cognito (Cognito needs the API's ARN; Backend needs the secret's ARN).
-`cdk deploy --all` resolves this automatically.
+Deploy order is enforced by cross-stack references: Secrets/Guardrails →
+Backend → Cognito (Backend needs the secret's ARN and the guardrail's ARN;
+Cognito needs the API's ARN). `cdk deploy --all` resolves this
+automatically.
 
-Everything here is a **shell**. Phase 6 wires the Lambda to real USDA
-FoodData Central and Bedrock logic; nothing in this phase persists or
-processes real user data — there is no user data yet.
+Phase 6: the Lambda now has real USDA FoodData Central routes (see
+`app/README.md` "Phase 6 notes" for the data-mapping decisions behind
+them). Bedrock invocation itself is still a Phase 7 concern — the
+Guardrail exists and is independently testable (`aws bedrock-runtime
+apply-guardrail`) but nothing calls it from a live prompt yet. Nothing in
+this phase persists or processes real user data — the backend still never
+sees medical history/symptom/tracker data, only food lookups.
 
 ## Prerequisites (owner action — Claude Code cannot do these)
 
@@ -98,9 +104,10 @@ console step, not just an env var change.
 
 ## What's deliberately not here yet
 
-- Real USDA FDC / Bedrock handler logic (`backend/src/handlers/placeholder.ts`
-  returns 501) — Phase 6.
-- Bedrock Guardrails configuration — also Phase 6, per the implementation
-  plan.
+- Real Bedrock invocation logic — the Guardrail exists (Phase 6) but no
+  handler route calls Bedrock yet; that's Phase 7's live prompt.
 - A CI pipeline running `synth`/`test` on every PR — noted as an
   engineering standard in the architecture doc, not yet scaffolded.
+- The app's default `NutrientDataProvider` is still the Phase 3 mock — the
+  real one (Phase 6) exists and is verified but isn't wired in as the
+  app's active provider yet; see `app/README.md` "Phase 6 notes".

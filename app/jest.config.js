@@ -18,6 +18,7 @@ module.exports = {
         '<rootDir>/src/engine/**/*.test.ts',
         '<rootDir>/src/providers/**/*.test.ts',
         '<rootDir>/src/content/**/*.test.ts',
+        '<rootDir>/src/__tests__/**/*.test.ts',
       ],
       transform: {
         '^.+\\.tsx?$': ['babel-jest', { configFile: require.resolve('./babel.config.js') }],

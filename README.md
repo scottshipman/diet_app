@@ -91,6 +91,25 @@ owner (mockup scope, the week-window definition, and the manual-entry
 scope tradeoff) and why `react-native-svg` was deliberately not added for
 the macro chart.
 
+**Phase 6 (AWS Backend Proxy): deployed and verified live.** The Phase 0
+infra was found completely torn down at the start of this phase (owner
+confirmed expected, cost management between sessions) and was redeployed
+as 4 stacks (added `DietAppGuardrails-dev`). The Lambda now has real USDA
+FoodData Central routes behind the unmodified `NutrientDataProvider`
+interface, restricted to Branded Foods only with an ingredient-text
+keyword heuristic for the 3 boolean flags USDA has no structured field
+for (owner-confirmed decision among 3 options). The client gained a real
+Cognito unauthenticated-identity + SigV4 request-signing flow — no login,
+one anonymous per-install identity scoped to invoke this one API and
+nothing else. Bedrock Guardrails now exist (two denied topics: diagnostic/
+treatment/medication claims, symptom-causal claims), drafted by Claude
+Code and confirmed testable independently of Phase 7's live prompt.
+**The real provider isn't wired in as the app's default yet** — still an
+explicit, separate decision pending, per the plan's own instruction not to
+swap silently. See `app/README.md` "Phase 6 notes" and `infra/README.md`
+for the full verification trail (every check run without ever printing
+the real USDA key value).
+
 ## Repo layout
 
 ```

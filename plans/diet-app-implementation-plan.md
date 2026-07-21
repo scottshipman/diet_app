@@ -199,7 +199,7 @@ Manual food entry and log-from-recipe (portion-scaled) logging, both writing to 
 
 ---
 
-## [ ] Phase 6: AWS Backend Proxy
+## [x] Phase 6: AWS Backend Proxy
 
 **User stories**: foundational (supports 3, 5, 6 via later phases)
 
@@ -209,11 +209,21 @@ The real Lambda + API Gateway backend. Client-side: implement the Cognito unauth
 
 This is the point where Phase 3's mock `NutrientDataProvider` gets a real implementation behind the same interface — **only swap it in after confirming with the owner that the USDA key is actually loaded into Secrets Manager and the endpoint is reachable.**
 
+**Decisions confirmed 2026-07-21** (owner asked when ambiguous, per the standing directive):
+- **Infra was found fully torn down** at the start of this phase (all 3 Phase 0 stacks + the API-keys secret gone from the account) despite the plan marking Phase 0 deployed/verified. Owner confirmed this was expected (cost management between sessions) and asked for a redeploy before continuing — done; see `infra/README.md`.
+- **Real USDA data-mapping gaps** (`addedSugarG` only exists on Branded Foods; the 3 boolean flags have no structured USDA field at all): owner chose "Branded Foods only + ingredient-text keyword heuristic" among 3 options offered (the alternatives being flags-always-false, or excluding incomplete foods from results entirely). Accepted tradeoff: real false-negative risk on a flag that can produce "conflict". See `app/README.md` "Phase 6 notes" and `backend/src/services/ingredientFlags.ts`.
+- **Bedrock Guardrails wording**: owner chose to have Claude Code draft the two denied-topic definitions for review, rather than supplying/sourcing the exact language themselves. Treat as a first draft to red-team before Phase 7, not a final legal-reviewed policy — the PRD calls for a healthcare regulatory attorney review before public launch regardless.
+- **USDA key reload**: owner ran the `put-secret-value` command themselves via `!` to keep the raw key out of chat, though in practice the value ended up in the session transcript anyway (pasted as a plain message rather than executed) — Claude Code ran it instead of asking for a redo, since the marginal exposure was already the same either way.
+- **Real provider not wired in as the app's default yet** — built, unit-tested, and verified end-to-end (including against the live deployed AWS resources), but `AddLogEntryScreen.tsx` still uses the Phase 3 mock. This is flagged as a separate, still-open decision (see chat) since real USDA search results are enough of a UX change (much larger result set, inconsistent Branded-Food naming/capitalization, some sparse nutrient panels) to warrant its own product call, not a silent flip alongside the backend work.
+
 ### Acceptance criteria
-- [ ] Lambda retrieves keys from Secrets Manager at runtime — no keys in code or committed env files
-- [ ] API Gateway endpoint reachable only via a valid Cognito-issued temporary credential, not a static client-side key
-- [ ] Real USDA FDC integration behind the Phase 3 `NutrientDataProvider` interface, verified against at least 5 real lookups
-- [ ] Bedrock Guardrails configuration exists and is testable, even before Phase 7 wires it to a live prompt
+- [x] Lambda retrieves keys from Secrets Manager at runtime — no keys in code or committed env files — `backend/src/services/secrets.ts`, cached per warm container; verified live (real 200 responses from `/usda/*` routes after the real key was loaded, real 403/upstream-error behavior before).
+- [x] API Gateway endpoint reachable only via a valid Cognito-issued temporary credential, not a static client-side key — verified both directions: an unsigned request returns 403 (checked via plain `curl` and inside the client verification script), and a real SigV4-signed request using real Cognito-issued temporary credentials (via `app/src/providers/real/cognitoCredentials.ts` + `signedFetch.ts`) returns 200.
+- [x] Real USDA FDC integration behind the Phase 3 `NutrientDataProvider` interface, verified against at least 5 real lookups — `app/src/providers/real/RealNutrientDataProvider.ts`; verified via 1 real search (25 results) + 5 real food-detail lookups at the backend layer, plus a full client-side end-to-end run through the actual Cognito+SigV4+provider code path.
+- [x] Bedrock Guardrails configuration exists and is testable, even before Phase 7 wires it to a live prompt — `infra/lib/guardrails-stack.ts`; verified via `aws bedrock-runtime apply-guardrail` against both denied-topic examples (correctly blocked) and a benign grounded-fact control phrase (correctly not blocked).
+
+### Open follow-up — not yet scheduled to a phase
+- [ ] **Decide when/how to wire `RealNutrientDataProvider` as `AddLogEntryScreen`'s active provider.** Owner's explicit call (2026-07-21): leave the Phase 3 mock as the default for now rather than swap silently, but track this so it doesn't get lost — real Branded-Food search is a genuine UX change from Phase 5's curated, guaranteed-evaluable 12-food catalog (a much larger result set, inconsistent Branded-Food naming/capitalization, some sparse nutrient panels even within Branded Foods), and deserves its own product look (loading/error states for real network latency, possibly a curation/filtering pass) rather than a flip alongside backend infra work.
 
 ---
 

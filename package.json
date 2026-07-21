@@ -15,10 +15,13 @@
     "infra:synth": "npm run synth --workspace infra",
     "infra:deploy": "npm run deploy --workspace infra",
     "infra:diff": "npm run diff --workspace infra",
+    "infra:test": "npm run test --workspace infra",
     "app:start": "npm run start --workspace app",
     "app:ios": "npm run ios --workspace app",
     "app:test": "npm run test --workspace app",
-    "app:typecheck": "npm run typecheck --workspace app"
+    "app:typecheck": "npm run typecheck --workspace app",
+    "backend:test": "npm run test --workspace backend",
+    "backend:typecheck": "npm run typecheck --workspace backend"
   },
   "devDependencies": {
     "patch-package": "^8.0.1"

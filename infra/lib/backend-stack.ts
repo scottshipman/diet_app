@@ -5,11 +5,16 @@ import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import type * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
+import type * as bedrock from "aws-cdk-lib/aws-bedrock";
 import { Construct } from "constructs";
 
 export interface BackendStackProps extends cdk.StackProps {
   /** Secret the Lambda execution role is granted read access to. */
   readonly apiKeysSecret: secretsmanager.ISecret;
+  /** Guardrail the Lambda is granted permission to apply/reference. Not
+   * called from any route yet (Phase 7 wires the live prompt) — granted now
+   * so no IAM change is needed when that lands. */
+  readonly guardrail: bedrock.CfnGuardrail;
 }
 
 /**
@@ -19,10 +24,10 @@ export interface BackendStackProps extends cdk.StackProps {
  * history, symptoms, or tracker data. Its only jobs are (1) read secrets,
  * (2) call USDA FoodData Central, (3) call Bedrock, (4) return results.
  *
- * Phase 0 scope: the Lambda and API Gateway shells exist and are wired for
- * IAM-authorized access, but the handler is a placeholder — real USDA/
- * Bedrock routing is added in Phase 6, behind this same entry point and
- * execution role so no infrastructure needs to be re-created.
+ * Phase 6: the real USDA FoodData Central routes are live behind this
+ * Lambda. Bedrock invocation itself is still a Phase 7 concern — this
+ * stack only grants the IAM permissions Phase 7 will need so no
+ * infrastructure has to be re-created when that lands.
  */
 export class BackendStack extends cdk.Stack {
   public readonly api: apigateway.RestApi;
@@ -35,7 +40,7 @@ export class BackendStack extends cdk.Stack {
       functionName: "diet-app-api-handler",
       entry: path.join(
         __dirname,
-        "../../backend/src/handlers/placeholder.ts",
+        "../../backend/src/handlers/api.ts",
       ),
       handler: "handler",
       runtime: lambda.Runtime.NODEJS_20_X,
@@ -80,6 +85,17 @@ export class BackendStack extends cdk.Stack {
       }),
     );
 
+    // Least-privilege: apply exactly this guardrail. Not called from any
+    // route yet — granted now (Phase 6) so Phase 7's live prompt needs no
+    // IAM change, only a code change.
+    this.apiHandler.addToRolePolicy(
+      new iam.PolicyStatement({
+        sid: "ApplyDietAppGuardrail",
+        actions: ["bedrock:ApplyGuardrail"],
+        resources: [props.guardrail.attrGuardrailArn],
+      }),
+    );
+
     this.api = new apigateway.RestApi(this, "DietAppApi", {
       restApiName: "diet-app-api",
       description:
@@ -95,11 +111,24 @@ export class BackendStack extends cdk.Stack {
       },
     });
 
-    // Placeholder route proving the Lambda + API Gateway + IAM-auth wiring
-    // end-to-end. Real routes (/usda/*, /explain, /suggest) are added in
-    // Phase 6/7/8 against this same api/apiHandler.
+    // Phase 0 placeholder route, kept as a lightweight liveness check.
     const health = this.api.root.addResource("health");
     health.addMethod("GET", new apigateway.LambdaIntegration(this.apiHandler), {
+      authorizationType: apigateway.AuthorizationType.IAM,
+    });
+
+    // Phase 6: real USDA FoodData Central routes, behind the same
+    // NutrientDataProvider interface the client already depends on.
+    // /explain and /suggest (Bedrock-backed) are added in Phase 7/8.
+    const usda = this.api.root.addResource("usda");
+
+    const usdaSearch = usda.addResource("search");
+    usdaSearch.addMethod("GET", new apigateway.LambdaIntegration(this.apiHandler), {
+      authorizationType: apigateway.AuthorizationType.IAM,
+    });
+
+    const usdaFood = usda.addResource("food").addResource("{fdcId}");
+    usdaFood.addMethod("GET", new apigateway.LambdaIntegration(this.apiHandler), {
       authorizationType: apigateway.AuthorizationType.IAM,
     });
 

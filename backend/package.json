@@ -3,13 +3,21 @@
   "version": "0.0.0",
   "private": true,
   "description": "Thin stateless Lambda proxy: USDA FoodData Central + Bedrock. No user data is ever persisted server-side.",
-  "main": "src/handlers/placeholder.ts",
+  "main": "src/handlers/api.ts",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@aws-sdk/client-secrets-manager": "^3.0.0"
   },
   "devDependencies": {
+    "@swc/core": "^1.15.0",
+    "@swc/jest": "^0.2.39",
     "@types/aws-lambda": "^8.10.152",
+    "@types/jest": "^30",
     "@types/node": "^24.10.1",
+    "jest": "^30",
     "typescript": "~5.9.0"
   }
 }

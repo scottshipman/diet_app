@@ -1,3 +1,5 @@
+import './src/polyfills/webCrypto';
+
 import { registerRootComponent } from 'expo';
 
 import App from './App';

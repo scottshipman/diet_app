@@ -810,13 +810,98 @@ The owner moved to a new Mac (macOS 15.7.4 Sequoia, Apple Silicon) specifically 
 
 ## AWS
 
-None. Phases 1-5 have zero AWS dependency — everything so far is a
-local-only client, local SQLite schema, and in-memory seed content
-(Phase 5's placeholder recap included — see "Tracker notes", it's
-template text over already-computed facts, not a Bedrock call). Nothing
-to spin up or down; the Phase 0 stacks (`DietAppSecrets-dev`,
-`DietAppBackend-dev`, `DietAppCognito-dev`) are unaffected by anything in
-these phases and can stay however they were left.
+Phases 1-5 had zero AWS dependency. **Phase 6 (AWS Backend Proxy) adds the
+first real one** — see "Phase 6 notes" below.
+
+## Phase 6 notes
+
+**Infra was found completely torn down at the start of this phase** — all
+3 Phase 0 stacks and the `diet-app/api-keys` secret were gone from the AWS
+account (checked us-east-1/us-east-2/us-west-2), despite the plan marking
+Phase 0 as deployed/verified. Owner confirmed this was expected (cost
+management between sessions) and asked for a redeploy — `infra/README.md`
+now documents 4 stacks, not 3 (added `DietAppGuardrails-<env>`).
+
+**Real `NutrientDataProvider` implementation** (`app/src/providers/real`) —
+same interface as the Phase 3 mock, calling the deployed backend instead of
+canned data:
+- **Search restricted to USDA Branded Foods only** (owner-confirmed
+  decision) — the only USDA data type with label-declared added sugar and
+  free-text ingredient lists. Foundation/SR Legacy/Survey data lack both,
+  which would otherwise force silent defaults on safety-relevant fields for
+  a much larger share of results.
+- **`omega3G`** has no single USDA field — summed from the individual n-3
+  fatty acids (18:3/20:5/22:5/22:6) in `backend/src/config/nutrientMap.ts`.
+- **The 3 boolean flags** (`containsArtificialDyes`,
+  `containsArtificialPreservatives`, `containsAlcohol`) have no structured
+  USDA field at all — approximated via keyword-matching a Branded food's
+  ingredient text (owner-confirmed decision among 3 options offered; the
+  accepted tradeoff is real false-negative risk on a flag that can produce
+  "conflict" — see `backend/src/services/ingredientFlags.ts`'s doc comment).
+- Nutrient mapping verified against 5 real lookups (chicken breast variants)
+  plus a full client-side end-to-end run (see "Verification" below) — values
+  look sane, the artificial-preservative flag correctly fired on a real
+  ingredient list during testing.
+
+**Client-side Cognito sign-in + SigV4 signing** (`app/src/providers/real/
+cognitoCredentials.ts`, `signedFetch.ts`) — no login, one anonymous identity
+per app install, scoped to `execute-api:Invoke` on this one API and nothing
+else. Required adding `@aws-sdk/client-cognito-identity`,
+`@aws-sdk/signature-v4`, `@smithy/protocol-http`, `@aws-crypto/sha256-js`
+(the last one specifically because it's pure JS — no native crypto module
+needed beyond the `getRandomValues` polyfill below). A real bug this
+component's own test suite caught before it shipped: `new URL('/usda/
+search', apiBaseUrl)` silently drops the API's `/prod` stage path because a
+leading slash makes `URL` resolve it as origin-relative — fixed in
+`signedFetch.ts` by stripping the leading slash before resolving against the
+base.
+
+**Crypto polyfill required** (`app/src/polyfills/webCrypto.ts`, imported
+first in `index.ts`) — Hermes has no built-in `global.crypto.getRandomValues`,
+which the AWS SDK needs. `expo-crypto` provides the underlying secure-random
+implementation but as its own API surface (`Crypto.getRandomValues`), not a
+global polyfill — confirmed via Expo's own SDK 57 docs before adding this
+(per `AGENTS.md`), rather than assuming `react-native-get-random-values` (a
+second native module) was still necessary.
+
+**Bedrock Guardrails** (`infra/lib/guardrails-stack.ts`) — two denied
+topics per the PRD: diagnostic/treatment/medication-dosage claims, and
+symptom-to-condition/nutrient causal claims. **Claude Code drafted this
+wording for owner review** (owner's explicit choice among 2 options
+offered) — treat it as a first draft to red-team against real prompts
+before Phase 7 wires a live prompt to it, not a final legal-reviewed
+policy; the PRD itself calls for a healthcare regulatory attorney review
+before public launch. One real constraint hit while deploying: Bedrock's
+default (CLASSIC tier) topic-definition length cap is much shorter than a
+first draft assumed (~200 characters) — both definitions were shortened to
+fit rather than switching to the STANDARD tier, which requires cross-region
+inference and would have added complexity not otherwise needed here.
+
+**Not wired in as the app's default provider yet** — `AddLogEntryScreen.tsx`
+still instantiates `MockNutrientDataProvider`, unchanged. The implementation
+plan is explicit that this swap needs a separate owner confirmation, and
+real USDA search results (much larger, inconsistent capitalization/naming,
+some sparse nutrient panels even within Branded Foods) are enough of a UX
+change from the curated 12-food mock catalog that this deserves its own
+product decision, not a silent flip.
+
+**Verification performed** (all without ever printing the real USDA key
+value in any command output):
+- Backend: 1 real search (25 Branded-Food results) + 5 real food-detail
+  lookups via `aws apigateway test-invoke-method`, satisfying the phase's
+  "at least 5 real lookups" AC.
+- Full client-side path: a throwaway script (not committed) ran the actual
+  `cognitoCredentials`/`signedFetch` code against the live Cognito Identity
+  Pool and API — real `GetId` → real `GetCredentialsForIdentity` → real
+  SigV4-signed `/usda/search` and `/usda/food/{fdcId}` calls, both 200s with
+  real mapped data.
+- Auth is genuinely enforced, not just configured: an unsigned request to
+  the same endpoint returns 403 (checked both via plain `curl` and inside
+  the verification script).
+- Guardrail tested via `aws bedrock-runtime apply-guardrail` against both
+  denied-topic example prompts (correctly `GUARDRAIL_INTERVENED`) and a
+  benign grounded-fact phrase representative of what Phase 7's real
+  narration will produce (correctly passed through with no intervention).
 
 ## Running
 
