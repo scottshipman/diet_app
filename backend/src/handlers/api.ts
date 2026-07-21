@@ -1,6 +1,7 @@
 import type { APIGatewayProxyHandler, APIGatewayProxyResult } from 'aws-lambda';
 import { getApiKeys } from '../services/secrets';
 import { getUsdaFoodDetail, searchUsdaFoods } from '../services/usdaClient';
+import { explainWithBedrock, type ExplanationRequest } from '../services/bedrockExplain';
 
 function json(statusCode: number, body: unknown): APIGatewayProxyResult {
   return {
@@ -50,6 +51,37 @@ export const handler: APIGatewayProxyHandler = async (event) => {
           return json(404, { message: `No food found for fdcId ${fdcId}` });
         }
         return json(200, food);
+      }
+
+      case '/explain': {
+        let parsed: unknown;
+        try {
+          parsed = event.body ? JSON.parse(event.body) : null;
+        } catch {
+          return json(400, { message: 'Request body must be valid JSON' });
+        }
+        const request = parsed as Partial<ExplanationRequest> | null;
+        if (
+          !request ||
+          (request.kind !== 'recipe_fit' && request.kind !== 'tracker_recap') ||
+          !Array.isArray(request.facts)
+        ) {
+          return json(400, { message: 'Body must include kind ("recipe_fit" | "tracker_recap") and a facts array' });
+        }
+
+        const modelId = process.env.EXPLAIN_MODEL_ID;
+        const guardrailId = process.env.GUARDRAIL_ID;
+        const guardrailVersion = process.env.GUARDRAIL_VERSION;
+        if (!modelId || !guardrailId || !guardrailVersion) {
+          throw new Error('Missing EXPLAIN_MODEL_ID/GUARDRAIL_ID/GUARDRAIL_VERSION environment configuration');
+        }
+
+        const explanation = await explainWithBedrock(request as ExplanationRequest, {
+          modelId,
+          guardrailId,
+          guardrailVersion,
+        });
+        return json(200, { explanation });
       }
 
       default:

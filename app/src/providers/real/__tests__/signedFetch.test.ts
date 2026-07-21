@@ -24,7 +24,7 @@ jest.mock('@aws-sdk/signature-v4', () => ({
   SignatureV4: jest.fn().mockImplementation(() => ({ sign: mockSign })),
 }));
 
-import { signedGet } from '../signedFetch';
+import { signedGet, signedPost } from '../signedFetch';
 
 describe('signedGet', () => {
   const originalFetch = global.fetch;
@@ -68,5 +68,44 @@ describe('signedGet', () => {
     const result = await signedGet('/usda/food/999999');
 
     expect(result).toBe(fakeResponse);
+  });
+});
+
+describe('signedPost', () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    mockSign.mockReset();
+    mockSign.mockImplementation((request) =>
+      Promise.resolve({ ...request, headers: { ...request.headers, authorization: 'AWS4-HMAC-SHA256 fake' } }),
+    );
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+  });
+
+  it('sends a JSON-stringified body and content-type header', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await signedPost('/explain', { kind: 'recipe_fit', facts: [] });
+
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://example.execute-api.us-east-1.amazonaws.com/prod/explain');
+    expect(options.body).toBe(JSON.stringify({ kind: 'recipe_fit', facts: [] }));
+    expect((options.headers as Record<string, string>)['content-type']).toBe('application/json');
+  });
+
+  it('signs the request before sending it', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await signedPost('/explain', { kind: 'tracker_recap', facts: [] });
+
+    expect(mockSign).toHaveBeenCalledTimes(1);
+    const [, options] = fetchMock.mock.calls[0];
+    expect((options.headers as Record<string, string>).authorization).toBe('AWS4-HMAC-SHA256 fake');
   });
 });

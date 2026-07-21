@@ -84,3 +84,28 @@ test("real USDA routes exist, both requiring IAM authorization", () => {
   // /health, /usda/search, /usda/food/{fdcId}
   expect(Object.keys(methods)).toHaveLength(3);
 });
+
+test("the /explain POST route exists and requires IAM authorization", () => {
+  const template = buildBackendTemplate();
+
+  template.hasResourceProperties("AWS::ApiGateway::Resource", {
+    PathPart: "explain",
+  });
+  template.hasResourceProperties("AWS::ApiGateway::Method", {
+    HttpMethod: "POST",
+    AuthorizationType: "AWS_IAM",
+  });
+});
+
+test("Lambda has the model/guardrail configuration it needs for /explain", () => {
+  const template = buildBackendTemplate();
+
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    Environment: {
+      Variables: Match.objectLike({
+        EXPLAIN_MODEL_ID: "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        GUARDRAIL_VERSION: "DRAFT",
+      }),
+    },
+  });
+});

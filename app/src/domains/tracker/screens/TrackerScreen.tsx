@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -13,12 +13,16 @@ import {
 } from '../../../data/foodLog';
 import { EMPTY_NUTRIENT_PROFILE, scaleNutrientProfile, sumNutrientProfiles } from '../../../engine/aggregate';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
+import { buildConditionFacts, buildMicronutrientFacts } from '../../../engine/explanationFacts';
 import { buildMicronutrientGrid } from '../../../engine/micronutrients';
 import { buildTrackerRecap } from '../../../engine/recap';
 import type { ConditionId } from '../../../engine/types';
 import { conditions as conditionCatalog } from '../../../content';
 import type { MainTabScreenProps } from '../../../navigation/types';
+import { RealExplanationProvider } from '../../../providers/real/RealExplanationProvider';
 import TrackerSummaryPanel from '../components/TrackerSummaryPanel';
+
+const explanationProvider = new RealExplanationProvider();
 
 type Props = MainTabScreenProps<'Tracker'>;
 
@@ -42,6 +46,7 @@ export default function TrackerScreen({ navigation }: Props) {
   const [period, setPeriod] = useState<Period>('Day');
   const [activeConditionIds, setActiveConditionIds] = useState<ConditionId[]>([]);
   const [weekEntries, setWeekEntries] = useState<FoodLogEntrySummary[]>([]);
+  const [narration, setNarration] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const now = new Date();
@@ -64,14 +69,6 @@ export default function TrackerScreen({ navigation }: Props) {
     }, [load])
   );
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-      </View>
-    );
-  }
-
   const { start: todayStart } = getTodayRange();
   const todayEntries = weekEntries.filter((e) => e.loggedAt >= todayStart);
 
@@ -87,10 +84,56 @@ export default function TrackerScreen({ navigation }: Props) {
   const averageDayThisWeek = weekEntries.length > 0 ? scaleNutrientProfile(weekTotal, 1 / 7) : EMPTY_NUTRIENT_PROFILE;
 
   const totalProfile = period === 'Day' ? todayTotal : averageDayThisWeek;
+  const periodLabel = period === 'Day' ? 'today' : 'this week';
   const evaluation = evaluateNutrientProfile(totalProfile, activeConditionIds);
   const micronutrientGrid = buildMicronutrientGrid(totalProfile, activeConditionIds);
-  const recap = buildTrackerRecap(evaluation, micronutrientGrid, conditionNameById, period === 'Day' ? 'today' : 'this week');
+  const templateRecap = buildTrackerRecap(evaluation, micronutrientGrid, conditionNameById, periodLabel);
   const daysTracked = countDaysTracked(weekEntries);
+
+  const facts = [...buildConditionFacts(evaluation, conditionNameById), ...buildMicronutrientFacts(micronutrientGrid)];
+  const explanationRequestKey = JSON.stringify({ kind: 'tracker_recap', periodLabel, facts });
+
+  // Automatic-on-view, cached-per-input, silent-fallback-on-failure — same
+  // Phase 7 decisions as Recipe Detail. The fallback here is the Phase 5
+  // template recap (already fact-derived, just not LLM-narrated) rather
+  // than nothing, so the summary panel is never left without any recap
+  // text at all. Reset to null immediately on a period switch (Day/Week)
+  // so a stale narration from the other period never lingers on screen
+  // while the new one loads — the template recap for the new period fills
+  // in instantly in the meantime.
+  useEffect(() => {
+    setNarration(null);
+    if (facts.length === 0) {
+      return;
+    }
+    let cancelled = false;
+    explanationProvider
+      .explain({ kind: 'tracker_recap', periodLabel, facts })
+      .then((text) => {
+        if (!cancelled) {
+          setNarration(text);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setNarration(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [explanationRequestKey]);
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
+  const recap = narration ?? templateRecap;
 
   async function handleDelete(id: string) {
     await deleteFoodLogEntry(database, id);

@@ -110,6 +110,27 @@ swap silently. See `app/README.md` "Phase 6 notes" and `infra/README.md`
 for the full verification trail (every check run without ever printing
 the real USDA key value).
 
+**Phase 7 (LLM Explanations): deployed and verified live.** The Phase 3/5
+computed facts now generate a real Claude Haiku 4.5 narration via the
+Phase 6 backend, behind an `ExplanationProvider` interface — and unlike
+Phase 6's USDA provider, this one **is** wired in as the app's default,
+since Phase 7's own gating condition (Bedrock model access confirmed) was
+already satisfied back in Phase 0. Two independent safety nets sit
+between Bedrock and the screen: the Guardrail server-side, and a
+client-side grounding check that rejects any narration citing a number
+absent from the exact facts sent — a real runtime safety net, not just a
+test-time tool. Automatic-on-view, cached per request, and silently falls
+back to the existing deterministic facts (Recipe Detail) or the Phase 5
+template recap (Tracker) on any failure — never a blank or broken-looking
+screen. Manual live testing against the deployed Guardrail caught and
+fixed two real bugs (the system prompt itself tripping the Guardrail's
+own classifier, and a guardrail-blocked response being mistakable for a
+real explanation) and separately diagnosed a real AWS account regression
+(an AWS Marketplace subscription gate blocking `InvokeModel` account-wide,
+unrelated to any IAM policy in this repo). See `app/README.md` "Phase 7
+notes" for the full trail, including a known, accepted classifier-noise
+characteristic on hypertension/sodium-caution narration specifically.
+
 ## Repo layout
 
 ```

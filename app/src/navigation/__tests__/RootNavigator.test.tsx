@@ -38,6 +38,17 @@ jest.mock('../../data/foodLog', () => ({
   logManualFoodEntry: jest.fn(),
   logRecipeEntry: jest.fn(),
 }));
+// RecipeDetailScreen/TrackerScreen (Phase 7) both instantiate this at
+// module scope — mocked so this integration test never depends on
+// app.json's expo.extra config or a real network call, same reasoning as
+// every other module mocked in this file.
+jest.mock('../../providers/real/RealExplanationProvider', () => ({
+  RealExplanationProvider: class {
+    explain() {
+      return Promise.reject(new Error('no network in tests'));
+    }
+  },
+}));
 
 import { getActiveConditionIds } from '../../data/activeConditions';
 import { hasCompletedOnboarding } from '../../data/onboardingStatus';

@@ -9,6 +9,15 @@ import RecipeDetailScreen from '../RecipeDetailScreen';
 jest.mock('../../../../data', () => ({ database: {} }));
 jest.mock('../../../../data/activeConditions');
 
+const mockExplain = jest.fn();
+jest.mock('../../../../providers/real/RealExplanationProvider', () => ({
+  RealExplanationProvider: class {
+    explain(...args: unknown[]) {
+      return mockExplain(...args);
+    }
+  },
+}));
+
 import { getActiveConditionIds } from '../../../../data/activeConditions';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
@@ -21,6 +30,8 @@ function renderScreen(recipeId?: string) {
 describe('RecipeDetailScreen', () => {
   beforeEach(() => {
     mockedGetActiveConditionIds.mockReset();
+    mockExplain.mockReset();
+    mockExplain.mockRejectedValue(new Error('no network in tests'));
   });
 
   it('shows a not-found state for an unknown recipe id', async () => {
@@ -65,5 +76,30 @@ describe('RecipeDetailScreen', () => {
     await renderScreen('grilled-salmon-quinoa-bowl');
 
     expect(await screen.findByText(/Hypertension \(High Blood Pressure\): Fits/)).toBeOnTheScreen();
+  });
+
+  it('renders the LLM narration once the explanation provider resolves', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
+    mockExplain.mockResolvedValue('This fits comfortably within your sodium limit.');
+    await renderScreen('grilled-salmon-quinoa-bowl');
+
+    expect(await screen.findByText('This fits comfortably within your sodium limit.')).toBeOnTheScreen();
+  });
+
+  it('silently shows no narration (facts still render) when the explanation provider fails', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
+    mockExplain.mockRejectedValue(new Error('boom'));
+    await renderScreen('grilled-salmon-quinoa-bowl');
+
+    expect(await screen.findByText(/Hypertension \(High Blood Pressure\): Fits/)).toBeOnTheScreen();
+    expect(mockExplain).toHaveBeenCalled();
+  });
+
+  it('does not call the explanation provider when there are no active conditions', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue([]);
+    await renderScreen('turkey-chili');
+
+    await screen.findByText('Turkey Chili');
+    expect(mockExplain).not.toHaveBeenCalled();
   });
 });

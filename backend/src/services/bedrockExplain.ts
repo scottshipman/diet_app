@@ -1,0 +1,124 @@
+import {
+  BedrockRuntimeClient,
+  InvokeModelCommand,
+} from '@aws-sdk/client-bedrock-runtime';
+
+const client = new BedrockRuntimeClient({});
+
+export type FitStatus = 'fits' | 'caution' | 'conflict';
+export type EvidenceStrength = 'strong' | 'moderate' | 'weak';
+export type ExplanationKind = 'recipe_fit' | 'tracker_recap';
+
+export interface GroundedFact {
+  label: string;
+  status: FitStatus;
+  detail: string;
+  evidenceStrength: EvidenceStrength;
+}
+
+export interface ExplanationRequest {
+  kind: ExplanationKind;
+  periodLabel?: string;
+  facts: GroundedFact[];
+}
+
+/**
+ * The one rule this whole app is built around: the LLM narrates, it never
+ * calculates or introduces a new claim. Every constraint below exists to
+ * keep the narration inside that boundary — the Bedrock Guardrail (Phase 6)
+ * is the second, independent enforcement layer for the same boundary, not
+ * a replacement for this prompt being careful.
+ *
+ * Deliberately does NOT mention symptom-to-condition/nutrient correlation
+ * at all, even to prohibit it — Phase 7's facts (recipe_fit/tracker_recap)
+ * never reference symptoms in the first place, and testing directly
+ * against the deployed Guardrail (`aws bedrock-runtime apply-guardrail`)
+ * found that instructional text *about* that topic trips its classifier
+ * even when phrased as a prohibition or using correlation-only language
+ * ("linked to", "associated with") — the classifier matches on topical
+ * similarity, not the negation/permission framing around it. Revisit this
+ * specific wording problem in Phase 9, where symptom-correlation narration
+ * actually is in scope and needs solving properly, not just avoided.
+ */
+const SYSTEM_PROMPT = `You are a plain-language nutrition narrator for a lifestyle-support app. Stay strictly in that lifestyle-support register at all times.
+Rules:
+- Reference only the facts given below. Do not introduce a number, food, or fact absent from them.
+- Present every statement as narration of already-tracked data, not a clinical determination, and do not suggest any change related to medication.
+- For any fact tagged weak evidence, hedge the language (e.g. "some evidence suggests...") rather than stating it definitively.
+- Write 1-2 short, plain, conversational sentences.`;
+
+function formatFact(fact: GroundedFact): string {
+  const evidenceNote = fact.evidenceStrength === 'weak' ? ' (evidence: weak/adjunct)' : '';
+  return `- ${fact.label}: ${fact.status}${evidenceNote} — ${fact.detail}`;
+}
+
+function buildUserMessage(request: ExplanationRequest): string {
+  // Deliberately doesn't say "explain this recipe's fit" — the facts below
+  // are the only recipe/nutrition content this prompt ever includes (no
+  // recipe name/ingredients are sent), and earlier testing found that
+  // wording implying a recipe needs describing led the model to ask for
+  // one, in phrasing ("managing your hypertension") that tripped the
+  // Guardrail's diagnostic/treatment topic classifier.
+  const intro =
+    request.kind === 'recipe_fit'
+      ? 'Narrate how the facts below (already evaluated by a separate deterministic system) fit the user\'s active conditions.'
+      : `Narrate the user's tracked nutrition for ${request.periodLabel ?? 'this period'}, using only the facts below.`;
+
+  if (request.facts.length === 0) {
+    return `${intro}\n\nNo facts are available (no active conditions or no data yet) — respond with a single short sentence encouraging the user to add conditions/log data, without inventing any numbers.`;
+  }
+
+  return `${intro}\n\nFacts:\n${request.facts.map(formatFact).join('\n')}`;
+}
+
+export interface BedrockExplainConfig {
+  modelId: string;
+  guardrailId: string;
+  guardrailVersion: string;
+}
+
+export async function explainWithBedrock(
+  request: ExplanationRequest,
+  config: BedrockExplainConfig,
+): Promise<string> {
+  const body = {
+    anthropic_version: 'bedrock-2023-05-31',
+    max_tokens: 300,
+    system: SYSTEM_PROMPT,
+    messages: [{ role: 'user', content: buildUserMessage(request) }],
+  };
+
+  const response = await client.send(
+    new InvokeModelCommand({
+      modelId: config.modelId,
+      contentType: 'application/json',
+      accept: 'application/json',
+      body: new TextEncoder().encode(JSON.stringify(body)),
+      guardrailIdentifier: config.guardrailId,
+      guardrailVersion: config.guardrailVersion,
+    }),
+  );
+
+  const responseBody = JSON.parse(new TextDecoder().decode(response.body)) as {
+    content?: { type: string; text?: string }[];
+    'amazon-bedrock-guardrailAction'?: string;
+  };
+
+  // A guardrail intervention returns 200 with real substituted block-
+  // message text in `content` — not an empty array, not a thrown error.
+  // Left unchecked, that refusal text would be treated as a real
+  // explanation (it has no numbers in it, so it would even pass the
+  // client's grounding check) and shown to the user verbatim. Throwing
+  // here routes it through the same "silently fall back to facts-only"
+  // path as any other failure, per the owner's confirmed decision — an
+  // AWS refusal message is not a narration.
+  if (responseBody['amazon-bedrock-guardrailAction'] === 'INTERVENED') {
+    throw new Error('Guardrail intervened on this request');
+  }
+
+  const text = responseBody.content?.find((block) => block.type === 'text')?.text;
+  if (!text) {
+    throw new Error('Bedrock response contained no text content');
+  }
+  return text.trim();
+}

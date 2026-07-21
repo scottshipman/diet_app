@@ -903,6 +903,38 @@ value in any command output):
   benign grounded-fact phrase representative of what Phase 7's real
   narration will produce (correctly passed through with no intervention).
 
+## Phase 7 notes
+
+Wires the Phase 3/5 computed facts into a real Bedrock call
+(`backend/src/services/bedrockExplain.ts`, `POST /explain`), behind an
+`ExplanationProvider` interface (`app/src/providers/ExplanationProvider.ts`)
+with a mock and a real implementation — same pattern as
+`NutrientDataProvider`. **Unlike Phase 6's `RealNutrientDataProvider`, the
+real `ExplanationProvider` *is* wired in as the app's default** in
+`RecipeDetailScreen` and `TrackerScreen` — the plan's own gating condition
+("swap once Bedrock model access is confirmed") was already satisfied back
+in Phase 0, and the owner's confirmed decisions (automatic-on-view,
+cached-per-input, silent-fallback-on-failure) describe live behavior, not
+an opt-in stub.
+
+**Decisions confirmed 2026-07-21** (owner asked when ambiguous, per the standing directive):
+- **Model:** Claude Haiku 4.5 (already confirmed live in Phase 0) over Sonnet, given the PRD's cost-sensitivity emphasis and that narration here is short/templated-in-spirit, not open-ended reasoning.
+- **Trigger pattern:** automatic on view, cached per exact request (in-memory `Map`, keyed by `JSON.stringify(request)`) — matches the design guide's mockups, which show narration as always-present, not opt-in.
+- **Failure fallback:** silent — Recipe Detail shows only the (unchanged, Phase 4) facts with no narration paragraph; the Tracker falls back to the Phase 5 template recap (`engine/recap.ts`), never a blank recap box or a visible error state.
+- **UI integration:** narration sits *alongside* the existing raw per-rule facts (above them), never replacing them — keeps the grounding facts visibly on-screen as trust-building transparency.
+
+**Two independent safety nets sit between Bedrock's raw output and the screen:**
+1. The Phase 6 Bedrock Guardrail (server-side) — verified live via `apply-guardrail`.
+2. `app/src/engine/groundingCheck.ts` (client-side) — extracts every digit-based number from the narration text and rejects it (falls back, same as any other failure) if it cites a number absent from the exact facts this request sent. This is the PRD's "grounding test harness" made real at runtime, not just a test-time tool — unit tested, and it's what would have caught a real bug found during manual testing (see below).
+
+**Two real bugs found and fixed via manual live testing against the deployed Guardrail, not caught by unit tests alone:**
+- The original system prompt *itself* — which explicitly told the model not to diagnose/make causal claims — got blocked by the Guardrail's own topic classifier, since discussing the denied topics even to prohibit them reads as topically similar to the classifier. Fixed by rewording the prompt to describe desired behavior positively/behaviorally, without restating denied-topic trigger phrases (see the doc comment in `bedrockExplain.ts`). This also surfaced that the symptom-causal-claim instruction isn't needed at all in Phase 7 (today's facts never mention symptoms) — removed rather than fought with; Phase 9 (Symptom-to-Nutrient Correlation) will need to solve this classifier problem properly, since it can't avoid the topic entirely.
+- A guardrail-blocked `InvokeModel` call returns **200 with real substituted refusal text**, not an error and not an empty response — left unhandled, that refusal text has no numbers in it, so it would have *passed* the grounding check and been shown to the user as if it were a real explanation. Fixed by checking the response's `amazon-bedrock-guardrailAction` field and throwing when it's `"INTERVENED"`, routing it through the same fallback path as any other failure.
+
+**A real, separately-diagnosed AWS account issue was hit and resolved along the way:** every `InvokeModel` call — even with the owner's own full-admin credentials — failed with an AWS Marketplace subscription `AccessDeniedException`, despite Phase 0 having verified this exact model working live on 2026-07-19. Root cause: current-generation Claude models are AWS Marketplace-listed, and Bedrock's console now states a user with Marketplace permissions must invoke the model once via the console to enable it account-wide — a plain IAM policy grant (the account's IAM user already had full `AdministratorAccess`) was not sufficient on its own. Resolved by the owner invoking Claude Haiku 4.5 once in the Bedrock console Playground.
+
+**Known operating characteristic, not a bug to chase to zero:** the Guardrail's topic classifier sits close to a decision boundary for hypertension/sodium-caution narration specifically — manual testing found it blocks a single-fact "Hypertension: caution, sodium" narration consistently, while a two-fact diabetes/iron tracker recap passed cleanly on every attempt (3/3), and several rephrasings of the hypertension case passed 4/5. This is genuine classifier-level noise (confirmed by testing near-identical phrasings directly against `apply-guardrail`, which returned different verdicts), not a deterministic rule that better prompt engineering can fully eliminate. The silent-fallback design handles this correctly by construction — when it happens, the user simply sees the existing deterministic facts (Recipe Detail) or the template recap (Tracker), never a broken or blocked-looking screen.
+
 ## Running
 
 Expo Go will **not** work — WatermelonDB is a native module, so every run below builds a custom dev client. `DEVELOPER_DIR`/`JAVA_HOME`/`ANDROID_HOME` only need exporting once per shell session.

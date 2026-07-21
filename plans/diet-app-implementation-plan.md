@@ -227,7 +227,7 @@ This is the point where Phase 3's mock `NutrientDataProvider` gets a real implem
 
 ---
 
-## [ ] Phase 7: LLM Explanations
+## [x] Phase 7: LLM Explanations
 
 **User stories**: 3
 
@@ -235,11 +235,19 @@ This is the point where Phase 3's mock `NutrientDataProvider` gets a real implem
 
 Wire the Phase 3/5 computed facts into a Bedrock call (via the Phase 6 backend) generating the natural-language explanation. Stub this behind an `ExplanationProvider` interface with a canned-response mock, usable before Bedrock model access is confirmed live (Phase 0's manual step) — swap to the real Bedrock-backed implementation once the owner confirms model access is enabled.
 
+**Decisions confirmed 2026-07-21** (owner asked when ambiguous, per the standing directive):
+- **Model:** Claude Haiku 4.5, per the PRD's cost-sensitivity emphasis — narration here is short/templated-in-spirit, not open-ended reasoning that would need Sonnet.
+- **Trigger pattern:** automatic on view, cached per exact request — matches the design guide's mockups (narration reads as always-present).
+- **Failure fallback:** silent — Recipe Detail shows only the existing facts; Tracker falls back to the Phase 5 template recap. Never a blank box or a visible error state.
+- **UI integration:** narration sits alongside the existing raw per-rule facts, never replacing them.
+- Unlike Phase 6's `RealNutrientDataProvider`, the real `ExplanationProvider` **is** wired in as the app's default — this phase's own gating condition ("swap once Bedrock model access is confirmed") was already satisfied in Phase 0, and the confirmed decisions above describe live behavior, not an opt-in stub.
+- **A real AWS account regression was hit and resolved along the way:** `InvokeModel` failed account-wide with an AWS Marketplace subscription error, even with full-admin IAM credentials, despite Phase 0 having verified this exact model live on 2026-07-19. Resolved by the owner invoking Claude Haiku 4.5 once via the Bedrock console Playground — see `app/README.md` "Phase 7 notes" for the full diagnostic trail (this was not a Lambda IAM policy gap).
+
 ### Acceptance criteria
-- [ ] `ExplanationProvider` interface defined; mock returns realistic canned explanations that reference the specific input facts (not generic text)
-- [ ] Real Bedrock implementation: 100% of numeric claims in generated output trace to a value passed into the prompt (grounding test harness per the PRD's evaluation strategy)
-- [ ] Explanation UI integrated into recipe detail and tracker views
-- [ ] Guardrails verified against a red-team prompt set attempting diagnostic/treatment claims — target 0% bypass, per the PRD
+- [x] `ExplanationProvider` interface defined; mock returns realistic canned explanations that reference the specific input facts (not generic text) — `app/src/providers/ExplanationProvider.ts` / `mock/MockExplanationProvider.ts`, verified via `MockExplanationProvider.test.ts`.
+- [x] Real Bedrock implementation: 100% of numeric claims in generated output trace to a value passed into the prompt (grounding test harness per the PRD's evaluation strategy) — `app/src/engine/groundingCheck.ts`, unit tested and wired as a runtime safety net in `RealExplanationProvider` (not just a test-time tool); a failed grounding check falls back silently, same as any other failure.
+- [x] Explanation UI integrated into recipe detail and tracker views — `RecipeDetailScreen.tsx`/`TrackerScreen.tsx`, verified via component tests covering both the success and silent-fallback paths.
+- [x] Guardrails verified against a red-team prompt set attempting diagnostic/treatment claims — target 0% bypass, per the PRD — verified live via `aws bedrock-runtime apply-guardrail` against both denied topics' example prompts (100% correctly blocked) and multiple benign grounded-fact control phrases (correctly not blocked). See `app/README.md` "Phase 7 notes" for a known, separate precision characteristic (occasional false-positive blocks on hypertension/sodium-caution narration specifically) — a different axis from bypass rate, and handled correctly by the silent-fallback design either way.
 
 ---
 

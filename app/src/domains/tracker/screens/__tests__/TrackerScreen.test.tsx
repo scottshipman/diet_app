@@ -28,6 +28,15 @@ jest.mock('../../../../data/foodLog', () => ({
   deleteFoodLogEntry: jest.fn(),
 }));
 
+const mockExplain = jest.fn();
+jest.mock('../../../../providers/real/RealExplanationProvider', () => ({
+  RealExplanationProvider: class {
+    explain(...args: unknown[]) {
+      return mockExplain(...args);
+    }
+  },
+}));
+
 import { getActiveConditionIds } from '../../../../data/activeConditions';
 import { deleteFoodLogEntry, getFoodLogEntriesInRange } from '../../../../data/foodLog';
 
@@ -89,6 +98,10 @@ describe('TrackerScreen', () => {
     mockedGetActiveConditionIds.mockResolvedValue([]);
     mockedGetFoodLogEntriesInRange.mockResolvedValue([]);
     mockedDeleteFoodLogEntry.mockResolvedValue(undefined);
+    // Defaults to a rejection so the Phase 5 template recap keeps showing
+    // in tests that don't care about the real narration specifically —
+    // real narration is covered in its own describe block below.
+    mockExplain.mockRejectedValue(new Error('no network in tests'));
   });
 
   it('shows an empty state and 0/7 consistency when nothing has been logged', async () => {
@@ -160,5 +173,27 @@ describe('TrackerScreen', () => {
     await fireEvent.press(screen.getByText('+ Add entry'));
 
     expect(mockNavigate).toHaveBeenCalledWith('AddLogEntry');
+  });
+
+  describe('LLM recap narration', () => {
+    it('replaces the template recap with the real narration once it resolves', async () => {
+      mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
+      mockedGetFoodLogEntriesInRange.mockResolvedValue([entry({ profile: profile({ sodiumMg: 2200 }) })]);
+      mockExplain.mockResolvedValue('You are approaching your sodium limit today.');
+      await renderScreen();
+
+      expect(await screen.findByText('You are approaching your sodium limit today.')).toBeOnTheScreen();
+    });
+
+    it('falls back to the template recap when the explanation call fails', async () => {
+      mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
+      mockedGetFoodLogEntriesInRange.mockResolvedValue([entry({ profile: profile({ sodiumMg: 2200 }) })]);
+      mockExplain.mockRejectedValue(new Error('boom'));
+      await renderScreen();
+
+      expect(await screen.findByText(/Hypertension \(High Blood Pressure\): Caution/)).toBeOnTheScreen();
+      // The template recap (engine/recap.ts) still renders — never a blank recap box.
+      expect(mockExplain).toHaveBeenCalled();
+    });
   });
 });

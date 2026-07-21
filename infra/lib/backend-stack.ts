@@ -24,10 +24,9 @@ export interface BackendStackProps extends cdk.StackProps {
  * history, symptoms, or tracker data. Its only jobs are (1) read secrets,
  * (2) call USDA FoodData Central, (3) call Bedrock, (4) return results.
  *
- * Phase 6: the real USDA FoodData Central routes are live behind this
- * Lambda. Bedrock invocation itself is still a Phase 7 concern — this
- * stack only grants the IAM permissions Phase 7 will need so no
- * infrastructure has to be re-created when that lands.
+ * Phase 6 added the real USDA FoodData Central routes. Phase 7 adds the
+ * real Bedrock-backed narration route (/explain), behind the guardrail
+ * this stack has been granted permission to apply since Phase 6.
  */
 export class BackendStack extends cdk.Stack {
   public readonly api: apigateway.RestApi;
@@ -52,6 +51,14 @@ export class BackendStack extends cdk.Stack {
       },
       environment: {
         API_KEYS_SECRET_ARN: props.apiKeysSecret.secretArn,
+        // Cheapest/fastest Claude model, already confirmed working live via
+        // Bedrock (Phase 0) — owner's explicit choice for narration text
+        // that's short and templated-in-spirit, not open-ended reasoning.
+        EXPLAIN_MODEL_ID: "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        GUARDRAIL_ID: props.guardrail.attrGuardrailId,
+        // DRAFT until the guardrail is deliberately published/pinned to a
+        // numbered version — see infra/README.md if that becomes necessary.
+        GUARDRAIL_VERSION: "DRAFT",
       },
     });
 
@@ -129,6 +136,14 @@ export class BackendStack extends cdk.Stack {
 
     const usdaFood = usda.addResource("food").addResource("{fdcId}");
     usdaFood.addMethod("GET", new apigateway.LambdaIntegration(this.apiHandler), {
+      authorizationType: apigateway.AuthorizationType.IAM,
+    });
+
+    // Phase 7: real Bedrock-backed narration, behind the same
+    // ExplanationProvider interface the client depends on. /suggest
+    // (Phase 8) is added later against this same api/apiHandler.
+    const explain = this.api.root.addResource("explain");
+    explain.addMethod("POST", new apigateway.LambdaIntegration(this.apiHandler), {
       authorizationType: apigateway.AuthorizationType.IAM,
     });
 

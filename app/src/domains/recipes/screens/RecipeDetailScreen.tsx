@@ -5,7 +5,9 @@ import { database } from '../../../data';
 import { getActiveConditionIds } from '../../../data/activeConditions';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
 import type { Recipe } from '../../../providers/RecipeProvider';
+import { RealExplanationProvider } from '../../../providers/real/RealExplanationProvider';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
+import { buildConditionFacts } from '../../../engine/explanationFacts';
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
 import type { ConditionId } from '../../../engine/types';
 import { conditions as conditionCatalog } from '../../../content';
@@ -14,6 +16,7 @@ import type { RootStackScreenProps } from '../../../navigation/types';
 type Props = RootStackScreenProps<'RecipeDetail'>;
 
 const recipeProvider = new SeedRecipeProvider();
+const explanationProvider = new RealExplanationProvider();
 const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
 
 export default function RecipeDetailScreen({ route }: Props) {
@@ -23,6 +26,7 @@ export default function RecipeDetailScreen({ route }: Props) {
   const [loadingRecipe, setLoadingRecipe] = useState(true);
   const [activeConditionIds, setActiveConditionIds] = useState<ConditionId[]>([]);
   const [loadingConditions, setLoadingConditions] = useState(true);
+  const [narration, setNarration] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,6 +63,41 @@ export default function RecipeDetailScreen({ route }: Props) {
     };
   }, []);
 
+  const evaluation =
+    recipe && activeConditionIds.length > 0 ? evaluateNutrientProfile(recipe.profile, activeConditionIds) : null;
+  const facts = evaluation ? buildConditionFacts(evaluation, conditionNameById) : [];
+  const factsKey = JSON.stringify(facts);
+
+  // Automatic-on-view, cached-per-input, silent-fallback-on-failure — all
+  // per the owner's explicit Phase 7 decisions. No loading state: the
+  // narration simply appears once ready, and the facts below (already
+  // rendered synchronously, unchanged from Phase 4) are never blocked on
+  // this network call. Must run before the loading/not-found early returns
+  // below (Rules of Hooks — every hook has to run on every render).
+  useEffect(() => {
+    if (facts.length === 0) {
+      setNarration(null);
+      return;
+    }
+    let cancelled = false;
+    explanationProvider
+      .explain({ kind: 'recipe_fit', facts })
+      .then((text) => {
+        if (!cancelled) {
+          setNarration(text);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setNarration(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [factsKey]);
+
   if (loadingRecipe || loadingConditions) {
     return (
       <View style={styles.center}>
@@ -74,8 +113,6 @@ export default function RecipeDetailScreen({ route }: Props) {
       </View>
     );
   }
-
-  const evaluation = activeConditionIds.length > 0 ? evaluateNutrientProfile(recipe.profile, activeConditionIds) : null;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -96,6 +133,11 @@ export default function RecipeDetailScreen({ route }: Props) {
       ))}
 
       <Text style={styles.sectionHeading}>Condition fit</Text>
+      {narration && (
+        <View style={styles.narrationBox}>
+          <Text style={styles.narrationText}>{narration}</Text>
+        </View>
+      )}
       {!evaluation ? (
         <Text style={styles.emptyState}>Add your conditions in Settings to see fit status for this recipe.</Text>
       ) : (
@@ -132,4 +174,6 @@ const styles = StyleSheet.create({
   conditionBlock: { marginBottom: 14 },
   conditionName: { fontSize: 16, fontWeight: '600', marginBottom: 4 },
   fact: { fontSize: 14, opacity: 0.8, marginBottom: 2 },
+  narrationBox: { backgroundColor: '#E6F7EF', borderRadius: 12, padding: 12, marginBottom: 14 },
+  narrationText: { fontSize: 14, color: '#1F2937', lineHeight: 20 },
 });

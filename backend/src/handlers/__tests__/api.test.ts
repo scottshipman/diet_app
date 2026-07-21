@@ -7,14 +7,19 @@ jest.mock('../../services/usdaClient', () => ({
   searchUsdaFoods: jest.fn(),
   getUsdaFoodDetail: jest.fn(),
 }));
+jest.mock('../../services/bedrockExplain', () => ({
+  explainWithBedrock: jest.fn(),
+}));
 
 import { getApiKeys } from '../../services/secrets';
 import { getUsdaFoodDetail, searchUsdaFoods } from '../../services/usdaClient';
+import { explainWithBedrock } from '../../services/bedrockExplain';
 import { handler } from '../api';
 
 const mockedGetApiKeys = getApiKeys as jest.Mock;
 const mockedSearch = searchUsdaFoods as jest.Mock;
 const mockedGetDetail = getUsdaFoodDetail as jest.Mock;
+const mockedExplain = explainWithBedrock as jest.Mock;
 
 function buildEvent(overrides: Partial<APIGatewayProxyEvent>): APIGatewayProxyEvent {
   return {
@@ -35,11 +40,24 @@ function buildEvent(overrides: Partial<APIGatewayProxyEvent>): APIGatewayProxyEv
 }
 
 describe('api handler', () => {
+  const originalEnv = process.env;
+
   beforeEach(() => {
     mockedGetApiKeys.mockReset();
     mockedSearch.mockReset();
     mockedGetDetail.mockReset();
+    mockedExplain.mockReset();
     mockedGetApiKeys.mockResolvedValue({ USDA_FDC_API_KEY: 'test-key' });
+    process.env = {
+      ...originalEnv,
+      EXPLAIN_MODEL_ID: 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
+      GUARDRAIL_ID: 'gr-123',
+      GUARDRAIL_VERSION: 'DRAFT',
+    };
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
   });
 
   it('/health returns ok without touching secrets or USDA', async () => {
@@ -110,6 +128,58 @@ describe('api handler', () => {
 
     expect((result as { statusCode: number }).statusCode).toBe(200);
     expect(mockedGetDetail).toHaveBeenCalledWith(42, 'test-key');
+  });
+
+  it('/explain rejects a missing/invalid body', async () => {
+    const result = await handler(buildEvent({ resource: '/explain', httpMethod: 'POST', body: null }), {} as never, {} as never);
+
+    expect((result as { statusCode: number }).statusCode).toBe(400);
+    expect(mockedExplain).not.toHaveBeenCalled();
+  });
+
+  it('/explain rejects an invalid kind', async () => {
+    const result = await handler(
+      buildEvent({ resource: '/explain', httpMethod: 'POST', body: JSON.stringify({ kind: 'nonsense', facts: [] }) }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(400);
+    expect(mockedExplain).not.toHaveBeenCalled();
+  });
+
+  it('/explain calls explainWithBedrock with the model/guardrail config from env and returns the explanation', async () => {
+    mockedExplain.mockResolvedValue('This fits your sodium limit.');
+    const requestBody = { kind: 'recipe_fit', facts: [{ label: 'Hypertension', status: 'fits', detail: '400mg', evidenceStrength: 'strong' }] };
+
+    const result = await handler(
+      buildEvent({ resource: '/explain', httpMethod: 'POST', body: JSON.stringify(requestBody) }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(200);
+    expect(JSON.parse((result as { body: string }).body)).toEqual({ explanation: 'This fits your sodium limit.' });
+    expect(mockedExplain).toHaveBeenCalledWith(requestBody, {
+      modelId: 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
+      guardrailId: 'gr-123',
+      guardrailVersion: 'DRAFT',
+    });
+  });
+
+  it('/explain returns 502 without leaking details when Bedrock fails', async () => {
+    mockedExplain.mockRejectedValue(new Error('boom'));
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const result = await handler(
+      buildEvent({ resource: '/explain', httpMethod: 'POST', body: JSON.stringify({ kind: 'recipe_fit', facts: [] }) }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(502);
+    expect(JSON.parse((result as { body: string }).body)).toEqual({ message: 'Upstream error' });
+    consoleErrorSpy.mockRestore();
   });
 
   it('returns 404 for an unrecognized route', async () => {
