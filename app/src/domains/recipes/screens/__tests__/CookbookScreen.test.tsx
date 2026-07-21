@@ -79,4 +79,37 @@ describe('CookbookScreen', () => {
     await fireEvent.press(screen.getByText('Ask for a suggestion'));
     expect(mockNavigate).toHaveBeenCalledWith('MealSuggestionChat');
   });
+
+  it('does not show meal-type tabs when there are no favorites', async () => {
+    mockedGetFavoriteRecipeIds.mockResolvedValue(new Set());
+    await renderScreen();
+    await screen.findByText(/No favorites yet/);
+
+    expect(screen.queryByText('Breakfast')).toBeNull();
+  });
+
+  it('filters the favorites list by meal-type tab', async () => {
+    mockedGetFavoriteRecipeIds.mockResolvedValue(new Set(['turkey-chili', 'overnight-oats-berries-walnuts']));
+    await renderScreen();
+    await screen.findByText('Turkey Chili');
+    expect(screen.getByText('Overnight Oats with Berries & Walnuts')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByText('Breakfast'));
+
+    expect(screen.getByText('Overnight Oats with Berries & Walnuts')).toBeOnTheScreen();
+    expect(screen.queryByText('Turkey Chili')).toBeNull();
+
+    await fireEvent.press(screen.getByText('All'));
+    expect(screen.getByText('Turkey Chili')).toBeOnTheScreen();
+  });
+
+  it('shows a meal-type-specific empty state when the tab has no favorites', async () => {
+    mockedGetFavoriteRecipeIds.mockResolvedValue(new Set(['turkey-chili']));
+    await renderScreen();
+    await screen.findByText('Turkey Chili');
+
+    await fireEvent.press(screen.getByText('Breakfast'));
+
+    expect(await screen.findByText('No favorited breakfast recipes yet.')).toBeOnTheScreen();
+  });
 });

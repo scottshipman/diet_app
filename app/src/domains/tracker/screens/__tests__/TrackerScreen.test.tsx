@@ -26,6 +26,11 @@ jest.mock('../../../../data/foodLog', () => ({
   ...jest.requireActual('../../../../data/foodLog'),
   getFoodLogEntriesInRange: jest.fn(),
   deleteFoodLogEntry: jest.fn(),
+  logRecipeEntry: jest.fn(),
+}));
+jest.mock('../../../../data/plannedMeals', () => ({
+  ...jest.requireActual('../../../../data/plannedMeals'),
+  getPlannedMealsForDates: jest.fn(),
 }));
 jest.mock('../../../../data/userSymptoms');
 
@@ -39,12 +44,15 @@ jest.mock('../../../../providers/real/RealExplanationProvider', () => ({
 }));
 
 import { getActiveConditionIds } from '../../../../data/activeConditions';
-import { deleteFoodLogEntry, getFoodLogEntriesInRange } from '../../../../data/foodLog';
+import { deleteFoodLogEntry, getFoodLogEntriesInRange, logRecipeEntry } from '../../../../data/foodLog';
+import { getPlannedMealsForDates, getPlannerWeekDates } from '../../../../data/plannedMeals';
 import { getUserSymptomEntries } from '../../../../data/userSymptoms';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
 const mockedGetFoodLogEntriesInRange = getFoodLogEntriesInRange as jest.Mock;
 const mockedDeleteFoodLogEntry = deleteFoodLogEntry as jest.Mock;
+const mockedLogRecipeEntry = logRecipeEntry as jest.Mock;
+const mockedGetPlannedMealsForDates = getPlannedMealsForDates as jest.Mock;
 const mockedGetUserSymptomEntries = getUserSymptomEntries as jest.Mock;
 
 function profile(overrides: Partial<NutrientProfile> = {}): NutrientProfile {
@@ -112,6 +120,8 @@ describe('TrackerScreen', () => {
     mockedGetActiveConditionIds.mockResolvedValue([]);
     mockedGetFoodLogEntriesInRange.mockResolvedValue([]);
     mockedDeleteFoodLogEntry.mockResolvedValue(undefined);
+    mockedLogRecipeEntry.mockResolvedValue(undefined);
+    mockedGetPlannedMealsForDates.mockResolvedValue([]);
     mockedGetUserSymptomEntries.mockResolvedValue([]);
     // Defaults to a rejection so the Phase 5 template recap keeps showing
     // in tests that don't care about the real narration specifically —
@@ -188,6 +198,50 @@ describe('TrackerScreen', () => {
     await fireEvent.press(screen.getByText('+ Add entry'));
 
     expect(mockNavigate).toHaveBeenCalledWith('AddLogEntry');
+  });
+
+  describe('Phase 11 — planned meals not yet logged', () => {
+    const today = getPlannerWeekDates()[0];
+
+    it('shows a planned-but-unlogged meal with an Add button', async () => {
+      mockedGetPlannedMealsForDates.mockResolvedValue([
+        { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'turkey-chili' },
+      ]);
+      await renderScreen();
+
+      expect(await screen.findByText('Turkey Chili')).toBeOnTheScreen();
+      expect(screen.getByText(/dinner · planned/)).toBeOnTheScreen();
+      expect(screen.getByText('+ Add')).toBeOnTheScreen();
+    });
+
+    it('logs the planned recipe and removes it from the pending list when Add is pressed', async () => {
+      mockedGetPlannedMealsForDates.mockResolvedValue([
+        { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'turkey-chili' },
+      ]);
+      await renderScreen();
+      await screen.findByText('Turkey Chili');
+
+      await fireEvent.press(screen.getByText('+ Add'));
+
+      expect(mockedLogRecipeEntry).toHaveBeenCalledWith(
+        {},
+        expect.objectContaining({ recipeId: 'turkey-chili', recipeName: 'Turkey Chili', mealSlot: 'dinner', portionScale: 1 }),
+      );
+    });
+
+    it('does not show a planned meal that has already been logged (matched by recipeId)', async () => {
+      mockedGetPlannedMealsForDates.mockResolvedValue([
+        { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'turkey-chili' },
+      ]);
+      mockedGetFoodLogEntriesInRange.mockResolvedValue([
+        entry({ recipeId: 'turkey-chili', description: 'Turkey Chili', mealSlot: 'dinner' }),
+      ]);
+      await renderScreen();
+
+      expect(await screen.findByText('Turkey Chili')).toBeOnTheScreen();
+      expect(screen.queryByText('+ Add')).toBeNull();
+      expect(screen.queryByText(/dinner · planned/)).toBeNull();
+    });
   });
 
   describe('LLM recap narration', () => {

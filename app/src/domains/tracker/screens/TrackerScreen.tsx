@@ -9,8 +9,10 @@ import {
   getFoodLogEntriesInRange,
   getRollingWeekRange,
   getTodayRange,
+  logRecipeEntry,
   type FoodLogEntrySummary,
 } from '../../../data/foodLog';
+import { getPlannedMealsForDates, getPlannerWeekDates, type PlannedMealEntry } from '../../../data/plannedMeals';
 import { getUserSymptomEntries } from '../../../data/userSymptoms';
 import { EMPTY_NUTRIENT_PROFILE, scaleNutrientProfile, sumNutrientProfiles } from '../../../engine/aggregate';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
@@ -21,11 +23,14 @@ import { buildSymptomCorrelationNote, evaluateSymptomCorrelations } from '../../
 import type { ConditionId } from '../../../engine/types';
 import { conditions as conditionCatalog, symptomLibrary } from '../../../content';
 import type { MainTabScreenProps } from '../../../navigation/types';
+import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import type { Recipe } from '../../../providers/RecipeProvider';
 import { RealExplanationProvider } from '../../../providers/real/RealExplanationProvider';
 import RedFlagBanner from '../components/RedFlagBanner';
 import TrackerSummaryPanel from '../components/TrackerSummaryPanel';
 
 const explanationProvider = new RealExplanationProvider();
+const recipeProvider = new SeedRecipeProvider();
 
 type Props = MainTabScreenProps<'Tracker'>;
 
@@ -52,18 +57,28 @@ export default function TrackerScreen({ navigation }: Props) {
   const [weekEntries, setWeekEntries] = useState<FoodLogEntrySummary[]>([]);
   const [loggedSymptomIds, setLoggedSymptomIds] = useState<string[]>([]);
   const [narration, setNarration] = useState<string | null>(null);
+  const [todayPlannedMeals, setTodayPlannedMeals] = useState<PlannedMealEntry[]>([]);
+  const [plannedRecipesById, setPlannedRecipesById] = useState<Map<string, Recipe>>(new Map());
+  const [addingPlannedMealId, setAddingPlannedMealId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const now = new Date();
     const { start, end } = getRollingWeekRange(now);
-    const [ids, entries, symptomEntries] = await Promise.all([
+    const todayKey = getPlannerWeekDates(now)[0];
+    const [ids, entries, symptomEntries, plannedToday] = await Promise.all([
       getActiveConditionIds(database),
       getFoodLogEntriesInRange(database, start, end),
       getUserSymptomEntries(database),
+      getPlannedMealsForDates(database, [todayKey]),
     ]);
     setActiveConditionIds(ids);
     setWeekEntries(entries);
     setLoggedSymptomIds(symptomEntries.map((e) => e.symptomId));
+    setTodayPlannedMeals(plannedToday);
+
+    const uniqueRecipeIds = [...new Set(plannedToday.map((p) => p.recipeId))];
+    const recipes = await Promise.all(uniqueRecipeIds.map((id) => recipeProvider.getRecipe(id)));
+    setPlannedRecipesById(new Map(recipes.filter((r): r is Recipe => r !== null).map((r) => [r.id, r])));
     setLoading(false);
   }, []);
 
@@ -78,6 +93,14 @@ export default function TrackerScreen({ navigation }: Props) {
 
   const { start: todayStart } = getTodayRange();
   const todayEntries = weekEntries.filter((e) => e.loggedAt >= todayStart);
+
+  // A planned meal (Phase 11's Planner grid) still needing the one-tap
+  // "I ate this" per the design guide's §1.3 logging entry points — once
+  // logged (matched by recipeId against today's actual entries), it drops
+  // off this list. The plan itself is untouched either way: planned vs.
+  // logged stay two independent facts, per that same section's framing.
+  const loggedRecipeIdsToday = new Set(todayEntries.map((e) => e.recipeId).filter((id): id is string => !!id));
+  const pendingPlannedMeals = todayPlannedMeals.filter((p) => !loggedRecipeIdsToday.has(p.recipeId));
 
   const weekTotal = sumNutrientProfiles(weekEntries.map((e) => e.profile));
   const todayTotal = sumNutrientProfiles(todayEntries.map((e) => e.profile));
@@ -158,6 +181,26 @@ export default function TrackerScreen({ navigation }: Props) {
     load();
   }
 
+  async function handleAddPlanned(planned: PlannedMealEntry) {
+    const recipe = plannedRecipesById.get(planned.recipeId);
+    if (!recipe) {
+      return;
+    }
+    setAddingPlannedMealId(planned.id);
+    try {
+      await logRecipeEntry(database, {
+        recipeId: recipe.id,
+        recipeName: recipe.name,
+        mealSlot: planned.mealSlot,
+        portionScale: 1,
+        perServingProfile: recipe.profile,
+      });
+      await load();
+    } finally {
+      setAddingPlannedMealId(null);
+    }
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.header}>
@@ -177,6 +220,57 @@ export default function TrackerScreen({ navigation }: Props) {
 
       <RedFlagBanner symptomNames={symptomCorrelation.redFlags.map((r) => r.symptomName)} />
 
+      <View style={styles.mealsCard}>
+        <View style={styles.mealsHeader}>
+          <Text style={styles.mealsHeading}>Today's meals</Text>
+          <Pressable style={styles.addButton} onPress={() => navigation.navigate('AddLogEntry')}>
+            <Text style={styles.addButtonText}>+ Add entry</Text>
+          </Pressable>
+        </View>
+
+        {pendingPlannedMeals.map((planned) => {
+          const recipe = plannedRecipesById.get(planned.recipeId);
+          if (!recipe) {
+            return null;
+          }
+          return (
+            <View key={planned.id} style={styles.plannedRow}>
+              <View style={styles.mealInfo}>
+                <Text style={styles.mealName}>{recipe.name}</Text>
+                <Text style={styles.mealMeta}>{planned.mealSlot} · planned</Text>
+              </View>
+              <Pressable
+                style={styles.plannedAddButton}
+                onPress={() => handleAddPlanned(planned)}
+                disabled={addingPlannedMealId === planned.id}
+              >
+                <Text style={styles.plannedAddButtonText}>
+                  {addingPlannedMealId === planned.id ? 'Adding…' : '+ Add'}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        })}
+
+        {todayEntries.length === 0 && pendingPlannedMeals.length === 0 ? (
+          <Text style={styles.emptyMeals}>Nothing logged yet today.</Text>
+        ) : todayEntries.length === 0 ? null : (
+          todayEntries.map((entry) => (
+            <View key={entry.id} style={styles.mealRow}>
+              <View style={styles.mealInfo}>
+                <Text style={styles.mealName}>{entry.description}</Text>
+                <Text style={styles.mealMeta}>
+                  {entry.mealSlot} · {Math.round(entry.profile.calories)} kcal
+                </Text>
+              </View>
+              <Pressable onPress={() => handleDelete(entry.id)}>
+                <Text style={styles.removeLink}>Remove</Text>
+              </Pressable>
+            </View>
+          ))
+        )}
+      </View>
+
       <TrackerSummaryPanel
         totalProfile={totalProfile}
         evaluation={evaluation}
@@ -187,31 +281,6 @@ export default function TrackerScreen({ navigation }: Props) {
         recap={recap}
         symptomCorrelationNote={symptomCorrelationNote}
       />
-
-      <View style={styles.mealsHeader}>
-        <Text style={styles.mealsHeading}>Today's meals</Text>
-        <Pressable style={styles.addButton} onPress={() => navigation.navigate('AddLogEntry')}>
-          <Text style={styles.addButtonText}>+ Add entry</Text>
-        </Pressable>
-      </View>
-
-      {todayEntries.length === 0 ? (
-        <Text style={styles.emptyMeals}>Nothing logged yet today.</Text>
-      ) : (
-        todayEntries.map((entry) => (
-          <View key={entry.id} style={styles.mealRow}>
-            <View style={styles.mealInfo}>
-              <Text style={styles.mealName}>{entry.description}</Text>
-              <Text style={styles.mealMeta}>
-                {entry.mealSlot} · {Math.round(entry.profile.calories)} kcal
-              </Text>
-            </View>
-            <Pressable onPress={() => handleDelete(entry.id)}>
-              <Text style={styles.removeLink}>Remove</Text>
-            </Pressable>
-          </View>
-        ))
-      )}
     </ScrollView>
   );
 }
@@ -227,7 +296,15 @@ const styles = StyleSheet.create({
   segmentActive: { backgroundColor: '#1B8A5A' },
   segmentText: { fontSize: 12, fontWeight: '600', color: '#6B7280' },
   segmentTextActive: { color: '#FFFFFF' },
-  mealsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 8 },
+  mealsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 0.5,
+    borderColor: '#E5E7EB',
+    padding: 14,
+    marginBottom: 16,
+  },
+  mealsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   mealsHeading: { fontSize: 16, fontWeight: '600', color: '#1F2937' },
   addButton: { paddingHorizontal: 10, paddingVertical: 5 },
   addButtonText: { fontSize: 13, fontWeight: '600', color: '#1B8A5A' },
@@ -237,4 +314,17 @@ const styles = StyleSheet.create({
   mealName: { fontSize: 14, fontWeight: '500', color: '#1F2937' },
   mealMeta: { fontSize: 12, color: '#6B7280', textTransform: 'capitalize', marginTop: 2 },
   removeLink: { fontSize: 12, fontWeight: '600', color: '#DC2626' },
+  plannedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#E6F7EF',
+    borderWidth: 0.5,
+    borderColor: '#BFE6D2',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
+  },
+  plannedAddButton: { backgroundColor: '#1B8A5A', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 12 },
+  plannedAddButtonText: { fontSize: 12, fontWeight: '600', color: '#FFFFFF' },
 });

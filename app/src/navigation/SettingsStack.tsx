@@ -20,7 +20,7 @@ const Stack = createNativeStackNavigator<SettingsStackParamList>();
 export default function SettingsStack() {
   return (
     <Stack.Navigator>
-      <Stack.Screen name="SettingsHome" component={SettingsScreen} options={{ title: 'Settings' }} />
+      <Stack.Screen name="SettingsHome" component={SettingsScreen} options={{ title: 'Customize Your Experience' }} />
       <Stack.Screen name="Conditions" options={{ title: 'Conditions' }}>
         {({ navigation }) => <ConditionPicker onComplete={() => navigation.goBack()} submitLabel="Save" />}
       </Stack.Screen>

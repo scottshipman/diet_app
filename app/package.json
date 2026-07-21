@@ -5,6 +5,7 @@
   "dependencies": {
     "@aws-crypto/sha256-js": "^5.2.0",
     "@aws-sdk/signature-v4": "^3.370.0",
+    "@expo/vector-icons": "^15.0.2",
     "@morrowdigital/watermelondb-expo-plugin": "^2.3.3",
     "@nozbe/watermelondb": "^0.28.0",
     "@react-navigation/bottom-tabs": "^7.18.11",

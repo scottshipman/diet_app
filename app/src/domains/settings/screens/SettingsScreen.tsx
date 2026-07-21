@@ -36,7 +36,7 @@ export default function SettingsScreen({ navigation }: Props) {
       resizeMode="cover"
     >
       <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.title}>Settings</Text>
+        <Text style={styles.title}>Customize Your Experience</Text>
 
         {LINKS.map(({ route, label }) => (
           <Pressable key={route} style={styles.link} onPress={() => navigation.navigate(route)}>
