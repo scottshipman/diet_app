@@ -7,6 +7,7 @@ import { database } from '../data';
 import { hasCompletedOnboarding } from '../data/onboardingStatus';
 import OnboardingStack from './OnboardingStack';
 import RecipeDetailScreen from '../domains/recipes/screens/RecipeDetailScreen';
+import MealSuggestionChatScreen from '../domains/recipes/screens/MealSuggestionChatScreen';
 import AddLogEntryScreen from '../domains/tracker/screens/AddLogEntryScreen';
 import MainTabs from './MainTabs';
 import type { RootStackParamList } from './types';
@@ -51,6 +52,11 @@ export default function RootNavigator() {
         <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
         <Stack.Screen name="RecipeDetail" component={RecipeDetailScreen} options={{ title: 'Recipe Detail' }} />
         <Stack.Screen name="AddLogEntry" component={AddLogEntryScreen} options={{ title: 'Add Entry' }} />
+        <Stack.Screen
+          name="MealSuggestionChat"
+          component={MealSuggestionChatScreen}
+          options={{ title: 'Ask for a suggestion', presentation: 'modal' }}
+        />
       </Stack.Navigator>
     </NavigationContainer>
   );

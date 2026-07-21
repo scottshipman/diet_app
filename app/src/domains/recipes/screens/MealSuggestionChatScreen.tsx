@@ -1,0 +1,202 @@
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { database } from '../../../data';
+import { getActiveConditionIds } from '../../../data/activeConditions';
+import { getFoodPreferences } from '../../../data/foodPreferences';
+import { conditions as conditionCatalog } from '../../../content';
+import { evaluateNutrientProfile } from '../../../engine/evaluator';
+import { buildConditionFacts } from '../../../engine/explanationFacts';
+import { filterCandidateRecipes } from '../../../engine/mealSuggestionFilter';
+import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
+import type { ConditionId, FitStatus } from '../../../engine/types';
+import type { MealSuggestionPick, SuggestionCandidate } from '../../../providers/MealSuggestionProvider';
+import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import type { Recipe } from '../../../providers/RecipeProvider';
+import { RealMealSuggestionProvider } from '../../../providers/real/RealMealSuggestionProvider';
+import type { RootStackScreenProps } from '../../../navigation/types';
+
+type Props = RootStackScreenProps<'MealSuggestionChat'>;
+
+const recipeProvider = new SeedRecipeProvider();
+const suggestionProvider = new RealMealSuggestionProvider();
+const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
+
+interface RankedResult {
+  recipe: Recipe;
+  reason: string | null;
+  status: FitStatus | null;
+}
+
+type ResultState =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'no_candidates' }
+  | { kind: 'suggested'; results: RankedResult[] }
+  | { kind: 'fallback'; results: RankedResult[] };
+
+async function loadAllRecipes(): Promise<Recipe[]> {
+  const summaries = await recipeProvider.searchRecipes('');
+  const recipes = await Promise.all(summaries.map((summary) => recipeProvider.getRecipe(summary.id)));
+  return recipes.filter((recipe): recipe is Recipe => recipe !== null);
+}
+
+/**
+ * Single-turn only (owner's explicit Phase 8 decision) — one query in, one
+ * set of results out, no conversation history/state. Pre-filtering
+ * (engine/mealSuggestionFilter.ts) always runs before any Bedrock call,
+ * per this phase's own AC, and its output doubles as the fallback content
+ * on any failure — there's no separate "template" fallback to reach for
+ * the way Tracker's recap has one, so the deterministic candidate list
+ * itself is the fallback, unranked and un-narrated but still real and
+ * safe to show, per this app's "never a blank or broken-looking screen"
+ * precedent from Phase 7.
+ */
+export default function MealSuggestionChatScreen({ navigation }: Props) {
+  const [query, setQuery] = useState('');
+  const [state, setState] = useState<ResultState>({ kind: 'idle' });
+
+  async function handleAsk() {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      return;
+    }
+    setState({ kind: 'loading' });
+
+    const [activeConditionIds, preferences, allRecipes] = await Promise.all([
+      getActiveConditionIds(database),
+      getFoodPreferences(database),
+      loadAllRecipes(),
+    ]);
+    const typedConditionIds = activeConditionIds as ConditionId[];
+
+    const candidates = filterCandidateRecipes(allRecipes, typedConditionIds, preferences);
+    if (candidates.length === 0) {
+      setState({ kind: 'no_candidates' });
+      return;
+    }
+
+    const evaluationByRecipeId = new Map(
+      candidates.map((recipe) => [
+        recipe.id,
+        typedConditionIds.length > 0 ? evaluateNutrientProfile(recipe.profile, typedConditionIds) : null,
+      ]),
+    );
+
+    const suggestionCandidates: SuggestionCandidate[] = candidates.map((recipe) => {
+      const evaluation = evaluationByRecipeId.get(recipe.id) ?? null;
+      return {
+        id: recipe.id,
+        name: recipe.name,
+        mealType: recipe.mealType,
+        description: recipe.description,
+        facts: evaluation ? buildConditionFacts(evaluation, conditionNameById) : [],
+        timeBand: recipe.timeBand,
+        equipment: recipe.equipment,
+      };
+    });
+
+    const fallbackResults: RankedResult[] = candidates.map((recipe) => {
+      const evaluation = evaluationByRecipeId.get(recipe.id) ?? null;
+      const status: FitStatus | null = evaluation ? (evaluation.hasCaution ? 'caution' : 'fits') : null;
+      return { recipe, reason: null, status };
+    });
+
+    try {
+      const picks: MealSuggestionPick[] = await suggestionProvider.suggest({ query: trimmed, candidates: suggestionCandidates });
+      const recipeById = new Map(candidates.map((recipe) => [recipe.id, recipe]));
+      const results: RankedResult[] = picks
+        .map((pick): RankedResult | null => {
+          const recipe = recipeById.get(pick.recipeId);
+          if (!recipe) {
+            return null;
+          }
+          const evaluation = evaluationByRecipeId.get(recipe.id) ?? null;
+          const status: FitStatus | null = evaluation ? (evaluation.hasCaution ? 'caution' : 'fits') : null;
+          return { recipe, reason: pick.reason, status };
+        })
+        .filter((result): result is RankedResult => result !== null);
+
+      setState(results.length > 0 ? { kind: 'suggested', results } : { kind: 'fallback', results: fallbackResults });
+    } catch {
+      setState({ kind: 'fallback', results: fallbackResults });
+    }
+  }
+
+  const isLoading = state.kind === 'loading';
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Text style={styles.subtitle}>Try “something for dinner that won’t blow my sodium budget.”</Text>
+      <TextInput
+        style={styles.input}
+        value={query}
+        onChangeText={setQuery}
+        placeholder="What are you in the mood for?"
+        onSubmitEditing={handleAsk}
+        returnKeyType="search"
+        editable={!isLoading}
+      />
+      <Pressable
+        style={[styles.askButton, (isLoading || !query.trim()) && styles.askButtonDisabled]}
+        onPress={handleAsk}
+        disabled={isLoading || !query.trim()}
+      >
+        <Text style={styles.askButtonText}>Ask</Text>
+      </Pressable>
+
+      {isLoading && <ActivityIndicator style={styles.spinner} />}
+
+      {state.kind === 'no_candidates' && (
+        <Text style={styles.emptyState}>No recipes match your active conditions and preferences right now.</Text>
+      )}
+
+      {state.kind === 'fallback' && (
+        <Text style={styles.note}>Personalized suggestions aren’t available right now — here’s what fits.</Text>
+      )}
+
+      {(state.kind === 'suggested' || state.kind === 'fallback') &&
+        state.results.map(({ recipe, reason, status }) => (
+          <Pressable
+            key={recipe.id}
+            style={styles.card}
+            onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}
+          >
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>{recipe.name}</Text>
+              {status && <Text style={[styles.cardStatus, { color: STATUS_COLOR[status] }]}>{STATUS_LABEL[status]}</Text>}
+            </View>
+            <Text style={styles.cardMeta}>{recipe.mealType}</Text>
+            {reason && <Text style={styles.cardReason}>{reason}</Text>}
+          </Pressable>
+        ))}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: { padding: 20 },
+  subtitle: { fontSize: 14, opacity: 0.7, marginBottom: 12 },
+  input: {
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 15,
+    marginBottom: 12,
+  },
+  askButton: { backgroundColor: '#2FA84F', borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginBottom: 16 },
+  askButtonDisabled: { opacity: 0.5 },
+  askButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  spinner: { marginBottom: 16 },
+  emptyState: { fontSize: 15, opacity: 0.7 },
+  note: { fontSize: 13, opacity: 0.6, marginBottom: 12 },
+  card: { backgroundColor: '#F1F5F1', borderRadius: 16, padding: 14, marginBottom: 12 },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardTitle: { fontSize: 16, fontWeight: '600', flexShrink: 1 },
+  cardStatus: { fontSize: 13, fontWeight: '600' },
+  cardMeta: { fontSize: 13, opacity: 0.6, textTransform: 'capitalize', marginBottom: 6 },
+  cardReason: { fontSize: 14, opacity: 0.85, lineHeight: 20 },
+});

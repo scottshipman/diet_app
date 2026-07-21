@@ -49,6 +49,16 @@ jest.mock('../../providers/real/RealExplanationProvider', () => ({
     }
   },
 }));
+// MealSuggestionChatScreen (Phase 8) instantiates this at module scope —
+// same reasoning as RealExplanationProvider above.
+const mockSuggest = jest.fn();
+jest.mock('../../providers/real/RealMealSuggestionProvider', () => ({
+  RealMealSuggestionProvider: class {
+    suggest(...args: unknown[]) {
+      return mockSuggest(...args);
+    }
+  },
+}));
 
 import { getActiveConditionIds } from '../../data/activeConditions';
 import { hasCompletedOnboarding } from '../../data/onboardingStatus';
@@ -88,6 +98,7 @@ beforeEach(() => {
   mockedSaveNotificationPreferences.mockResolvedValue(undefined);
   mockedGetFoodLogEntriesInRange.mockResolvedValue([]);
   mockedLogManualFoodEntry.mockResolvedValue(undefined);
+  mockSuggest.mockReset();
 });
 
 describe('RootNavigator', () => {
@@ -207,6 +218,24 @@ describe('RootNavigator', () => {
     await fireEvent.press(await screen.findByText('Turkey Chili'));
 
     expect(await screen.findByText(/Ground turkey chili/)).toBeOnTheScreen();
+  });
+
+  it('opens the meal-suggestion chat modal from Cookbook (Phase 8, root-level overlay like Recipe Detail)', async () => {
+    mockSuggest.mockResolvedValue([{ recipeId: 'turkey-chili', reason: 'A hearty, filling dinner.' }]);
+    await render(<RootNavigator />);
+    await screen.findByText(/weekly grid/);
+
+    await fireEvent.press(screen.getByText('Cookbook'));
+    await screen.findByText(/Saved recipes/);
+
+    await fireEvent.press(screen.getByText('Ask for a suggestion'));
+    const queryInput = await screen.findByPlaceholderText('What are you in the mood for?');
+
+    await fireEvent.changeText(queryInput, 'something hearty for dinner');
+    await fireEvent.press(screen.getByText('Ask'));
+
+    expect(await screen.findByText('Turkey Chili')).toBeOnTheScreen();
+    expect(screen.getByText('A hearty, filling dinner.')).toBeOnTheScreen();
   });
 
   it('logs a manual food entry from Tracker -> Add Entry (Phase 5), root-level overlay like Recipe Detail', async () => {

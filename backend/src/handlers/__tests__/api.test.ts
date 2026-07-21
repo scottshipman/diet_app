@@ -10,16 +10,21 @@ jest.mock('../../services/usdaClient', () => ({
 jest.mock('../../services/bedrockExplain', () => ({
   explainWithBedrock: jest.fn(),
 }));
+jest.mock('../../services/bedrockSuggest', () => ({
+  suggestWithBedrock: jest.fn(),
+}));
 
 import { getApiKeys } from '../../services/secrets';
 import { getUsdaFoodDetail, searchUsdaFoods } from '../../services/usdaClient';
 import { explainWithBedrock } from '../../services/bedrockExplain';
+import { suggestWithBedrock } from '../../services/bedrockSuggest';
 import { handler } from '../api';
 
 const mockedGetApiKeys = getApiKeys as jest.Mock;
 const mockedSearch = searchUsdaFoods as jest.Mock;
 const mockedGetDetail = getUsdaFoodDetail as jest.Mock;
 const mockedExplain = explainWithBedrock as jest.Mock;
+const mockedSuggest = suggestWithBedrock as jest.Mock;
 
 function buildEvent(overrides: Partial<APIGatewayProxyEvent>): APIGatewayProxyEvent {
   return {
@@ -47,6 +52,7 @@ describe('api handler', () => {
     mockedSearch.mockReset();
     mockedGetDetail.mockReset();
     mockedExplain.mockReset();
+    mockedSuggest.mockReset();
     mockedGetApiKeys.mockResolvedValue({ USDA_FDC_API_KEY: 'test-key' });
     process.env = {
       ...originalEnv,
@@ -173,6 +179,60 @@ describe('api handler', () => {
 
     const result = await handler(
       buildEvent({ resource: '/explain', httpMethod: 'POST', body: JSON.stringify({ kind: 'recipe_fit', facts: [] }) }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(502);
+    expect(JSON.parse((result as { body: string }).body)).toEqual({ message: 'Upstream error' });
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('/suggest rejects a missing/invalid body', async () => {
+    const result = await handler(buildEvent({ resource: '/suggest', httpMethod: 'POST', body: null }), {} as never, {} as never);
+
+    expect((result as { statusCode: number }).statusCode).toBe(400);
+    expect(mockedSuggest).not.toHaveBeenCalled();
+  });
+
+  it('/suggest rejects a body missing candidates', async () => {
+    const result = await handler(
+      buildEvent({ resource: '/suggest', httpMethod: 'POST', body: JSON.stringify({ query: 'dinner' }) }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(400);
+    expect(mockedSuggest).not.toHaveBeenCalled();
+  });
+
+  it('/suggest calls suggestWithBedrock with the shared model/guardrail config and returns the picks', async () => {
+    mockedSuggest.mockResolvedValue([{ recipeId: 'low-sodium-chicken-soup', reason: 'Low in sodium.' }]);
+    const requestBody = { query: 'something low sodium for dinner', candidates: [{ id: 'low-sodium-chicken-soup', name: 'Soup', mealType: 'lunch', description: '', facts: [], timeBand: '30_to_60', equipment: [] }] };
+
+    const result = await handler(
+      buildEvent({ resource: '/suggest', httpMethod: 'POST', body: JSON.stringify(requestBody) }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(200);
+    expect(JSON.parse((result as { body: string }).body)).toEqual({
+      picks: [{ recipeId: 'low-sodium-chicken-soup', reason: 'Low in sodium.' }],
+    });
+    expect(mockedSuggest).toHaveBeenCalledWith(requestBody, {
+      modelId: 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
+      guardrailId: 'gr-123',
+      guardrailVersion: 'DRAFT',
+    });
+  });
+
+  it('/suggest returns 502 without leaking details when Bedrock fails', async () => {
+    mockedSuggest.mockRejectedValue(new Error('boom'));
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const result = await handler(
+      buildEvent({ resource: '/suggest', httpMethod: 'POST', body: JSON.stringify({ query: 'dinner', candidates: [] }) }),
       {} as never,
       {} as never,
     );

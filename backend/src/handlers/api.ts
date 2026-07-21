@@ -2,6 +2,7 @@ import type { APIGatewayProxyHandler, APIGatewayProxyResult } from 'aws-lambda';
 import { getApiKeys } from '../services/secrets';
 import { getUsdaFoodDetail, searchUsdaFoods } from '../services/usdaClient';
 import { explainWithBedrock, type ExplanationRequest } from '../services/bedrockExplain';
+import { suggestWithBedrock, type MealSuggestionRequest } from '../services/bedrockSuggest';
 
 function json(statusCode: number, body: unknown): APIGatewayProxyResult {
   return {
@@ -82,6 +83,36 @@ export const handler: APIGatewayProxyHandler = async (event) => {
           guardrailVersion,
         });
         return json(200, { explanation });
+      }
+
+      case '/suggest': {
+        let parsed: unknown;
+        try {
+          parsed = event.body ? JSON.parse(event.body) : null;
+        } catch {
+          return json(400, { message: 'Request body must be valid JSON' });
+        }
+        const request = parsed as Partial<MealSuggestionRequest> | null;
+        if (!request || typeof request.query !== 'string' || !Array.isArray(request.candidates)) {
+          return json(400, { message: 'Body must include a query string and a candidates array' });
+        }
+
+        // Same model as /explain (Claude Haiku 4.5) — owner's explicit
+        // choice for both, so one shared env var rather than a duplicate
+        // that would always hold the same value.
+        const modelId = process.env.EXPLAIN_MODEL_ID;
+        const guardrailId = process.env.GUARDRAIL_ID;
+        const guardrailVersion = process.env.GUARDRAIL_VERSION;
+        if (!modelId || !guardrailId || !guardrailVersion) {
+          throw new Error('Missing EXPLAIN_MODEL_ID/GUARDRAIL_ID/GUARDRAIL_VERSION environment configuration');
+        }
+
+        const picks = await suggestWithBedrock(request as MealSuggestionRequest, {
+          modelId,
+          guardrailId,
+          guardrailVersion,
+        });
+        return json(200, { picks });
       }
 
       default:

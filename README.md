@@ -131,6 +131,21 @@ unrelated to any IAM policy in this repo). See `app/README.md` "Phase 7
 notes" for the full trail, including a known, accepted classifier-noise
 characteristic on hypertension/sodium-caution narration specifically.
 
+**Phase 8 (LLM Conversational Meal Suggestion): code complete and verified
+via Jest.** A free-text "Ask for a suggestion" entry point on the Cookbook
+tab (a modal, single-turn, per the owner's decisions) pre-filters the
+Phase 4 recipe corpus client-side — by condition-fit (never a "conflict"
+candidate) and, closing a gap flagged back in Phase 2, by food preferences
+too, since all 15 seed recipes were hand-tagged with dietary-pattern/
+allergen/time/equipment metadata for this phase. A real Bedrock call
+(`POST /suggest`, same guardrail and model as Phase 7) then selects and
+narrates from that pre-filtered set only, via a forced tool-use response
+validated against the exact candidate list by two independent layers
+(server and client) — never a fabricated recipe. No silent fallback
+content exists for a fresh query the way Phase 7's Tracker recap does, so
+on any failure the screen falls back to the plain pre-filtered list itself
+rather than a blank or broken screen. See `app/README.md` "Phase 8 notes".
+
 ## Repo layout
 
 ```

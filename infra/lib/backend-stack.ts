@@ -42,7 +42,7 @@ export class BackendStack extends cdk.Stack {
         "../../backend/src/handlers/api.ts",
       ),
       handler: "handler",
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       memorySize: 256,
       timeout: cdk.Duration.seconds(10),
       bundling: {
@@ -140,10 +140,18 @@ export class BackendStack extends cdk.Stack {
     });
 
     // Phase 7: real Bedrock-backed narration, behind the same
-    // ExplanationProvider interface the client depends on. /suggest
-    // (Phase 8) is added later against this same api/apiHandler.
+    // ExplanationProvider interface the client depends on.
     const explain = this.api.root.addResource("explain");
     explain.addMethod("POST", new apigateway.LambdaIntegration(this.apiHandler), {
+      authorizationType: apigateway.AuthorizationType.IAM,
+    });
+
+    // Phase 8: conversational meal suggestion — selects/narrates from a
+    // client-pre-filtered candidate list only (see MealSuggestionProvider),
+    // behind the same guardrail and IAM policy already granted above (no
+    // new IAM statement needed, same Anthropic model family + guardrail).
+    const suggest = this.api.root.addResource("suggest");
+    suggest.addMethod("POST", new apigateway.LambdaIntegration(this.apiHandler), {
       authorizationType: apigateway.AuthorizationType.IAM,
     });
 

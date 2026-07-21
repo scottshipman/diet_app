@@ -4,7 +4,6 @@
   "main": "index.ts",
   "dependencies": {
     "@aws-crypto/sha256-js": "^5.2.0",
-    "@aws-sdk/client-cognito-identity": "^3.1091.0",
     "@aws-sdk/signature-v4": "^3.370.0",
     "@morrowdigital/watermelondb-expo-plugin": "^2.3.3",
     "@nozbe/watermelondb": "^0.28.0",

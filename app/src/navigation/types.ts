@@ -31,6 +31,10 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
  *       guide — recipe detail is reachable from Planner and Cookbook)
  *     - AddLogEntry (root-level, same reasoning as RecipeDetail — added
  *       Phase 5, reachable only from Tracker's "Add entry" button)
+ *     - MealSuggestionChat (root-level, presented as a native modal —
+ *       Phase 8, reachable only from Cookbook's "Ask for a suggestion"
+ *       button, per the owner's decision since Planner's own suggestion
+ *       sheet was never built in any numbered phase)
  *
  * CookbookStack was added in Phase 4, per the owner's decision to nest
  * full recipe browse/search under Cookbook (List -> Detail) rather than
@@ -48,6 +52,7 @@ export type RootStackParamList = {
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
   RecipeDetail: { recipeId: string } | undefined;
   AddLogEntry: undefined;
+  MealSuggestionChat: undefined;
 };
 
 export type OnboardingStackParamList = {

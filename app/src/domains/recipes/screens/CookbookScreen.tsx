@@ -13,6 +13,9 @@ export default function CookbookScreen({ navigation }: Props) {
       <Pressable style={styles.link} onPress={() => navigation.navigate('RecipeList')}>
         <Text style={styles.linkText}>Browse recipes</Text>
       </Pressable>
+      <Pressable style={styles.link} onPress={() => navigation.navigate('MealSuggestionChat')}>
+        <Text style={styles.linkText}>Ask for a suggestion</Text>
+      </Pressable>
     </ScrollView>
   );
 }

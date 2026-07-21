@@ -222,6 +222,8 @@ This is the point where Phase 3's mock `NutrientDataProvider` gets a real implem
 - [x] Real USDA FDC integration behind the Phase 3 `NutrientDataProvider` interface, verified against at least 5 real lookups — `app/src/providers/real/RealNutrientDataProvider.ts`; verified via 1 real search (25 results) + 5 real food-detail lookups at the backend layer, plus a full client-side end-to-end run through the actual Cognito+SigV4+provider code path.
 - [x] Bedrock Guardrails configuration exists and is testable, even before Phase 7 wires it to a live prompt — `infra/lib/guardrails-stack.ts`; verified via `aws bedrock-runtime apply-guardrail` against both denied-topic examples (correctly blocked) and a benign grounded-fact control phrase (correctly not blocked).
 
+**Correction (found during Phase 8, 2026-07-21):** the Cognito+SigV4 verification above was run via a standalone Node script, which never exercises Metro's actual module resolution — it missed a real bundling/runtime incompatibility between `@aws-sdk/client-cognito-identity` and `@aws-sdk/core` that broke every real network call (`/explain` included) on an actual iOS simulator build. Fixed in Phase 8 by replacing the SDK client with two plain `fetch` calls; see `app/README.md` "Phase 8 notes" for the full diagnostic trail.
+
 ### Open follow-up — not yet scheduled to a phase
 - [ ] **Decide when/how to wire `RealNutrientDataProvider` as `AddLogEntryScreen`'s active provider.** Owner's explicit call (2026-07-21): leave the Phase 3 mock as the default for now rather than swap silently, but track this so it doesn't get lost — real Branded-Food search is a genuine UX change from Phase 5's curated, guaranteed-evaluable 12-food catalog (a much larger result set, inconsistent Branded-Food naming/capitalization, some sparse nutrient panels even within Branded Foods), and deserves its own product look (loading/error states for real network latency, possibly a curation/filtering pass) rather than a flip alongside backend infra work.
 
@@ -251,7 +253,7 @@ Wire the Phase 3/5 computed facts into a Bedrock call (via the Phase 6 backend) 
 
 ---
 
-## [ ] Phase 8: LLM Conversational Meal Suggestion
+## [x] Phase 8: LLM Conversational Meal Suggestion
 
 **User stories**: 5
 
@@ -259,9 +261,17 @@ Wire the Phase 3/5 computed facts into a Bedrock call (via the Phase 6 backend) 
 
 Chat-style input UI. Backend orchestration: take the free-text query plus the user's active conditions/preferences, pre-filter recipe candidates via the Phase 3 evaluator, then use Bedrock (via the Phase 7 provider) to select and narrate the best-fit suggestions from that pre-filtered set only — never a freely generated dish outside the recipe corpus.
 
+**Decisions confirmed 2026-07-21** (owner asked when ambiguous, per the standing directive):
+- **Entry point:** the design guide ties meal suggestions to the Planner tab's weekly-grid "suggestion sheet," but that grid/sheet UI was never built in any numbered phase (Planner is still a Phase-1 placeholder screen). Owner chose a button on the Cookbook tab ("Ask for a suggestion") that opens a modal, rather than building the full Planner grid/sheet or adding a 6th tab (the design guide's confirmed 5-tab IA says not to deviate without checking in).
+- **Conversation mode:** single-turn — one free-text query in, one set of grounded suggestions out, no conversation history/state. Matches the PRD's own Story 5 example exactly.
+- **Preference pre-filter scope:** the recipe corpus had no allergy/dietary-pattern/equipment/time tags at all (a real gap flagged back in Phase 2's food-preferences addendum). Owner chose to close this now — all 15 seed recipes were hand-tagged (`dietaryPatterns`/`allergens`/`timeBand`/`equipment` on `Recipe`, reusing the exact enums from `content/foodPreferenceOptions.ts`) rather than pre-filtering on condition-fit alone.
+- **Model:** Claude Haiku 4.5, same as Phase 7 and for the same reason (cost-sensitive per the PRD; picking/narrating from an already-filtered candidate list is still a narrow task).
+
+**Engineering-judgment scoping, not asked about individually** (follows directly from the decisions above): `engine/mealSuggestionFilter.ts` hard-excludes on condition **conflict** (not caution — a caution recipe is still safe to suggest with an honest caveat), dietary-pattern mismatch, a selected allergen, or a disliked-ingredient substring match; `cookingTimePreference`/`equipment` are deliberately soft signals (passed to the LLM as context, never a hard filter) since hard-filtering every preference simultaneously against a fixed 15-recipe corpus risks an empty candidate set. See `app/README.md` "Phase 8 notes" for the full per-recipe tagging rationale and the client+server two-layer grounding-by-id check (this phase's equivalent of Phase 7's numeric grounding check).
+
 ### Acceptance criteria
-- [ ] Conversational responses only ever surface recipes that exist in the Phase 4 corpus, never a fabricated one
-- [ ] Condition-fit pre-filtering happens before the LLM call, not after
+- [x] Conversational responses only ever surface recipes that exist in the Phase 4 corpus, never a fabricated one — enforced by a two-layer grounding-by-id check (`backend/src/services/bedrockSuggest.ts` server-side, `app/src/engine/recipeGroundingCheck.ts` client-side), both throwing rather than substituting/dropping on any id outside the exact candidate list sent, same "two independent safety nets" posture as Phase 7's guardrail + grounding check.
+- [x] Condition-fit pre-filtering happens before the LLM call, not after — `engine/mealSuggestionFilter.ts` runs entirely client-side (no user condition/preference data ever reaches the backend, consistent with the architecture's "backend never sees medical history" constraint) before `MealSuggestionChatScreen` calls `RealMealSuggestionProvider.suggest`.
 
 ---
 
