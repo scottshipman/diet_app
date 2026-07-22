@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { computeMacroBreakdown } from '../../../engine/aggregate';
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
@@ -18,6 +18,11 @@ interface Props {
    * symptoms whose associated nutrient is trending low/high, shown only
    * when at least one such correlation exists. */
   symptomCorrelationNote?: string | null;
+  /** Phase 12 follow-up — renders a "Revise your plan" link under the
+   * recap when provided; the caller (TrackerScreen) only passes this when
+   * its deterministic evaluation actually flags a concern, so omitting it
+   * (rather than passing a no-op) is how the link stays hidden. */
+  onRevisePlan?: () => void;
 }
 
 /**
@@ -39,6 +44,7 @@ export default function TrackerSummaryPanel({
   consistencyWindowDays,
   recap,
   symptomCorrelationNote,
+  onRevisePlan,
 }: Props) {
   const breakdown = computeMacroBreakdown(totalProfile);
 
@@ -103,6 +109,11 @@ export default function TrackerSummaryPanel({
 
       <View style={styles.recapBox}>
         <Text style={styles.recapText}>{recap}</Text>
+        {onRevisePlan && (
+          <Pressable onPress={onRevisePlan} accessibilityRole="button" style={styles.revisePlanLink}>
+            <Text style={styles.revisePlanLinkText}>Revise your plan →</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -126,6 +137,8 @@ const styles = StyleSheet.create({
   gaugeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   recapBox: { marginTop: 14, backgroundColor: '#FEFBE8', borderRadius: 12, padding: 10 },
   recapText: { fontSize: 13, color: '#1F2937', lineHeight: 18 },
+  revisePlanLink: { marginTop: 8 },
+  revisePlanLinkText: { fontSize: 13, fontWeight: '600', color: '#1B8A5A' },
   symptomNoteBox: { marginTop: 14, backgroundColor: '#FDF6EC', borderRadius: 12, padding: 10 },
   symptomNoteHeading: { fontSize: 11, fontWeight: '700', color: '#9A6B1E', marginBottom: 4 },
 });

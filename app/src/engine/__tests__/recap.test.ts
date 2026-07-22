@@ -1,4 +1,4 @@
-import { buildTrackerRecap } from '../recap';
+import { buildTrackerRecap, findNotableNutritionConcern } from '../recap';
 import { evaluateNutrientProfile } from '../evaluator';
 import { buildMicronutrientGrid } from '../micronutrients';
 import type { NutrientProfile } from '../types';
@@ -78,5 +78,46 @@ describe('buildTrackerRecap', () => {
     const recap = buildTrackerRecap(evaluation, grid, names, 'this week');
 
     expect(recap).toMatch(/iron intake has averaged/);
+  });
+});
+
+describe('findNotableNutritionConcern', () => {
+  it('returns null when nothing is flagged', () => {
+    const clean = profile({ sodiumMg: 500 });
+    const evaluation = evaluateNutrientProfile(clean, ['hypertension']);
+    const grid = buildMicronutrientGrid(clean, ['hypertension']);
+
+    expect(findNotableNutritionConcern(evaluation, grid)).toBeNull();
+  });
+
+  it('returns the worst condition rule\'s label when a ceiling is exceeded', () => {
+    const over = profile({ sodiumMg: 3000 });
+    const evaluation = evaluateNutrientProfile(over, ['hypertension']);
+    const grid = buildMicronutrientGrid(over, ['hypertension']);
+
+    expect(findNotableNutritionConcern(evaluation, grid)).toEqual({ label: 'Sodium' });
+  });
+
+  it('returns the lowest general-DRI micronutrient\'s label when no condition rule is flagged', () => {
+    const lowIron = profile({ sodiumMg: 500, ironMg: 3 });
+    const evaluation = evaluateNutrientProfile(lowIron, ['hypertension']);
+    const grid = buildMicronutrientGrid(lowIron, ['hypertension']);
+
+    expect(findNotableNutritionConcern(evaluation, grid)).toEqual({ label: 'Iron' });
+  });
+
+  it('prioritizes a flagged condition rule over a low micronutrient when both are present', () => {
+    const both = profile({ sodiumMg: 3000, ironMg: 3 });
+    const evaluation = evaluateNutrientProfile(both, ['hypertension']);
+    const grid = buildMicronutrientGrid(both, ['hypertension']);
+
+    expect(findNotableNutritionConcern(evaluation, grid)).toEqual({ label: 'Sodium' });
+  });
+
+  it('returns null when there are no active conditions and no micronutrients are flagged', () => {
+    const evaluation = evaluateNutrientProfile(profile(), []);
+    const grid = buildMicronutrientGrid(profile(), []);
+
+    expect(findNotableNutritionConcern(evaluation, grid)).toBeNull();
   });
 });

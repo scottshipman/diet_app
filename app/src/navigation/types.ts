@@ -66,7 +66,12 @@ export type RootStackParamList = {
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
   RecipeDetail: { recipeId: string } | undefined;
   AddLogEntry: undefined;
-  MealSuggestionChat: undefined;
+  /** `initialQuery` (Phase 12 follow-up) — set when reached from Tracker's
+   * "Revise your plan" link, pre-filling and auto-asking the chat with the
+   * offending nutrient's label rather than making the user retype it.
+   * `undefined` is Cookbook's own normal "Ask for a suggestion" entry,
+   * unchanged since Phase 8. */
+  MealSuggestionChat: { initialQuery?: string } | undefined;
   PlannerSuggestionSheet: { plannedDate: string; mealSlot: MealType };
   PlanMyWeek: undefined;
   ShoppingList: undefined;

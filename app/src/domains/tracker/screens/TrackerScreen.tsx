@@ -18,7 +18,7 @@ import { EMPTY_NUTRIENT_PROFILE, scaleNutrientProfile, sumNutrientProfiles } fro
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
 import { buildConditionFacts, buildMicronutrientFacts } from '../../../engine/explanationFacts';
 import { buildMicronutrientGrid, mergeSymptomCorrelationsIntoGrid } from '../../../engine/micronutrients';
-import { buildTrackerRecap } from '../../../engine/recap';
+import { buildTrackerRecap, findNotableNutritionConcern } from '../../../engine/recap';
 import { buildSymptomCorrelationNote, evaluateSymptomCorrelations } from '../../../engine/symptomCorrelation';
 import type { ConditionId } from '../../../engine/types';
 import { conditions as conditionCatalog, symptomLibrary } from '../../../content';
@@ -121,6 +121,17 @@ export default function TrackerScreen({ navigation }: Props) {
   const micronutrientGrid = mergeSymptomCorrelationsIntoGrid(baseMicronutrientGrid, symptomCorrelation.nutrientCorrelations);
   const templateRecap = buildTrackerRecap(evaluation, baseMicronutrientGrid, conditionNameById, periodLabel);
   const daysTracked = countDaysTracked(weekEntries);
+  // Deterministic — same facts the recap itself is built from, never the
+  // LLM narration — so the "Revise your plan" link's trigger and query
+  // never disagree with what the recap actually says. Gated on actually
+  // having logged something for the current period — an entirely empty
+  // profile trivially reads as "caution" on every micronutrient (0% of
+  // any target), which would otherwise show the link on a day nothing's
+  // been logged at all, not because any goal was actually missed.
+  const hasLoggedDataForPeriod = period === 'Day' ? todayEntries.length > 0 : weekEntries.length > 0;
+  const nutritionConcern = hasLoggedDataForPeriod
+    ? findNotableNutritionConcern(evaluation, baseMicronutrientGrid)
+    : null;
 
   const facts = [...buildConditionFacts(evaluation, conditionNameById), ...buildMicronutrientFacts(baseMicronutrientGrid)];
   const explanationRequestKey = JSON.stringify({ kind: 'tracker_recap', periodLabel, facts });
@@ -280,6 +291,11 @@ export default function TrackerScreen({ navigation }: Props) {
         consistencyWindowDays={7}
         recap={recap}
         symptomCorrelationNote={symptomCorrelationNote}
+        onRevisePlan={
+          nutritionConcern
+            ? () => navigation.navigate('MealSuggestionChat', { initialQuery: nutritionConcern.label })
+            : undefined
+        }
       />
     </ScrollView>
   );

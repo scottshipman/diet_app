@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { database } from '../../../data';
@@ -54,13 +54,24 @@ async function loadAllRecipes(): Promise<Recipe[]> {
  * safe to show, per this app's "never a blank or broken-looking screen"
  * precedent from Phase 7.
  */
-export default function MealSuggestionChatScreen({ navigation }: Props) {
-  const [query, setQuery] = useState('');
+export default function MealSuggestionChatScreen({ navigation, route }: Props) {
+  const initialQuery = route.params?.initialQuery;
+  const [query, setQuery] = useState(initialQuery ?? '');
   const [state, setState] = useState<ResultState>({ kind: 'idle' });
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
 
-  async function handleAsk() {
-    const trimmed = query.trim();
+  // Auto-fires once when reached with a pre-filled query (Tracker's
+  // "Revise your plan" link) — passes the query directly rather than
+  // reading the `query` state to avoid a stale closure on first render.
+  useEffect(() => {
+    if (initialQuery) {
+      handleAsk(initialQuery);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleAsk(queryOverride?: string) {
+    const trimmed = (queryOverride ?? query).trim();
     if (!trimmed) {
       return;
     }
@@ -152,13 +163,13 @@ export default function MealSuggestionChatScreen({ navigation }: Props) {
         value={query}
         onChangeText={setQuery}
         placeholder="What are you in the mood for?"
-        onSubmitEditing={handleAsk}
+        onSubmitEditing={() => handleAsk()}
         returnKeyType="search"
         editable={!isLoading}
       />
       <Pressable
         style={[styles.askButton, (isLoading || !query.trim()) && styles.askButtonDisabled]}
-        onPress={handleAsk}
+        onPress={() => handleAsk()}
         disabled={isLoading || !query.trim()}
       >
         <Text style={styles.askButtonText}>Ask</Text>

@@ -266,6 +266,38 @@ describe('TrackerScreen', () => {
     });
   });
 
+  describe('Phase 12 follow-up — "Revise your plan" link', () => {
+    it('is hidden when nothing is flagged', async () => {
+      await renderScreen();
+      await screen.findByText('Nothing logged yet today.');
+
+      expect(screen.queryByText('Revise your plan →')).toBeNull();
+    });
+
+    it('shows the link and navigates to the suggestion chat with the flagged condition rule\'s label pre-filled', async () => {
+      mockedGetActiveConditionIds.mockResolvedValue(['ckd']);
+      mockedGetFoodLogEntriesInRange.mockResolvedValue([entry({ profile: profile({ sodiumMg: 2200 }) })]);
+      await renderScreen();
+
+      await fireEvent.press(await screen.findByText('Revise your plan →'));
+
+      expect(mockNavigate).toHaveBeenCalledWith('MealSuggestionChat', { initialQuery: 'Sodium' });
+    });
+
+    it('shows the link with a low micronutrient\'s label when no condition rule is flagged', async () => {
+      // potassium/vitaminD/calcium all set comfortably at their general DRI
+      // adequacy threshold (fits) so iron is unambiguously the only caution item.
+      mockedGetFoodLogEntriesInRange.mockResolvedValue([
+        entry({ profile: profile({ ironMg: 2, potassiumMg: 2600, vitaminDMcg: 15, calciumMg: 1000 }) }),
+      ]);
+      await renderScreen();
+
+      await fireEvent.press(await screen.findByText('Revise your plan →'));
+
+      expect(mockNavigate).toHaveBeenCalledWith('MealSuggestionChat', { initialQuery: 'Iron' });
+    });
+  });
+
   describe('Phase 9 — symptom correlation', () => {
     it('shows the red-flag banner (never a nutrient note) when a red-flag symptom is logged', async () => {
       mockedGetUserSymptomEntries.mockResolvedValue([

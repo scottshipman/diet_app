@@ -30,9 +30,12 @@ const mockedSetRecipeFavorited = setRecipeFavorited as jest.Mock;
 
 const mockNavigate = jest.fn();
 
-async function renderScreen() {
+async function renderScreen(initialQuery?: string) {
   return render(
-    <MealSuggestionChatScreen route={{ key: 'MealSuggestionChat', name: 'MealSuggestionChat' } as never} navigation={{ navigate: mockNavigate } as never} />,
+    <MealSuggestionChatScreen
+      route={{ key: 'MealSuggestionChat', name: 'MealSuggestionChat', params: initialQuery ? { initialQuery } : undefined } as never}
+      navigation={{ navigate: mockNavigate } as never}
+    />,
   );
 }
 
@@ -158,5 +161,21 @@ describe('MealSuggestionChatScreen', () => {
 
     expect(mockedSetRecipeFavorited).toHaveBeenCalledWith({}, 'turkey-chili', true);
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('pre-fills and auto-asks when reached with an initialQuery param (Tracker\'s "Revise your plan" link)', async () => {
+    mockSuggest.mockResolvedValue([{ recipeId: 'turkey-chili', reason: 'Good fit.' }]);
+
+    await renderScreen('Sodium');
+
+    expect(screen.getByDisplayValue('Sodium')).toBeOnTheScreen();
+    expect(await screen.findByText('Turkey Chili')).toBeOnTheScreen();
+    expect(mockSuggest.mock.calls[0][0].query).toBe('Sodium');
+  });
+
+  it('does not auto-ask when reached with no initialQuery param', async () => {
+    await renderScreen();
+
+    await waitFor(() => expect(mockSuggest).not.toHaveBeenCalled());
   });
 });

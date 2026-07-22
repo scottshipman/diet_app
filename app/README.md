@@ -461,6 +461,26 @@ output appears with no code changes on that end.
   changes). Fixed with `npm rebuild better-sqlite3` inside `app/`. If this
   recurs on a future machine/Node version, that's the fix — it's a
   Node-native-module rebuild, unrelated to the app's own source.
+- **"Revise your plan" link (Phase 12 follow-up, 2026-07-24):** when the
+  Tracker's deterministic evaluation flags either an active condition rule
+  (caution/conflict) or a general-DRI micronutrient as not meeting target,
+  `TrackerSummaryPanel` shows a "Revise your plan →" link under the recap
+  that navigates straight to `MealSuggestionChat` with the offending
+  nutrient's short label (e.g. "Sodium", "Iron") pre-filled and auto-asked
+  — `engine/recap.ts`'s new `findNotableNutritionConcern`, reusing
+  `buildTrackerRecap`'s exact worst-condition-rule-first/else-lowest-
+  micronutrient precedence over the same deterministic facts, so the link
+  and the recap text never disagree about what's flagged. Owner-confirmed
+  decisions (asked, not assumed): the link lands directly on the
+  suggestion chat rather than the bare Planner tab, since that's the only
+  search-capable screen not tied to a specific planner slot; the trigger
+  fires on either an over-limit condition or an under-target micronutrient
+  (not just one direction); and the query is just the short label, not an
+  invented fuller phrase. Gated on the current period actually having
+  logged entries (`todayEntries`/`weekEntries` non-empty) — an entirely
+  empty profile trivially reads as "caution" on every micronutrient (0% of
+  any target), which would otherwise show the link on a day nothing's been
+  logged at all, not because a goal was actually missed.
 
 ## Onboarding notes
 

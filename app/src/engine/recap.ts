@@ -51,3 +51,45 @@ export function buildTrackerRecap(
   const pct = Math.round(lowMicronutrient.percentOfLimit * 100);
   return `${headline} Your ${lowMicronutrient.label.toLowerCase()} intake has averaged ${pct}% of the general daily target ${periodLabel}.`;
 }
+
+export interface NutritionConcern {
+  label: string;
+}
+
+/**
+ * A single notable "not meeting nutrition goals" concern, for Tracker's
+ * "Revise your plan" link (Phase 12 follow-up) — reuses the exact same
+ * worst-condition-rule-first, else-lowest-micronutrient precedence as
+ * `buildTrackerRecap` above, over the same deterministic facts (never
+ * derived from the LLM narration), so the recap text and the link's
+ * trigger/query never disagree about what's actually flagged. `label` is
+ * a short fact label (e.g. "Sodium", "Iron") suitable as a search query,
+ * not a full sentence. Returns `null` when nothing is flagged, in which
+ * case the link shouldn't render at all.
+ */
+export function findNotableNutritionConcern(
+  evaluation: MultiConditionEvaluation,
+  micronutrients: MicronutrientGridItem[]
+): NutritionConcern | null {
+  const conflict = evaluation.perCondition.find((c) => c.status === 'conflict');
+  const caution = evaluation.perCondition.find((c) => c.status === 'caution');
+  const flagged = conflict ?? caution;
+
+  const worstRule = flagged?.ruleEvaluations
+    .filter((r) => r.status !== 'not_evaluated')
+    .sort((a, b) => (b.percentOfLimit ?? 0) - (a.percentOfLimit ?? 0))[0];
+
+  if (worstRule) {
+    return { label: worstRule.label };
+  }
+
+  const lowMicronutrient = micronutrients
+    .filter((m) => m.status === 'caution' && !m.fromConditionRule)
+    .sort((a, b) => a.percentOfLimit - b.percentOfLimit)[0];
+
+  if (lowMicronutrient) {
+    return { label: lowMicronutrient.label };
+  }
+
+  return null;
+}
