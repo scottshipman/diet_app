@@ -29,12 +29,13 @@ const mockedGetFavoriteRecipeIds = getFavoriteRecipeIds as jest.Mock;
 const mockedSetRecipeFavorited = setRecipeFavorited as jest.Mock;
 
 const mockNavigate = jest.fn();
+const mockPush = jest.fn();
 
 async function renderScreen(initialQuery?: string) {
   return render(
     <MealSuggestionChatScreen
       route={{ key: 'MealSuggestionChat', name: 'MealSuggestionChat', params: initialQuery ? { initialQuery } : undefined } as never}
-      navigation={{ navigate: mockNavigate } as never}
+      navigation={{ navigate: mockNavigate, push: mockPush } as never}
     />,
   );
 }
@@ -52,6 +53,7 @@ describe('MealSuggestionChatScreen', () => {
     mockedSetRecipeFavorited.mockReset();
     mockSuggest.mockReset();
     mockNavigate.mockClear();
+    mockPush.mockClear();
     mockedGetActiveConditionIds.mockResolvedValue([]);
     mockedGetFoodPreferences.mockResolvedValue(null);
     mockedGetFavoriteRecipeIds.mockResolvedValue(new Set());
@@ -161,6 +163,27 @@ describe('MealSuggestionChatScreen', () => {
 
     expect(mockedSetRecipeFavorited).toHaveBeenCalledWith({}, 'turkey-chili', true);
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('pushes AddToPlan (not navigate) when "Add to plan" is pressed on a result card', async () => {
+    mockSuggest.mockResolvedValue([{ recipeId: 'turkey-chili', reason: 'Good fit.' }]);
+
+    await renderScreen();
+    await ask('something for dinner');
+    await screen.findByText('Turkey Chili');
+
+    await fireEvent.press(screen.getByText('Add to plan'));
+
+    expect(mockPush).toHaveBeenCalledWith('AddToPlan', { recipeId: 'turkey-chili' });
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('navigates to Main when Close is pressed', async () => {
+    await renderScreen();
+
+    await fireEvent.press(screen.getByText('Close'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('Main');
   });
 
   it('pre-fills and auto-asks when reached with an initialQuery param (Tracker\'s "Revise your plan" link)', async () => {

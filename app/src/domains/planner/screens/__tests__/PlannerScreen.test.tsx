@@ -20,13 +20,19 @@ jest.mock('../../../../data/plannedMeals', () => ({
   getPlannedMealsForDates: jest.fn(),
   clearPlannedMeal: jest.fn(),
 }));
+jest.mock('../../../../data/foodLog', () => ({
+  ...jest.requireActual('../../../../data/foodLog'),
+  getFoodLogEntriesInRange: jest.fn(),
+}));
 
 import { getActiveConditionIds } from '../../../../data/activeConditions';
 import { clearPlannedMeal, getPlannedMealsForDates } from '../../../../data/plannedMeals';
+import { getFoodLogEntriesInRange } from '../../../../data/foodLog';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
 const mockedGetPlannedMealsForDates = getPlannedMealsForDates as jest.Mock;
 const mockedClearPlannedMeal = clearPlannedMeal as jest.Mock;
+const mockedGetFoodLogEntriesInRange = getFoodLogEntriesInRange as jest.Mock;
 
 const mockNavigate = jest.fn();
 
@@ -44,6 +50,7 @@ describe('PlannerScreen', () => {
     mockedGetActiveConditionIds.mockResolvedValue([]);
     mockedGetPlannedMealsForDates.mockResolvedValue([]);
     mockedClearPlannedMeal.mockResolvedValue(undefined);
+    mockedGetFoodLogEntriesInRange.mockResolvedValue([]);
     mockNavigate.mockClear();
   });
 
@@ -110,6 +117,53 @@ describe('PlannerScreen', () => {
     await fireEvent.press(screen.getByText('Remove'));
 
     expect(mockedClearPlannedMeal).toHaveBeenCalledWith({}, today, 'dinner');
+  });
+
+  it('shows a "Tracked" badge instead of Remove when today\'s planned recipe has already been logged', async () => {
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'turkey-chili' },
+    ]);
+    mockedGetFoodLogEntriesInRange.mockResolvedValue([
+      { id: 'log1', loggedAt: new Date(), mealSlot: 'dinner', source: 'recipe', recipeId: 'turkey-chili', description: 'Turkey Chili', portionScale: 1, profile: {} },
+    ]);
+
+    await renderScreen();
+    await screen.findByText('Turkey Chili');
+
+    expect(screen.getByText('✓ Tracked')).toBeOnTheScreen();
+    expect(screen.queryByText('Remove')).toBeNull();
+  });
+
+  it('still shows Remove for a planned recipe that has not been logged yet', async () => {
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'turkey-chili' },
+    ]);
+    mockedGetFoodLogEntriesInRange.mockResolvedValue([]);
+
+    await renderScreen();
+    await screen.findByText('Turkey Chili');
+
+    expect(screen.getByText('Remove')).toBeOnTheScreen();
+    expect(screen.queryByText('✓ Tracked')).toBeNull();
+  });
+
+  it('does not mark a future day\'s planned recipe as tracked even if the same recipe was logged today', async () => {
+    const weekDates = getPlannerWeekDates();
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: weekDates[1], mealSlot: 'dinner', recipeId: 'turkey-chili' },
+    ]);
+    mockedGetFoodLogEntriesInRange.mockResolvedValue([
+      { id: 'log1', loggedAt: new Date(), mealSlot: 'dinner', source: 'recipe', recipeId: 'turkey-chili', description: 'Turkey Chili', portionScale: 1, profile: {} },
+    ]);
+
+    await renderScreen();
+    const tomorrow = new Date(weekDates[1] + 'T00:00:00');
+    const label = `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][tomorrow.getDay()]} ${tomorrow.getDate()}`;
+    await fireEvent.press(screen.getByLabelText(label));
+
+    expect(await screen.findByText('Turkey Chili')).toBeOnTheScreen();
+    expect(screen.getByText('Remove')).toBeOnTheScreen();
+    expect(screen.queryByText('✓ Tracked')).toBeNull();
   });
 
   it('switching to a different day shows that day\'s own slots', async () => {

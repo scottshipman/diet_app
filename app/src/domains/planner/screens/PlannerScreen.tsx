@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { database } from '../../../data';
 import { getActiveConditionIds } from '../../../data/activeConditions';
+import { getFoodLogEntriesInRange, getTodayRange } from '../../../data/foodLog';
 import { clearPlannedMeal, getPlannedMealsForDates, getPlannerWeekDates } from '../../../data/plannedMeals';
 import type { PlannedMealEntry } from '../../../data/plannedMeals';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
@@ -46,14 +47,20 @@ export default function PlannerScreen({ navigation }: Props) {
   const [entriesByKey, setEntriesByKey] = useState<Map<string, PlannedMealEntry>>(new Map());
   const [recipesById, setRecipesById] = useState<Map<string, Recipe>>(new Map());
   const [activeConditionIds, setActiveConditionIds] = useState<ConditionId[]>([]);
+  const [trackedRecipeIdsToday, setTrackedRecipeIdsToday] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const [entries, conditionIds] = await Promise.all([
+    const { start, end } = getTodayRange();
+    const [entries, conditionIds, todayLogEntries] = await Promise.all([
       getPlannedMealsForDates(database, weekDates),
       getActiveConditionIds(database),
+      getFoodLogEntriesInRange(database, start, end),
     ]);
     setActiveConditionIds(conditionIds);
+    setTrackedRecipeIdsToday(
+      new Set(todayLogEntries.map((e) => e.recipeId).filter((id): id is string => !!id))
+    );
     setEntriesByKey(new Map(entries.map((entry) => [slotKey(entry.plannedDate, entry.mealSlot), entry])));
 
     const uniqueRecipeIds = [...new Set(entries.map((entry) => entry.recipeId))];
@@ -150,6 +157,9 @@ export default function PlannerScreen({ navigation }: Props) {
           const entry = entriesByKey.get(slotKey(selectedDate, slot));
           const recipe = entry ? recipesById.get(entry.recipeId) : undefined;
           const status = recipe ? statusFor(recipe) : null;
+          // Only today's slots can ever be tracked — logging is always
+          // "I ate this now," there's no logging against a future date.
+          const isTracked = selectedDate === weekDates[0] && !!recipe && trackedRecipeIdsToday.has(recipe.id);
 
           return (
             <View key={slot} style={styles.slotRow}>
@@ -169,9 +179,15 @@ export default function PlannerScreen({ navigation }: Props) {
                       </View>
                     )}
                   </Pressable>
-                  <Pressable onPress={() => handleClear(slot)}>
-                    <Text style={styles.removeLink}>Remove</Text>
-                  </Pressable>
+                  {isTracked ? (
+                    <View style={styles.trackedBadge}>
+                      <Text style={styles.trackedBadgeText}>✓ Tracked</Text>
+                    </View>
+                  ) : (
+                    <Pressable onPress={() => handleClear(slot)}>
+                      <Text style={styles.removeLink}>Remove</Text>
+                    </Pressable>
+                  )}
                 </View>
               ) : (
                 <Pressable
@@ -216,6 +232,8 @@ const styles = StyleSheet.create({
   statusPill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
   filledCardStatus: { fontSize: 12, fontWeight: '600' },
   removeLink: { fontSize: 12, fontWeight: '600', color: '#DC2626', marginLeft: 8 },
+  trackedBadge: { backgroundColor: '#E6F7EF', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8 },
+  trackedBadgeText: { fontSize: 12, fontWeight: '600', color: '#1B8A5A' },
   emptySlot: { borderWidth: 1, borderColor: '#D1D5DB', borderStyle: 'dashed', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
   emptySlotText: { fontSize: 14, fontWeight: '600', color: '#6B7280' },
 });

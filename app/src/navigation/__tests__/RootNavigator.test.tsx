@@ -364,4 +364,37 @@ describe('RootNavigator', () => {
     await fireEvent.press(screen.getByText('Clear checked items'));
     expect(mockedClearAllChecks).toHaveBeenCalledWith({});
   });
+
+  it('adds a suggested recipe to an upcoming slot via "Add to plan", then Close returns to Main (Phase 12 follow-up)', async () => {
+    mockSuggest.mockResolvedValue([{ recipeId: 'turkey-chili', reason: 'A hearty, filling dinner.' }]);
+    const today = getPlannerWeekDates()[0];
+    await render(<RootNavigator />);
+    await screen.findByText(/Ready to plan the week ahead/);
+
+    await fireEvent.press(screen.getByText('Cookbook'));
+    await screen.findByText(/No favorites yet/);
+    await fireEvent.press(screen.getByText('Ask for a suggestion'));
+
+    const queryInput = await screen.findByPlaceholderText('What are you in the mood for?');
+    await fireEvent.changeText(queryInput, 'something hearty for dinner');
+    await fireEvent.press(screen.getByText('Ask'));
+    await screen.findByText('Turkey Chili');
+
+    await fireEvent.press(screen.getByText('Add to plan'));
+
+    const todayDate = new Date(today + 'T00:00:00');
+    const todayLabel = `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][todayDate.getDay()]} ${todayDate.getDate()}`;
+    await fireEvent.press(await screen.findByText(todayLabel));
+
+    expect(mockedSetPlannedMeal).toHaveBeenCalledWith({}, today, 'dinner', 'turkey-chili');
+    // Popped back to the suggestion results, not stuck on AddToPlan or reloading the LLM call.
+    expect(await screen.findByText('Turkey Chili')).toBeOnTheScreen();
+    expect(mockSuggest).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByText('Close'));
+    // Back on Main (whichever tab it lands on) — the suggestion chat/AddToPlan
+    // stack is fully gone, not just popped one level.
+    expect(await screen.findByText(/Ready to plan the week ahead|No favorites yet/)).toBeOnTheScreen();
+    expect(screen.queryByText('Turkey Chili')).toBeNull();
+  });
 });

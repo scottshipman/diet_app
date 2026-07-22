@@ -8,6 +8,7 @@ import { hasCompletedOnboarding } from '../data/onboardingStatus';
 import OnboardingStack from './OnboardingStack';
 import RecipeDetailScreen from '../domains/recipes/screens/RecipeDetailScreen';
 import MealSuggestionChatScreen from '../domains/recipes/screens/MealSuggestionChatScreen';
+import AddToPlanScreen from '../domains/recipes/screens/AddToPlanScreen';
 import PlannerSuggestionSheetScreen from '../domains/planner/screens/PlannerSuggestionSheetScreen';
 import PlanMyWeekScreen from '../domains/planner/screens/PlanMyWeekScreen';
 import ShoppingListScreen from '../domains/planner/screens/ShoppingListScreen';
@@ -71,6 +72,7 @@ export default function RootNavigator() {
           options={{ title: 'Plan my week', presentation: 'modal' }}
         />
         <Stack.Screen name="ShoppingList" component={ShoppingListScreen} options={{ title: 'Shopping List' }} />
+        <Stack.Screen name="AddToPlan" component={AddToPlanScreen} options={{ title: 'Add to Plan' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

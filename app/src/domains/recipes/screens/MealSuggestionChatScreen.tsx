@@ -155,8 +155,17 @@ export default function MealSuggestionChatScreen({ navigation, route }: Props) {
 
   const isLoading = state.kind === 'loading';
 
+  function handleClose() {
+    navigation.navigate('Main');
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <View style={styles.topRow}>
+        <Pressable onPress={handleClose} accessibilityRole="button">
+          <Text style={styles.closeLink}>Close</Text>
+        </Pressable>
+      </View>
       <Text style={styles.subtitle}>Try “something for dinner that won’t blow my sodium budget.”</Text>
       <TextInput
         style={styles.input}
@@ -200,7 +209,15 @@ export default function MealSuggestionChatScreen({ navigation, route }: Props) {
               <Text style={styles.cardMeta}>{recipe.mealType}</Text>
               {reason && <Text style={styles.cardReason}>{reason}</Text>}
             </Pressable>
-            <FavoriteToggle favorited={favoriteIds.has(recipe.id)} onToggle={() => toggleFavorite(recipe.id)} />
+            <View style={styles.cardActions}>
+              <FavoriteToggle favorited={favoriteIds.has(recipe.id)} onToggle={() => toggleFavorite(recipe.id)} />
+              <Pressable
+                onPress={() => navigation.push('AddToPlan', { recipeId: recipe.id })}
+                accessibilityRole="button"
+              >
+                <Text style={styles.addToPlanLink}>Add to plan</Text>
+              </Pressable>
+            </View>
           </View>
         ))}
     </ScrollView>
@@ -210,6 +227,8 @@ export default function MealSuggestionChatScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 20 },
+  topRow: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 8 },
+  closeLink: { fontSize: 14, fontWeight: '600', color: '#6B7280' },
   subtitle: { fontSize: 14, opacity: 0.7, marginBottom: 12 },
   input: {
     borderWidth: 1,
@@ -243,4 +262,6 @@ const styles = StyleSheet.create({
   cardStatus: { fontSize: 12, fontWeight: '600' },
   cardMeta: { fontSize: 13, opacity: 0.6, textTransform: 'capitalize', marginBottom: 6 },
   cardReason: { fontSize: 14, opacity: 0.85, lineHeight: 20 },
+  cardActions: { alignItems: 'flex-end', gap: 8 },
+  addToPlanLink: { fontSize: 12, fontWeight: '600', color: '#1B8A5A' },
 });

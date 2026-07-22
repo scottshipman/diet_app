@@ -481,6 +481,53 @@ output appears with no code changes on that end.
   empty profile trivially reads as "caution" on every micronutrient (0% of
   any target), which would otherwise show the link on a day nothing's been
   logged at all, not because a goal was actually missed.
+- **"Add to plan" closes the gap the revise-plan link left open (2026-07-24
+  follow-up):** the suggestion chat previously had no way to actually place
+  a recipe into the plan — only view detail or favorite. `AddToPlanScreen`
+  (new, `domains/recipes/screens/`) lists every day in the visible rolling
+  week for that recipe's own meal type (a recipe belongs to exactly one),
+  empty days sorted first; already-filled days are still offered (tapping
+  overwrites, the same re-plan convention the Planner grid itself already
+  uses) with the currently-planned recipe's name shown so the user knows
+  what they'd replace. Reachable from every suggestion card in
+  `MealSuggestionChatScreen`, regardless of entry point (Tracker's link or
+  Cookbook's own "Ask for a suggestion") — one consistent affordance, not a
+  flow-specific one-off. After assigning, the flow returns to the
+  suggestion results (owner's choice), not all the way out.
+- **Always reached via `navigation.push('AddToPlan', ...)`, never
+  `.navigate(...)`** — the owner's specific ask was to avoid a stale
+  screen surfacing when sliding one closed while still minimizing wasted
+  reloads. `push` guarantees each tap gets a correctly fresh instance
+  scoped to that exact recipe, rather than potentially resurfacing an
+  older instance (a different recipe/date) still mounted earlier in the
+  stack — the actual bug `navigate` risks here, since it jumps back to an
+  existing route of the same name instead of creating a new one. This is
+  the only code-level change needed: react-native-screens (native-stack's
+  own dependency) already deactivates/freezes screens that are covered by
+  a newer one, and popped screens unmount normally, so nothing extra was
+  needed to avoid wasted reloads — `MealSuggestionChatScreen`'s own
+  suggestion request never re-fires just from being popped back to, since
+  it isn't tied to a focus effect.
+- **Both `MealSuggestionChatScreen` and `AddToPlanScreen` gained an
+  explicit "Close" link** (top-right, same style as `PlanMyWeekScreen`'s
+  "Exit" link) — `navigation.navigate('Main')`, which in this app's flat
+  `RootStackParamList` jumps back to the already-mounted `Main` route,
+  discarding everything pushed after it (the suggestion chat and any
+  "Add to plan" screens) in one action, regardless of how many got pushed
+  in one session. Empirically, this lands on `MainTabs`' own default
+  initial tab (Planner), not whichever tab was last active before the
+  modal opened — a real, confirmed characteristic of navigating to an
+  already-mounted nested-navigator route with no explicit nested screen
+  named, not something this follow-up attempted to change.
+- **Planner: a slot already logged to the Tracker can no longer be
+  "Remove"d** — `PlannerScreen` now shows a green "✓ Tracked" badge in its
+  place once a filled slot's recipe has actually been logged via the
+  Tracker (matched by `recipeId`, same convention as the Tracker's own
+  `pendingPlannedMeals` logic), since removing a plan the user already
+  acted on doesn't reflect what happened. Only ever applies to *today's*
+  slots — logging is always "I ate this now," there's no way to log
+  against a future date, so a future day's plan is never marked tracked
+  regardless of what's been logged today.
 
 ## Onboarding notes
 

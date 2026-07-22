@@ -75,6 +75,13 @@ export type RootStackParamList = {
   PlannerSuggestionSheet: { plannedDate: string; mealSlot: MealType };
   PlanMyWeek: undefined;
   ShoppingList: undefined;
+  /** A pushed (not modal) screen — reachable from any suggestion card
+   * (Meal Suggestion Chat), letting the recipe be assigned directly to an
+   * upcoming slot of its own meal type. Always reached via `.push(...)`,
+   * not `.navigate(...)`, so repeated taps on different cards each get a
+   * correctly-scoped fresh instance rather than resurfacing a stale one
+   * still mounted earlier in the stack. */
+  AddToPlan: { recipeId: string };
 };
 
 export type OnboardingStackParamList = {
