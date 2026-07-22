@@ -26,9 +26,11 @@ const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
 const mockedGetFavoriteRecipeIds = getFavoriteRecipeIds as jest.Mock;
 const mockedSetRecipeFavorited = setRecipeFavorited as jest.Mock;
 
+const mockPush = jest.fn();
+
 function renderScreen(recipeId?: string) {
   const route = { key: 'RecipeDetail', name: 'RecipeDetail', params: recipeId ? { recipeId } : undefined };
-  return render(<RecipeDetailScreen route={route as never} navigation={{} as never} />);
+  return render(<RecipeDetailScreen route={route as never} navigation={{ push: mockPush } as never} />);
 }
 
 describe('RecipeDetailScreen', () => {
@@ -40,6 +42,7 @@ describe('RecipeDetailScreen', () => {
     mockedSetRecipeFavorited.mockResolvedValue(undefined);
     mockExplain.mockReset();
     mockExplain.mockRejectedValue(new Error('no network in tests'));
+    mockPush.mockClear();
   });
 
   it('shows a not-found state for an unknown recipe id', async () => {
@@ -134,5 +137,15 @@ describe('RecipeDetailScreen', () => {
 
     expect(mockedSetRecipeFavorited).toHaveBeenCalledWith({}, 'turkey-chili', false);
     expect(await screen.findByLabelText('Add to favorites')).toBeOnTheScreen();
+  });
+
+  it('pushes AddToPlan for this recipe when "+ Add to plan" is pressed', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue([]);
+    await renderScreen('turkey-chili');
+    await screen.findByText('Turkey Chili');
+
+    await fireEvent.press(screen.getByText('+ Add to plan'));
+
+    expect(mockPush).toHaveBeenCalledWith('AddToPlan', { recipeId: 'turkey-chili' });
   });
 });

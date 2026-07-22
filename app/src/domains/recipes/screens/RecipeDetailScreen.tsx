@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { database } from '../../../data';
 import { getActiveConditionIds } from '../../../data/activeConditions';
@@ -21,7 +21,7 @@ const recipeProvider = new SeedRecipeProvider();
 const explanationProvider = new RealExplanationProvider();
 const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
 
-export default function RecipeDetailScreen({ route }: Props) {
+export default function RecipeDetailScreen({ route, navigation }: Props) {
   const recipeId = route.params?.recipeId;
 
   const [recipe, setRecipe] = useState<Recipe | null>(null);
@@ -153,6 +153,14 @@ export default function RecipeDetailScreen({ route }: Props) {
         {recipe.mealType} · {recipe.servings} serving{recipe.servings === 1 ? '' : 's'}
       </Text>
 
+      <Pressable
+        style={styles.addToPlanButton}
+        onPress={() => navigation.push('AddToPlan', { recipeId: recipe.id })}
+        accessibilityRole="button"
+      >
+        <Text style={styles.addToPlanButtonText}>+ Add to plan</Text>
+      </Pressable>
+
       <Text style={styles.sectionHeading}>Ingredients</Text>
       {recipe.ingredients.map((ingredient) => (
         <Text key={`${ingredient.name}-${ingredient.unit}`} style={styles.listItem}>
@@ -204,6 +212,15 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '600', marginBottom: 4, flexShrink: 1 },
   description: { fontSize: 15, opacity: 0.8, marginBottom: 4 },
   meta: { fontSize: 13, opacity: 0.6, marginBottom: 16, textTransform: 'capitalize' },
+  addToPlanButton: {
+    backgroundColor: '#1B8A5A',
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    alignSelf: 'flex-start',
+    marginBottom: 4,
+  },
+  addToPlanButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   sectionHeading: { fontSize: 17, fontWeight: '600', marginTop: 16, marginBottom: 8 },
   listItem: { fontSize: 15, marginBottom: 4 },
   emptyState: { fontSize: 15, opacity: 0.7 },

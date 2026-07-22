@@ -269,6 +269,27 @@ describe('RootNavigator', () => {
     expect(await screen.findByText(/Add your conditions in Settings/)).toBeOnTheScreen();
   });
 
+  it('adds a recipe to plan from Recipe Detail via "+ Add to plan" (Phase 12 follow-up)', async () => {
+    const today = getPlannerWeekDates()[0];
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'grilled-salmon-quinoa-bowl' },
+    ]);
+    await render(<RootNavigator />);
+
+    await fireEvent.press(await screen.findByText('Grilled Salmon & Quinoa Bowl'));
+    await screen.findByText(/Grilled salmon/);
+
+    await fireEvent.press(screen.getByText('+ Add to plan'));
+
+    const tomorrowDate = new Date(getPlannerWeekDates()[1] + 'T00:00:00');
+    const tomorrowLabel = `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][tomorrowDate.getDay()]} ${tomorrowDate.getDate()}`;
+    await fireEvent.press(await screen.findByText(tomorrowLabel));
+
+    expect(mockedSetPlannedMeal).toHaveBeenCalledWith({}, getPlannerWeekDates()[1], 'dinner', 'grilled-salmon-quinoa-bowl');
+    // Popped back to Recipe Detail, not stuck on AddToPlan.
+    expect(await screen.findByText(/Grilled salmon/)).toBeOnTheScreen();
+  });
+
   it('browses from Cookbook -> RecipeList -> RecipeDetail (Phase 4 nested stack)', async () => {
     await render(<RootNavigator />);
     await screen.findByText(/Ready to plan the week ahead/);
