@@ -1,26 +1,20 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { database } from '../../../data';
 import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../data/favoriteRecipes';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
-import type { MealType, Recipe } from '../../../providers/RecipeProvider';
+import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
+import type { Recipe } from '../../../providers/RecipeProvider';
 import FavoriteToggle from '../components/FavoriteToggle';
+import MealTypeTabs, { type MealTypeTab } from '../components/MealTypeTabs';
 import type { CookbookStackScreenProps } from '../../../navigation/types';
 
 type Props = CookbookStackScreenProps<'CookbookHome'>;
 
-const recipeProvider = new SeedRecipeProvider();
-
-type MealTypeTab = 'all' | MealType;
-const TABS: [MealTypeTab, string][] = [
-  ['all', 'All'],
-  ['breakfast', 'Breakfast'],
-  ['lunch', 'Lunch'],
-  ['dinner', 'Dinner'],
-  ['snack', 'Snack'],
-];
+const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
 
 /**
  * Phase 11 — real favorited recipes, replacing the Phase 4 placeholder
@@ -72,19 +66,7 @@ export default function CookbookScreen({ navigation }: Props) {
         <Text style={styles.body}>No favorites yet — heart a recipe anywhere in the app to save it here.</Text>
       )}
 
-      {favorites.length > 0 && (
-        <View style={styles.tabRow}>
-          {TABS.map(([value, label]) => (
-            <Pressable
-              key={value}
-              style={[styles.tab, tab === value && styles.tabActive]}
-              onPress={() => setTab(value)}
-            >
-              <Text style={[styles.tabText, tab === value && styles.tabTextActive]}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
+      {favorites.length > 0 && <MealTypeTabs value={tab} onChange={setTab} />}
 
       {favorites.length > 0 && visibleFavorites.length === 0 && (
         <Text style={styles.body}>No favorited {tab} recipes yet.</Text>
@@ -115,6 +97,9 @@ export default function CookbookScreen({ navigation }: Props) {
       <Text style={styles.sectionHeading}>Find recipes to add</Text>
 
       <Pressable style={styles.optionCard} onPress={() => navigation.navigate('RecipeList')}>
+        <View style={styles.optionIconWrap}>
+          <Ionicons name="compass-outline" size={22} color="#1B8A5A" />
+        </View>
         <View style={styles.optionTextBlock}>
           <Text style={styles.optionTitle}>Browse recipes</Text>
           <Text style={styles.optionDescription}>Search the full recipe corpus and heart any you like.</Text>
@@ -123,6 +108,9 @@ export default function CookbookScreen({ navigation }: Props) {
       </Pressable>
 
       <Pressable style={styles.optionCard} onPress={() => navigation.navigate('MealSuggestionChat')}>
+        <View style={styles.optionIconWrap}>
+          <Ionicons name="sparkles-outline" size={22} color="#1B8A5A" />
+        </View>
         <View style={styles.optionTextBlock}>
           <Text style={styles.optionTitle}>Ask for a suggestion</Text>
           <Text style={styles.optionDescription}>Describe what you're craving and get a personalized pick.</Text>
@@ -137,19 +125,6 @@ const styles = StyleSheet.create({
   container: { flexGrow: 1, padding: 24, gap: 8, backgroundColor: '#FEFBE8' },
   title: { fontSize: 22, fontWeight: '600', marginBottom: 8 },
   body: { fontSize: 15, opacity: 0.7, marginBottom: 16 },
-  tabRow: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 999,
-    borderWidth: 0.5,
-    borderColor: '#E5E7EB',
-    padding: 3,
-    marginBottom: 12,
-  },
-  tab: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
-  tabActive: { backgroundColor: '#2FA84F' },
-  tabText: { fontSize: 12, fontWeight: '600', color: '#6B7280' },
-  tabTextActive: { color: '#FFFFFF' },
   recipeRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -179,6 +154,15 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
     marginTop: 8,
+  },
+  optionIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#EAF7EF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
   },
   optionTextBlock: { flex: 1, paddingRight: 8 },
   optionTitle: { fontSize: 15, fontWeight: '600', color: '#1B8A5A' },

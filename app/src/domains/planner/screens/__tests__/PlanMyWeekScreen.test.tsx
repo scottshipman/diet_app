@@ -8,7 +8,16 @@ import { getPlannerWeekDates } from '../../../../data/plannedMeals';
  * functions mocked. `getPlannerWeekDates`/`getFatigueLookbackStartDate`
  * (pure date math) stay real via the requireActual spread, same partial-
  * mock convention as PlannerScreen.test.tsx.
+ *
+ * `allRecipes` (the screen's real corpus, hand-authored + ~1,072 ingested
+ * MyPlate recipes) is pinned back down to just the 15 hand-authored ones
+ * for this file — several tests below depend on that corpus's exact,
+ * well-known composition (e.g. "snack has zero candidates"), which the
+ * much larger real corpus no longer satisfies.
  */
+jest.mock('../../../../providers/mock/allRecipes', () => ({
+  ALL_RECIPES: jest.requireActual('../../../../providers/mock/recipes').SEED_RECIPES,
+}));
 jest.mock('../../../../data', () => ({ database: {} }));
 jest.mock('../../../../data/activeConditions');
 jest.mock('../../../../data/foodPreferences');

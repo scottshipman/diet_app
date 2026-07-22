@@ -24,13 +24,14 @@ import type { ConditionId } from '../../../engine/types';
 import { conditions as conditionCatalog, symptomLibrary } from '../../../content';
 import type { MainTabScreenProps } from '../../../navigation/types';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { Recipe } from '../../../providers/RecipeProvider';
 import { RealExplanationProvider } from '../../../providers/real/RealExplanationProvider';
 import RedFlagBanner from '../components/RedFlagBanner';
 import TrackerSummaryPanel from '../components/TrackerSummaryPanel';
 
 const explanationProvider = new RealExplanationProvider();
-const recipeProvider = new SeedRecipeProvider();
+const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
 
 type Props = MainTabScreenProps<'Tracker'>;
 

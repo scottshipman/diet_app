@@ -6,13 +6,15 @@ import { database } from '../../../data';
 import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../data/favoriteRecipes';
 import { setPlannedMeal } from '../../../data/plannedMeals';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { RecipeSummary } from '../../../providers/RecipeProvider';
 import FavoriteToggle from '../components/FavoriteToggle';
+import MealTypeTabs, { type MealTypeTab } from '../components/MealTypeTabs';
 import type { CookbookStackScreenProps } from '../../../navigation/types';
 
 type Props = CookbookStackScreenProps<'RecipeList'>;
 
-const recipeProvider = new SeedRecipeProvider();
+const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
 
 /**
  * Full recipe corpus browse/search (Phase 4). Phase 11 adds two things
@@ -20,6 +22,12 @@ const recipeProvider = new SeedRecipeProvider();
  * row, and an optional `pickMode` (set only when reached via the Planner
  * suggestion sheet's "search directly" path) that redirects row selection
  * to filling that planner slot instead of opening Recipe Detail.
+ *
+ * An All/Breakfast/Lunch/Dinner/Snack tab filter (owner-requested
+ * follow-up) reuses `MealTypeTabs` — the exact same control Cookbook's
+ * favorites list already uses — applied client-side on top of the search
+ * results, same "no new data model" reasoning as the favorites-list filter
+ * it's shared with.
  *
  * A follow-up adds "+ Add to plan" to every row too, for consistency with
  * Recipe Detail/Meal Suggestion Chat's identical button — hidden in
@@ -37,6 +45,7 @@ export default function RecipeListScreen({ navigation, route }: Props) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<RecipeSummary[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [tab, setTab] = useState<MealTypeTab>('all');
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +88,8 @@ export default function RecipeListScreen({ navigation, route }: Props) {
     navigation.navigate('RecipeDetail', { recipeId });
   }
 
+  const visibleResults = tab === 'all' ? results : results.filter((recipe) => recipe.mealType === tab);
+
   return (
     <View style={styles.container}>
       <TextInput
@@ -88,8 +99,9 @@ export default function RecipeListScreen({ navigation, route }: Props) {
         onChangeText={setQuery}
         accessibilityLabel="Search recipes"
       />
+      <MealTypeTabs value={tab} onChange={setTab} />
       <FlatList
-        data={results}
+        data={visibleResults}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <View style={styles.row}>

@@ -119,4 +119,30 @@ describe('RecipeListScreen', () => {
 
     expect(screen.queryByText('+ Add to plan')).toBeNull();
   });
+
+  it('filters the recipe list by meal-type tab', async () => {
+    const navigation = makeNavigation();
+    await render(<RecipeListScreen navigation={navigation as never} route={{} as never} />);
+    await screen.findByText('Turkey Chili');
+    expect(screen.getByText('Overnight Oats with Berries & Walnuts')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByText('Breakfast'));
+
+    expect(screen.getByText('Overnight Oats with Berries & Walnuts')).toBeOnTheScreen();
+    expect(screen.queryByText('Turkey Chili')).toBeNull();
+
+    await fireEvent.press(screen.getByText('All'));
+    expect(screen.getByText('Turkey Chili')).toBeOnTheScreen();
+  });
+
+  it('combines the meal-type tab with the search query', async () => {
+    const navigation = makeNavigation();
+    await render(<RecipeListScreen navigation={navigation as never} route={{} as never} />);
+    await screen.findByText('Turkey Chili');
+
+    await fireEvent.changeText(screen.getByLabelText('Search recipes'), 'Turkey Chili');
+    await fireEvent.press(screen.getByText('Breakfast'));
+
+    expect(await screen.findByText('No recipes match your search.')).toBeOnTheScreen();
+  });
 });

@@ -15,13 +15,14 @@ import type { ConditionId, FitStatus } from '../../../engine/types';
 import FavoriteToggle from '../../recipes/components/FavoriteToggle';
 import type { MealSuggestionPick, SuggestionCandidate } from '../../../providers/MealSuggestionProvider';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { Recipe } from '../../../providers/RecipeProvider';
 import { RealMealSuggestionProvider } from '../../../providers/real/RealMealSuggestionProvider';
 import type { RootStackScreenProps } from '../../../navigation/types';
 
 type Props = RootStackScreenProps<'PlannerSuggestionSheet'>;
 
-const recipeProvider = new SeedRecipeProvider();
+const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
 const suggestionProvider = new RealMealSuggestionProvider();
 const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
 

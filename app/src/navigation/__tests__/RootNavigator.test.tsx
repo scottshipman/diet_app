@@ -71,6 +71,17 @@ jest.mock('../../providers/real/RealMealSuggestionProvider', () => ({
     }
   },
 }));
+// AddLogEntryScreen instantiates this at module scope (swapped in from
+// MockNutrientDataProvider 2026-07-22, once the backend's live USDA
+// routes/Cognito/secret were confirmed deployed) — same reasoning as
+// RealExplanationProvider above. Delegates to the real
+// MockNutrientDataProvider/its 12-food fixture list (incl. "Banana, 1
+// medium", used below) so the manual food-entry flow keeps exercising
+// real UI wiring without a live network call.
+jest.mock('../../providers/real/RealNutrientDataProvider', () => ({
+  RealNutrientDataProvider: jest.requireActual('../../providers/mock/MockNutrientDataProvider')
+    .MockNutrientDataProvider,
+}));
 
 import { getActiveConditionIds } from '../../data/activeConditions';
 import { hasCompletedOnboarding } from '../../data/onboardingStatus';

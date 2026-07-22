@@ -4,7 +4,16 @@ import MealSuggestionChatScreen from '../MealSuggestionChatScreen';
 /**
  * Same jest-expo WatermelonDB-mocking need as RecipeDetailScreen.test.tsx
  * — see app/README.md "Testing".
+ *
+ * `allRecipes` (the screen's real corpus, hand-authored + ~1,072 ingested
+ * MyPlate recipes) is pinned back down to just the 15 hand-authored ones
+ * for this file — the "no candidates" test below depends on that corpus's
+ * exact, well-known composition, which the much larger real corpus no
+ * longer satisfies.
  */
+jest.mock('../../../../providers/mock/allRecipes', () => ({
+  ALL_RECIPES: jest.requireActual('../../../../providers/mock/recipes').SEED_RECIPES,
+}));
 jest.mock('../../../../data', () => ({ database: {} }));
 jest.mock('../../../../data/activeConditions');
 jest.mock('../../../../data/foodPreferences');

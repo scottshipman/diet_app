@@ -8,10 +8,11 @@ import { clearAllChecks, getCheckedItemKeys, setItemChecked } from '../../../dat
 import { buildShoppingList, GROCERY_CATEGORY_LABEL } from '../../../engine/shoppingList';
 import type { ShoppingListGroup, ShoppingListItem } from '../../../engine/shoppingList';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { Recipe } from '../../../providers/RecipeProvider';
 import ShoppingListCheckbox from '../components/ShoppingListCheckbox';
 
-const recipeProvider = new SeedRecipeProvider();
+const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
 
 /**
  * The design guide's §1.2 "Generate shopping list" action (Phase 12) — a

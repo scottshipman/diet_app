@@ -8,7 +8,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
  * src/data/migrations.ts) instead of editing existing table shapes in place.
  */
 export const schema = appSchema({
-  version: 5,
+  version: 6,
   tables: [
     // Reference/catalog tables mirroring the bundled condition-rules and
     // symptom-nutrient JSON (src/content) into queryable local rows.
@@ -68,28 +68,6 @@ export const schema = appSchema({
         { name: 'nutrient_snapshot_json', type: 'string' },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },
-      ],
-    }),
-
-    // Provider-shaped cache tables (Phase 4/6). Kept as JSON blobs because the
-    // real RecipeProvider/NutrientDataProvider payload shapes aren't finalized
-    // yet — avoids a second schema migration once they are.
-    tableSchema({
-      name: 'recipes_cache',
-      columns: [
-        { name: 'external_id', type: 'string', isIndexed: true },
-        { name: 'name', type: 'string' },
-        { name: 'data_json', type: 'string' },
-        { name: 'cached_at', type: 'number' },
-      ],
-    }),
-    tableSchema({
-      name: 'nutrient_cache',
-      columns: [
-        { name: 'fdc_id', type: 'string', isIndexed: true },
-        { name: 'description', type: 'string' },
-        { name: 'data_json', type: 'string' },
-        { name: 'cached_at', type: 'number' },
       ],
     }),
 

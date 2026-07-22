@@ -3,13 +3,25 @@ import AddLogEntryScreen from '../AddLogEntryScreen';
 
 /**
  * AddLogEntryScreen writes via data/foodLog (the real WatermelonDB
- * singleton, mocked here) but reads food/recipe content from the Phase 3/4
- * mock providers directly — those don't touch WatermelonDB at all, so they
- * run for real in this test, same as RecipeListScreen.test.tsx does for
+ * singleton, mocked here) but reads recipe content from the Phase 4 mock
+ * provider directly — that doesn't touch WatermelonDB at all, so it runs
+ * for real in this test, same as RecipeListScreen.test.tsx does for
  * SeedRecipeProvider.
+ *
+ * The screen's food search now goes through `RealNutrientDataProvider`
+ * (swapped in from the mock 2026-07-22 — see app/README.md "Tracker
+ * notes"), which imports config.ts's app.json-backed `appConfig` at
+ * module scope and would throw in this test environment. Mocked here to
+ * delegate to the real `MockNutrientDataProvider`/its 12-food fixture
+ * list instead — same fixtures this file's tests were already written
+ * against, just reached through the real (now network-backed) class name.
  */
 jest.mock('../../../../data', () => ({ database: {} }));
 jest.mock('../../../../data/foodLog');
+jest.mock('../../../../providers/real/RealNutrientDataProvider', () => ({
+  RealNutrientDataProvider: jest.requireActual('../../../../providers/mock/MockNutrientDataProvider')
+    .MockNutrientDataProvider,
+}));
 
 import { logManualFoodEntry, logRecipeEntry } from '../../../../data/foodLog';
 

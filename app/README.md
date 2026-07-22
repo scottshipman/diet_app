@@ -218,10 +218,15 @@ output appears with no code changes on that end.
 - `food_log.nutrient_snapshot_json` freezes the nutrient profile at log
   time, deliberately, so a later USDA data refresh can't retroactively
   change a day's historical totals.
-- `recipes_cache` / `nutrient_cache` store their payload as a `data_json`
-  blob rather than individual columns — the real `RecipeProvider` /
-  `NutrientDataProvider` shapes aren't finalized until Phase 4/6, and a
-  blob avoids a second migration once they are.
+- `recipes_cache` / `nutrient_cache` — **removed in schema v6 (2026-07-22)**.
+  Both were speculative Phase 4/6 scaffolding for caching provider results
+  as a `data_json` blob, but neither `RecipeProvider` (recipes ship as a
+  bundled generated file — see "MyPlate ingestion notes") nor
+  `NutrientDataProvider` (its real implementation calls the backend live,
+  no client-side cache — see backend/README.md "USDA snapshot ingestion")
+  ended up needing a client-side cache table at all. Confirmed zero reads/
+  writes anywhere before dropping them (`src/data/migrations.ts`'s v6
+  migration, `unsafeExecuteSql('DROP TABLE IF EXISTS ...')`).
 - `notification_preferences` is a **singleton table** — at most one row,
   ever. No `isActive`/`userId` discriminator column, because there's
   exactly one user per on-device database (no accounts, per the
@@ -395,14 +400,17 @@ output appears with no code changes on that end.
   always-on "N/7 days tracked" consistency stat is computed over this same
   rolling window regardless of which toggle (Day/Week) is selected,
   matching the design guide's own mockup.
-- **Manual entry is restricted to the mock `NutrientDataProvider`'s
-  12-food catalog**, not free-text. A free-text entry would still need
-  *some* `NutrientProfile` to satisfy `food_log`'s schema — almost
-  certainly all-zero — which would silently understate that day's/week's
-  totals against a real ceiling rule (e.g. logging an unlisted
-  high-sodium food as "0mg sodium" could hide a genuine CKD conflict).
-  This follows the same "no silent guessing on safety-relevant numbers"
-  precedent as Phase 3's `requires_data` rules (see "Engine notes").
+- **Manual entry is restricted to whatever `NutrientDataProvider` search
+  actually returns**, not free-text (at the time this decision was made,
+  that meant the mock's 12-food catalog; since 2026-07-22 it's real USDA
+  Branded Foods search via `RealNutrientDataProvider` — see "Phase 6
+  notes"). A free-text entry would still need *some* `NutrientProfile` to
+  satisfy `food_log`'s schema — almost certainly all-zero — which would
+  silently understate that day's/week's totals against a real ceiling
+  rule (e.g. logging an unlisted high-sodium food as "0mg sodium" could
+  hide a genuine CKD conflict). This follows the same "no silent guessing
+  on safety-relevant numbers" precedent as Phase 3's `requires_data` rules
+  (see "Engine notes").
   `AddLogEntryScreen`'s Food/Recipe segmented control is the only
   logging entry point built this phase — the design guide's other two
   (§1.3: one-tap "I ate this" from a planned meal, and from a meal-check-
@@ -978,13 +986,26 @@ first draft assumed (~200 characters) — both definitions were shortened to
 fit rather than switching to the STANDARD tier, which requires cross-region
 inference and would have added complexity not otherwise needed here.
 
-**Not wired in as the app's default provider yet** — `AddLogEntryScreen.tsx`
-still instantiates `MockNutrientDataProvider`, unchanged. The implementation
-plan is explicit that this swap needs a separate owner confirmation, and
-real USDA search results (much larger, inconsistent capitalization/naming,
-some sparse nutrient panels even within Branded Foods) are enough of a UX
-change from the curated 12-food mock catalog that this deserves its own
-product decision, not a silent flip.
+**Wired in as the app's default provider 2026-07-22** — `AddLogEntryScreen.tsx`
+now instantiates `RealNutrientDataProvider`, once the owner confirmed the
+backend was actually deployed (all 4 CDK stacks `*_COMPLETE` in the real
+AWS account) and the USDA key was genuinely loaded (not the CDK
+"REPLACE_ME" placeholder — confirmed via the secret's `LastChangedDate`
+sitting well after its `CreatedDate`, without ever reading the key's real
+value). Verified live end-to-end before the swap was trusted: a throwaway
+script replaying `cognitoCredentials`/`signedFetch`'s exact logic hit the
+real Cognito Identity Pool and API — real `GetId` → real
+`GetCredentialsForIdentity` → real SigV4-signed `/usda/search?query=cheerios`
+(13+ real Branded Foods matches) and `/usda/food/{fdcId}` (a full, real
+nutrient profile), both 200s. Real USDA search results are much larger and
+less curated than the old 12-food mock catalog (inconsistent
+capitalization/naming, occasional sparse nutrient panels even within
+Branded Foods) — a real UX shift, not just a data-source swap, worth
+knowing if search results look messier than the old fixed list did.
+Screen-level tests (`AddLogEntryScreen.test.tsx`, `RootNavigator.test.tsx`)
+mock `RealNutrientDataProvider` by delegating to the real
+`MockNutrientDataProvider` class, so they keep exercising the same UI
+wiring/fixtures without a live network call.
 
 **Verification performed** (all without ever printing the real USDA key
 value in any command output):
@@ -1136,6 +1157,29 @@ The two accelerants Phase 11 split off — "Plan my week" rapid-fire mode and "G
 **`ShoppingListScreen` is a regular pushed screen, not a modal** — unlike `PlanMyWeekScreen` (a root-level modal, same tier as `PlannerSuggestionSheet`, since it's the same kind of quick in-and-out flow just batched). Checking items off while actually shopping is a longer-dwell interaction, not a quick accept/dismiss action, so it gets its own back-navigable screen instead.
 
 **Two new CTAs on `PlannerScreen`**, in a row below the day-strip and above the empty-week banner: "Plan my week" (always visible, primary filled button) and "Shopping list" (gated on `entriesByKey.size > 0` — any slot filled anywhere in the visible week, not just the selected day — outline/accent button matching `CookbookScreen`'s `optionCard` treatment). Both read from the same whole-week `entriesByKey` map `PlannerScreen` already loads for its own grid, no new data fetch.
+
+## MyPlate ingestion notes
+
+The recipe corpus (`SEED_RECIPES`, 15 hand-authored) is now supplemented with ~1,072 real recipes ingested from `myplate.food` — the app's real screens use `providers/mock/allRecipes.ts`'s `ALL_RECIPES = [...SEED_RECIPES, ...INGESTED_RECIPES]`, not `SEED_RECIPES` alone. This directly answers the PRD's §4 "MyPlate Kitchen/Nutrition.gov bulk-access terms unconfirmed" open risk, though not quite the way that risk was originally framed — see provenance below.
+
+**Provenance.** `myplate.gov` (USDA's official site) was retired January 7, 2026. `myplate.food` is an independent, unofficial third party (Reindex Ventures LLC — confirmed via the site's own Organization JSON-LD) that preserved USDA's 1,072 MyPlate Kitchen recipes afterward. Each recipe page's own schema.org Recipe JSON-LD carries `"license": "https://creativecommons.org/publicdomain/mark/1.0/"` and `"isBasedOn"` pointing back to the original `myplate.gov` URL — an explicit public-domain mark, not just an inference. `robots.txt` explicitly allows crawling (including `ClaudeBot`/`anthropic-ai` by name). Accepted residual risk, not mitigated further: the host itself is independent with no SLA or guaranteed longevity — mitigated the same way the USDA nutrient snapshot is, by ingesting once into a bundled artifact rather than depending on the source staying up at runtime.
+
+**Source data, once resolved.** No confirmed public JSON API existed (two guessed endpoint paths 404'd), but every recipe page embeds two clean, structured JSON blocks server-side: a `<script id="recipe-data">` blob (ingredients as `{text, note}`, a fully-typed `nutrition[]` array keyed by stable names like `total_calories`/`vitamin_b12`, servings/yield) and a schema.org `Recipe` JSON-LD block (`recipeCategory`, `recipeInstructions[].text`, license, source URL). `app/scripts/ingestMyPlateRecipes.ts` extracts both directly — no HTML/DOM parsing library needed, no fragile CSS-selector scraping.
+
+**Data mapping (`providers/mock/myPlateIngestion.ts`).** `buildNutrientProfileFromMyPlate` maps MyPlate's `nutrition[].key` onto `NutrientProfile` fields via `myPlateNutrientMap.ts` — the mapping turned out to cover almost every field this app needs directly (including a full vitamin/mineral panel, not just an FDA-label subset), with omega-3 summed from three separate EPA/DHA/ALA entries same as the USDA snapshot builder does. `transFatG`/`biotinMcg` aren't in MyPlate's data at all and default to 0, same posture as the USDA pipeline's biotin omission. `inferBooleanIngredientFlags` ports the same dye/preservative/alcohol keyword lists `backend/src/services/ingredientFlags.ts` uses (duplicated, not cross-imported — `app`/`backend` are separate workspaces with no existing dependency between them).
+
+**Fields MyPlate provides natively vs. inferred:**
+- `mealType`, `dietaryPatterns`, `allergens`, `timeBand`, `equipment` — **none of these exist in MyPlate's data at all.** All five are inferred heuristically:
+  - `mealType`: from the JSON-LD `recipeCategory` (observed values include "Main dish", "Salad", "Soup", "Bread" — no exhaustive list was enumerated before the real ingestion ran), backstopped by a title-keyword check for breakfast; unrecognized categories default to `dinner`. Real run distribution: 439 dinner / 432 lunch / 122 snack / 79 breakfast across 1,072 recipes — not degenerate, but approximate by construction.
+  - `dietaryPatterns`/`allergens`: **owner-confirmed (2026-07-22) to be trusted at the same level as the 15 hand-authored recipes** for `mealSuggestionFilter.ts`'s hard-exclude logic — no separate gating tier for the ingested corpus. Keyword-heuristic inference (same style as `ingredientFlags.ts`), with the explicitly accepted tradeoff that a missed keyword (an uncommon ingredient name not in the list) could let a real allergen through undetected. Keep the keyword lists easy to extend as gaps are found in real use, same posture that file already documents.
+  - `timeBand`/`equipment`: rougher heuristic (instruction step count, cooking-verb keyword scan) — acceptable because `mealSuggestionFilter.ts` never hard-excludes on either, only passes them to the LLM as soft context.
+- Everything else (`name`, `description`, `servings`, `instructions`, `ingredients`, full nutrition) comes directly from MyPlate's own structured data, not inferred.
+
+**Ingredient-line parsing.** `parseIngredientLine` splits `"1 can (10.75 ounces) reduced-sodium cream of chicken soup"`-style lines into `{name, quantity, unit, category}` via a leading-quantity regex (handles integers, simple fractions, mixed numbers) plus a unit-word lookup, dropping parenthetical descriptors — same "no secondary unit conversion field" precedent Phase 12 established. A line with no recognizable leading quantity keeps the full original text as `name` with `quantity: 1, unit: 'item'` rather than being dropped. Grocery-category inference is a first-match keyword scan (`CATEGORY_KEYWORDS`) — a known, accepted limitation: e.g. "cream of chicken soup" lands on `protein` (via "chicken") rather than the arguably-more-intuitive `pantry`, since category lists are checked in a fixed order and the scan doesn't understand compound-food semantics.
+
+**Regenerating the corpus.** `npm run ingest:myplate --workspace app` (optionally `-- --limit N` for a quick sample) re-fetches all 1,072 pages and regenerates `providers/mock/ingestedRecipes.ts` in full — a generated file, not hand-edited, same "build artifact" posture as the USDA nutrient `.sqlite` snapshot. No scheduled/automated refresh; re-run by hand if `myplate.food`'s content changes.
+
+**Test-suite impact.** `SeedRecipeProvider`'s constructor already accepted an injectable `Recipe[]` array before this change, so no new provider class was needed — the 11 real screens that previously did `new SeedRecipeProvider()` now do `new SeedRecipeProvider(ALL_RECIPES)`, while `SeedRecipeProvider`'s own default parameter (and every test that constructs it with no args, or imports `SEED_RECIPES` directly) is untouched. Two screen-level tests (`PlanMyWeekScreen.test.tsx`'s "no snack candidates" case, `MealSuggestionChatScreen.test.tsx`'s "no candidates match preferences" case) depended on the *old, small* corpus's exact composition rather than on `SeedRecipeProvider`'s default — both now `jest.mock` the `allRecipes` module back down to `SEED_RECIPES` for just those two files, preserving the original deterministic scenarios instead of trying to construct an equivalent "zero candidates" case against a 1,087-recipe corpus.
 
 ## Running
 

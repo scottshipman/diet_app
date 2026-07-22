@@ -5,6 +5,7 @@ import { database } from '../../../data';
 import { getActiveConditionIds } from '../../../data/activeConditions';
 import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../data/favoriteRecipes';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { Recipe } from '../../../providers/RecipeProvider';
 import { RealExplanationProvider } from '../../../providers/real/RealExplanationProvider';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
@@ -17,7 +18,7 @@ import type { RootStackScreenProps } from '../../../navigation/types';
 
 type Props = RootStackScreenProps<'RecipeDetail'>;
 
-const recipeProvider = new SeedRecipeProvider();
+const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
 const explanationProvider = new RealExplanationProvider();
 const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
 

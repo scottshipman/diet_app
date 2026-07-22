@@ -1,10 +1,18 @@
-import { createTable, schemaMigrations } from '@nozbe/watermelondb/Schema/migrations';
+import { createTable, schemaMigrations, unsafeExecuteSql } from '@nozbe/watermelondb/Schema/migrations';
 
 /**
  * v1 -> v2 (Phase 2): adds notification_preferences.
  * v2 -> v3 (Phase 2): adds food_preferences.
  * v3 -> v4 (Phase 11): adds planned_meals and favorite_recipes.
  * v4 -> v5 (Phase 12): adds shopping_list_checks.
+ * v5 -> v6 (2026-07-22): drops recipes_cache and nutrient_cache — both
+ * were schema-only scaffolding present since v1 (Phase 4/6, created
+ * directly by the original schema, not by a migration), never read or
+ * written by any code (confirmed via a full-repo grep before removal;
+ * see app/README.md "Schema notes"). `IF EXISTS` is just a defensive
+ * no-op guard — migrations never run for a brand-new install anyway
+ * (WatermelonDB builds straight from the current schema.ts in that
+ * case), only for a device upgrading from an existing v1-v5 database.
  * See schema.ts for all table shapes. Add further migration entries
  * here — not a schema.ts edit in place — for any future released
  * table-shape change.
@@ -77,6 +85,13 @@ export const migrations = schemaMigrations({
             { name: 'created_at', type: 'number' },
           ],
         }),
+      ],
+    },
+    {
+      toVersion: 6,
+      steps: [
+        unsafeExecuteSql('DROP TABLE IF EXISTS recipes_cache;'),
+        unsafeExecuteSql('DROP TABLE IF EXISTS nutrient_cache;'),
       ],
     },
   ],

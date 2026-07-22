@@ -11,12 +11,13 @@ import { evaluateNutrientProfile } from '../../../engine/evaluator';
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
 import type { ConditionId, FitStatus } from '../../../engine/types';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { MealType, Recipe } from '../../../providers/RecipeProvider';
 import type { MainTabScreenProps } from '../../../navigation/types';
 
 type Props = MainTabScreenProps<'Planner'>;
 
-const recipeProvider = new SeedRecipeProvider();
+const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
 const MEAL_SLOTS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 const WEEKDAY_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 

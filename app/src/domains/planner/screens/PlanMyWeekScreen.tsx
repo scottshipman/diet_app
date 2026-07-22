@@ -18,12 +18,13 @@ import { computeFatigueAdjustedWeights, SmoothWeightedRoundRobin } from '../../.
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
 import type { ConditionId, FitStatus } from '../../../engine/types';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { MealType, Recipe } from '../../../providers/RecipeProvider';
 import type { RootStackScreenProps } from '../../../navigation/types';
 
 type Props = RootStackScreenProps<'PlanMyWeek'>;
 
-const recipeProvider = new SeedRecipeProvider();
+const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
 const MEAL_SLOTS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 
 interface QueueSlot {

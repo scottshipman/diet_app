@@ -3,16 +3,17 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 
 import { database } from '../../../data';
 import { logManualFoodEntry, logRecipeEntry } from '../../../data/foodLog';
-import { MockNutrientDataProvider } from '../../../providers/mock/MockNutrientDataProvider';
+import { RealNutrientDataProvider } from '../../../providers/real/RealNutrientDataProvider';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { FoodSummary, FoodWithNutrients } from '../../../providers/NutrientDataProvider';
 import type { MealType, Recipe, RecipeSummary } from '../../../providers/RecipeProvider';
 import type { RootStackScreenProps } from '../../../navigation/types';
 
 type Props = RootStackScreenProps<'AddLogEntry'>;
 
-const nutrientProvider = new MockNutrientDataProvider();
-const recipeProvider = new SeedRecipeProvider();
+const nutrientProvider = new RealNutrientDataProvider();
+const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
 
 const MEAL_SLOTS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 type Source = 'food' | 'recipe';
@@ -20,12 +21,14 @@ type Source = 'food' | 'recipe';
 /**
  * Manual entry + recipe-based (portion-scaled) logging (Phase 5's AC).
  * Root-level screen, same navigation pattern as RecipeDetail — see
- * navigation/types.ts. Manual entry is restricted to the mock
- * `NutrientDataProvider`'s 12-food catalog (the owner's decision, 2026-07-
- * 19): every logged entry gets a real, evaluable nutrient profile rather
- * than a fabricated zero-nutrient placeholder for free-text food, which
- * would silently understate a day's totals against a real ceiling rule —
- * see app/README.md "Tracker notes".
+ * navigation/types.ts. Manual entry now searches real USDA FoodData
+ * Central Branded Foods via `RealNutrientDataProvider` (swapped in
+ * 2026-07-22, once the backend's live USDA routes/Cognito/secret were
+ * confirmed actually deployed — see app/README.md "Tracker notes"),
+ * replacing the mock's fixed 12-food catalog. Every logged entry still
+ * gets a real, evaluable nutrient profile rather than a fabricated
+ * zero-nutrient placeholder for free-text food, which would silently
+ * understate a day's totals against a real ceiling rule.
  */
 export default function AddLogEntryScreen({ navigation }: Props) {
   const [source, setSource] = useState<Source>('food');

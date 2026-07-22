@@ -5,12 +5,13 @@ import { StackActions } from '@react-navigation/native';
 import { database } from '../../../data';
 import { getPlannedMealsForDates, getPlannerWeekDates, setPlannedMeal } from '../../../data/plannedMeals';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
+import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { Recipe } from '../../../providers/RecipeProvider';
 import type { RootStackScreenProps } from '../../../navigation/types';
 
 type Props = RootStackScreenProps<'AddToPlan'>;
 
-const recipeProvider = new SeedRecipeProvider();
+const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
 const WEEKDAY_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function dayLabel(dateKey: string): { weekday: string; day: string } {

@@ -29,8 +29,6 @@ describe('WatermelonDB schema', () => {
       'user_conditions',
       'user_symptoms',
       'food_log',
-      'recipes_cache',
-      'nutrient_cache',
     ];
 
     for (const tableName of tableNames) {

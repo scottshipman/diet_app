@@ -21,6 +21,24 @@ describe('SeedRecipeProvider', () => {
     expect(results.map((r) => r.id)).toContain('grilled-salmon-quinoa-bowl');
   });
 
+  it('matches on an ingredient name not present in the recipe name or description', async () => {
+    const provider = new SeedRecipeProvider();
+    // "Grilled Salmon & Quinoa Bowl" / "Grilled salmon over quinoa with
+    // steamed broccoli and lemon." — "olive oil" only appears as an
+    // ingredient line.
+    const results = await provider.searchRecipes('olive oil');
+    expect(results.map((r) => r.id)).toContain('grilled-salmon-quinoa-bowl');
+  });
+
+  it('matches on a description word not present in the recipe name or any ingredient', async () => {
+    const provider = new SeedRecipeProvider();
+    // "Whole Wheat Pasta with Marinara" — "jarred" only appears in the
+    // description ("a jarred marinara sauce"), not the name or the
+    // "marinara sauce" ingredient line.
+    const results = await provider.searchRecipes('jarred');
+    expect(results.map((r) => r.id)).toContain('whole-wheat-pasta-marinara');
+  });
+
   it('returns null for an unknown recipe id', async () => {
     const provider = new SeedRecipeProvider();
     expect(await provider.getRecipe('not-a-real-recipe')).toBeNull();
