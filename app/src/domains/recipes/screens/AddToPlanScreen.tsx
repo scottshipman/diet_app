@@ -113,8 +113,8 @@ export default function AddToPlanScreen({ navigation, route }: Props) {
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.topRow}>
-          <Pressable onPress={handleClose} accessibilityRole="button">
-            <Text style={styles.closeLink}>Close</Text>
+          <Pressable onPress={handleClose} accessibilityRole="button" style={styles.closeButton}>
+            <Text style={styles.closeButtonText}>Close</Text>
           </Pressable>
         </View>
 
@@ -155,7 +155,15 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 20 },
   topRow: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 8 },
-  closeLink: { fontSize: 14, fontWeight: '600', color: '#6B7280' },
+  closeButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#1B8A5A',
+  },
+  closeButtonText: { fontSize: 13, fontWeight: '700', color: '#1B8A5A' },
   spinner: { marginTop: 24 },
   emptyState: { fontSize: 15, opacity: 0.7 },
   title: { fontSize: 18, fontWeight: '600', color: '#1F2937', marginBottom: 2 },

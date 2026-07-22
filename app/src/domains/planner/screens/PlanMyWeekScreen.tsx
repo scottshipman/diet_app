@@ -206,8 +206,8 @@ export default function PlanMyWeekScreen({ navigation }: Props) {
           <Text style={styles.progressText}>
             Slot {phase.index + 1} of {phase.queue.length}
           </Text>
-          <Pressable onPress={() => navigation.goBack()} accessibilityRole="button">
-            <Text style={styles.exitLink}>Exit</Text>
+          <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" style={styles.exitButton}>
+            <Text style={styles.exitButtonText}>Exit</Text>
           </Pressable>
         </View>
 
@@ -249,7 +249,15 @@ const styles = StyleSheet.create({
   content: { padding: 20 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   progressText: { fontSize: 13, fontWeight: '600', color: '#6B7280' },
-  exitLink: { fontSize: 14, fontWeight: '600', color: '#6B7280' },
+  exitButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#1B8A5A',
+  },
+  exitButtonText: { fontSize: 13, fontWeight: '700', color: '#1B8A5A' },
   mealSlotLabel: { fontSize: 13, color: '#6B7280', textTransform: 'capitalize', marginBottom: 16 },
   card: { backgroundColor: '#F1F5F1', borderRadius: 16, padding: 16, marginBottom: 20 },
   cardTitle: { fontSize: 18, fontWeight: '600', color: '#1F2937', marginBottom: 8 },
