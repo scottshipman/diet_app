@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { database } from '../../../data';
 import { getActiveConditionIds } from '../../../data/activeConditions';
@@ -41,6 +41,26 @@ function dayLabel(dateKey: string): { weekday: string; day: string } {
  * The rolling week runs forward from today (see `getPlannerWeekDates`),
  * the opposite direction from Tracker's backward-looking week, since
  * planning is about what hasn't happened yet.
+ *
+ * Owner-requested 2026-07-22: a background image, same `ImageBackground` +
+ * full-bleed scrim technique as `CookbookScreen`/`WelcomeScreen` (source
+ * cropped to its left, busiest portion — `assets/planner-background.jpg`
+ * — since the original photo is landscape with a lot of plain negative
+ * space on its right that `resizeMode="cover"`'s own center-crop would
+ * otherwise have favored over the food styling). No footer to condense
+ * here unlike Cookbook's Browse/Ask buttons — the day-strip/week-actions/
+ * empty-banner block already sat outside the slot-list `ScrollView`
+ * before this change, so the existing "fixed header, scrolling middle"
+ * shape just gets the image behind it. Each slot's meal-name caption (the
+ * one bare-text element without its own opaque card) gets a small
+ * translucent backing for guaranteed contrast; every bordered/filled
+ * element (day chips, week-action buttons, empty banner, filled/empty
+ * slot cards) already had a solid background before this change.
+ *
+ * No in-body "Planner" title (owner-requested 2026-07-22 follow-up,
+ * applied to all 5 tab screens) — the native stack header above already
+ * shows the tab's title, so a second one directly below it was pure
+ * redundancy costing vertical space.
  */
 export default function PlannerScreen({ navigation }: Props) {
   const [weekDates] = useState(() => getPlannerWeekDates());
@@ -101,8 +121,12 @@ export default function PlannerScreen({ navigation }: Props) {
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Planner</Text>
+    <ImageBackground
+      source={require('../../../../assets/planner-background.jpg')}
+      style={styles.background}
+      resizeMode="cover"
+    >
+      <View style={styles.scrim} />
 
       <ScrollView
         horizontal
@@ -164,7 +188,9 @@ export default function PlannerScreen({ navigation }: Props) {
 
           return (
             <View key={slot} style={styles.slotRow}>
-              <Text style={styles.slotLabel}>{slot}</Text>
+              <View style={styles.slotLabelCard}>
+                <Text style={styles.slotLabel}>{slot}</Text>
+              </View>
               {recipe ? (
                 <View style={styles.filledCard}>
                   <Pressable
@@ -202,15 +228,15 @@ export default function PlannerScreen({ navigation }: Props) {
           );
         })}
       </ScrollView>
-    </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FEFBE8' },
+  background: { flex: 1 },
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255, 251, 232, 0.6)' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FEFBE8' },
-  title: { fontSize: 22, fontWeight: '600', color: '#1F2937', marginTop: 16, marginHorizontal: 16 },
-  dayStrip: { flexGrow: 0, marginTop: 12, marginBottom: 8 },
+  dayStrip: { flexGrow: 0, marginTop: 16, marginBottom: 8 },
   dayStripContent: { paddingHorizontal: 16, gap: 8 },
   dayChip: { alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 0.5, borderColor: '#E5E7EB' },
   dayChipActive: { backgroundColor: '#1B8A5A', borderColor: '#1B8A5A' },
@@ -226,7 +252,15 @@ const styles = StyleSheet.create({
   weekActionButtonTextSecondary: { color: '#1B8A5A' },
   slotList: { padding: 16, paddingTop: 8 },
   slotRow: { marginBottom: 14 },
-  slotLabel: { fontSize: 13, fontWeight: '600', color: '#6B7280', textTransform: 'capitalize', marginBottom: 6 },
+  slotLabelCard: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255, 251, 232, 0.92)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    marginBottom: 6,
+  },
+  slotLabel: { fontSize: 13, fontWeight: '600', color: '#6B7280', textTransform: 'capitalize' },
   filledCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 0.5, borderColor: '#E5E7EB', padding: 12 },
   filledCardBody: { flex: 1 },
   filledCardTitle: { fontSize: 15, fontWeight: '500', color: '#1F2937', marginBottom: 4 },
@@ -235,6 +269,14 @@ const styles = StyleSheet.create({
   removeLink: { fontSize: 12, fontWeight: '600', color: '#DC2626', marginLeft: 8 },
   trackedBadge: { backgroundColor: '#E6F7EF', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8 },
   trackedBadgeText: { fontSize: 12, fontWeight: '600', color: '#1B8A5A' },
-  emptySlot: { borderWidth: 1, borderColor: '#D1D5DB', borderStyle: 'dashed', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  emptySlotText: { fontSize: 14, fontWeight: '600', color: '#6B7280' },
+  emptySlot: {
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderWidth: 2,
+    borderColor: '#1B8A5A',
+    borderStyle: 'dashed',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  emptySlotText: { fontSize: 14, fontWeight: '700', color: '#1F2937' },
 });
