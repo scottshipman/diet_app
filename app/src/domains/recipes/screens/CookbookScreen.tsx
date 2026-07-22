@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { database } from '../../../data';
@@ -32,6 +32,38 @@ const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
  * screen is nested (CookbookStack -> MainTabs -> RootStack) and `push`
  * can't cross navigator boundaries; safe here since `AddToPlanScreen`'s
  * own data-fetch effect is keyed to its `recipeId` route param.
+ *
+ * Owner-requested 2026-07-22: a background image (same `ImageBackground`
+ * pattern as `WelcomeScreen`/`SettingsScreen`) plus a three-region layout
+ * (fixed header, scrolling middle, fixed footer) rather than one big
+ * `ScrollView` — with enough favorites, the old single-scroll layout could
+ * push "Browse recipes"/"Ask for a suggestion" below the fold entirely.
+ * Now only the favorites list scrolls; the title/tabs and the "Find
+ * recipes to add" section stay pinned and always reachable, and the
+ * background image covers the whole screen and never moves (it's the
+ * outer container, not scroll content) — header/footer are transparent,
+ * not an opaque panel, so the image shows through everywhere, not just
+ * behind the scrolling list. A full-bleed cream `scrim` (same technique as
+ * `WelcomeScreen`'s dark scrim, just tinted to this screen's own light
+ * palette instead) mutes the busy collage so it reads as atmosphere behind
+ * the UI rather than competing with it — plus a small translucent card
+ * behind the remaining bare-text element ("Find recipes to add" heading;
+ * the empty-favorites message has its own emptyCard) for guaranteed
+ * contrast the scrim alone doesn't promise. Every other element (tabs,
+ * recipe rows) already has its own solid white background from before
+ * this feature, so needs no separate treatment.
+ *
+ * The Browse/Ask footer buttons (owner-requested 2026-07-22 follow-up)
+ * were condensed from two stacked full-width description cards into one
+ * side-by-side icon+label row — the fixed footer's whole point is to stay
+ * out of the way of the scrolling favorites list above it, so a shorter
+ * description-free version now that they're compact buttons, not
+ * discovery cards, trims the fixed vertical space they claim.
+ *
+ * No in-body "Cookbook" title (owner-requested 2026-07-22 follow-up,
+ * applied to all 5 tab screens) — `CookbookStack`'s native header already
+ * shows it, so a second one directly below was pure redundancy costing
+ * vertical space.
  */
 export default function CookbookScreen({ navigation }: Props) {
   const [favorites, setFavorites] = useState<Recipe[]>([]);
@@ -59,72 +91,95 @@ export default function CookbookScreen({ navigation }: Props) {
   const visibleFavorites = tab === 'all' ? favorites : favorites.filter((recipe) => recipe.mealType === tab);
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Cookbook</Text>
+    <ImageBackground
+      source={require('../../../../assets/cookbook-background.jpg')}
+      style={styles.background}
+      resizeMode="cover"
+    >
+      <View style={styles.scrim} />
 
-      {!loading && favorites.length === 0 && (
-        <Text style={styles.body}>No favorites yet — heart a recipe anywhere in the app to save it here.</Text>
-      )}
+      <View style={styles.header}>
+        {favorites.length > 0 && <MealTypeTabs value={tab} onChange={setTab} />}
+      </View>
 
-      {favorites.length > 0 && <MealTypeTabs value={tab} onChange={setTab} />}
-
-      {favorites.length > 0 && visibleFavorites.length === 0 && (
-        <Text style={styles.body}>No favorited {tab} recipes yet.</Text>
-      )}
-
-      {visibleFavorites.map((recipe) => (
-        <View key={recipe.id} style={styles.recipeRow}>
-          <Pressable
-            style={styles.recipeRowBody}
-            onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}
-          >
-            <Text style={styles.recipeName}>{recipe.name}</Text>
-            <Text style={styles.recipeMeta}>{recipe.mealType}</Text>
-          </Pressable>
-          <View style={styles.rowActions}>
-            <FavoriteToggle favorited onToggle={() => unfavorite(recipe.id)} />
-            <Pressable
-              style={styles.addToPlanButton}
-              onPress={() => navigation.navigate('AddToPlan', { recipeId: recipe.id })}
-              accessibilityRole="button"
-            >
-              <Text style={styles.addToPlanButtonText}>+ Add to plan</Text>
-            </Pressable>
+      <ScrollView style={styles.scrollArea} contentContainerStyle={styles.scrollContent}>
+        {!loading && favorites.length === 0 && (
+          <View style={styles.emptyCard}>
+            <Text style={styles.body}>No favorites yet — heart a recipe anywhere in the app to save it here.</Text>
           </View>
-        </View>
-      ))}
+        )}
 
-      <Text style={styles.sectionHeading}>Find recipes to add</Text>
+        {favorites.length > 0 && visibleFavorites.length === 0 && (
+          <View style={styles.emptyCard}>
+            <Text style={styles.body}>No favorited {tab} recipes yet.</Text>
+          </View>
+        )}
 
-      <Pressable style={styles.optionCard} onPress={() => navigation.navigate('RecipeList')}>
-        <View style={styles.optionIconWrap}>
-          <Ionicons name="compass-outline" size={22} color="#1B8A5A" />
-        </View>
-        <View style={styles.optionTextBlock}>
-          <Text style={styles.optionTitle}>Browse recipes</Text>
-          <Text style={styles.optionDescription}>Search the full recipe corpus and heart any you like.</Text>
-        </View>
-        <Text style={styles.optionChevron}>›</Text>
-      </Pressable>
+        {visibleFavorites.map((recipe) => (
+          <View key={recipe.id} style={styles.recipeRow}>
+            <Pressable
+              style={styles.recipeRowBody}
+              onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}
+            >
+              <Text style={styles.recipeName}>{recipe.name}</Text>
+              <Text style={styles.recipeMeta}>{recipe.mealType}</Text>
+            </Pressable>
+            <View style={styles.rowActions}>
+              <FavoriteToggle favorited onToggle={() => unfavorite(recipe.id)} />
+              <Pressable
+                style={styles.addToPlanButton}
+                onPress={() => navigation.navigate('AddToPlan', { recipeId: recipe.id })}
+                accessibilityRole="button"
+              >
+                <Text style={styles.addToPlanButtonText}>+ Add to plan</Text>
+              </Pressable>
+            </View>
+          </View>
+        ))}
+      </ScrollView>
 
-      <Pressable style={styles.optionCard} onPress={() => navigation.navigate('MealSuggestionChat')}>
-        <View style={styles.optionIconWrap}>
-          <Ionicons name="sparkles-outline" size={22} color="#1B8A5A" />
+      <View style={styles.footer}>
+        <View style={styles.sectionHeadingCard}>
+          <Text style={styles.sectionHeading}>Find recipes to add</Text>
         </View>
-        <View style={styles.optionTextBlock}>
-          <Text style={styles.optionTitle}>Ask for a suggestion</Text>
-          <Text style={styles.optionDescription}>Describe what you're craving and get a personalized pick.</Text>
+
+        <View style={styles.actionsRow}>
+          <Pressable style={styles.actionButton} onPress={() => navigation.navigate('RecipeList')}>
+            <Ionicons name="compass-outline" size={18} color="#1B8A5A" />
+            <Text style={styles.actionButtonText}>Browse recipes</Text>
+          </Pressable>
+
+          <Pressable style={styles.actionButton} onPress={() => navigation.navigate('MealSuggestionChat')}>
+            <Ionicons name="sparkles-outline" size={18} color="#1B8A5A" />
+            <Text style={styles.actionButtonText}>Ask for a suggestion</Text>
+          </Pressable>
         </View>
-        <Text style={styles.optionChevron}>›</Text>
-      </Pressable>
-    </ScrollView>
+      </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, padding: 24, gap: 8, backgroundColor: '#FEFBE8' },
-  title: { fontSize: 22, fontWeight: '600', marginBottom: 8 },
-  body: { fontSize: 15, opacity: 0.7, marginBottom: 16 },
+  background: { flex: 1 },
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255, 251, 232, 0.6)' },
+  header: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 8 },
+  scrollArea: { flex: 1 },
+  scrollContent: { flexGrow: 1, padding: 24, paddingTop: 8, gap: 8 },
+  emptyCard: {
+    backgroundColor: 'rgba(255, 251, 232, 0.92)',
+    borderRadius: 12,
+    padding: 14,
+  },
+  body: { fontSize: 15, opacity: 0.8 },
+  footer: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 24 },
+  sectionHeadingCard: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255, 251, 232, 0.92)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    marginBottom: 4,
+  },
   recipeRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -142,30 +197,20 @@ const styles = StyleSheet.create({
   rowActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   addToPlanButton: { backgroundColor: '#1B8A5A', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   addToPlanButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  sectionHeading: { fontSize: 13, fontWeight: '600', color: '#6B7280', marginTop: 12, marginBottom: 4 },
-  optionCard: {
+  sectionHeading: { fontSize: 13, fontWeight: '600', color: '#6B7280' },
+  actionsRow: { flexDirection: 'row', gap: 10 },
+  actionButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 6,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#1B8A5A',
     borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginTop: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 8,
   },
-  optionIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#EAF7EF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  optionTextBlock: { flex: 1, paddingRight: 8 },
-  optionTitle: { fontSize: 15, fontWeight: '600', color: '#1B8A5A' },
-  optionDescription: { fontSize: 12, color: '#6B7280', marginTop: 2 },
-  optionChevron: { fontSize: 20, fontWeight: '600', color: '#1B8A5A' },
+  actionButtonText: { fontSize: 13, fontWeight: '600', color: '#1B8A5A', flexShrink: 1, textAlign: 'center' },
 });

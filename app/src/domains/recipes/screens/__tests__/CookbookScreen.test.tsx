@@ -122,4 +122,37 @@ describe('CookbookScreen', () => {
 
     expect(mockNavigate).toHaveBeenCalledWith('AddToPlan', { recipeId: 'turkey-chili' });
   });
+
+  it('keeps Browse recipes/Ask for a suggestion reachable even with every seed recipe favorited (2026-07-22 fixed-footer layout)', async () => {
+    // Regression test for the "buttons fall below the fold" bug: with a
+    // long favorites list, Browse/Ask now live in a fixed footer outside
+    // the scrolling favorites list, not appended after it — so they're
+    // still in the tree (and pressable) regardless of list length.
+    const allSeedRecipeIds = [
+      'grilled-salmon-quinoa-bowl',
+      'overnight-oats-berries-walnuts',
+      'turkey-chili',
+      'greek-yogurt-parfait',
+      'vegetable-tofu-stir-fry',
+      'whole-wheat-pasta-marinara',
+      'black-bean-tacos',
+      'roasted-vegetable-buddha-bowl',
+      'egg-white-veggie-omelet',
+      'baked-sweet-potato-chickpeas',
+      'grilled-chicken-salad',
+      'low-sodium-chicken-soup',
+      'homestyle-miso-ramen-bowl',
+      'cinnamon-roll-french-toast-bake',
+      'berry-smoothie-bowl',
+    ];
+    mockedGetFavoriteRecipeIds.mockResolvedValue(new Set(allSeedRecipeIds));
+    await renderScreen();
+    await screen.findByText('Turkey Chili');
+
+    await fireEvent.press(screen.getByText('Browse recipes'));
+    expect(mockNavigate).toHaveBeenCalledWith('RecipeList');
+
+    await fireEvent.press(screen.getByText('Ask for a suggestion'));
+    expect(mockNavigate).toHaveBeenCalledWith('MealSuggestionChat');
+  });
 });
