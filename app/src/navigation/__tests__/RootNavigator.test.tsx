@@ -39,14 +39,17 @@ jest.mock('../../data/foodLog', () => ({
   logManualFoodEntry: jest.fn(),
   logRecipeEntry: jest.fn(),
 }));
-// Same partial-mock reasoning as foodLog above: getPlannerWeekDates is
-// pure date math PlannerScreen relies on to actually run.
+// Same partial-mock reasoning as foodLog above: getPlannerWeekDates/
+// getFatigueLookbackStartDate are pure date math Planner/PlanMyWeekScreen
+// rely on to actually run.
 jest.mock('../../data/plannedMeals', () => ({
   ...jest.requireActual('../../data/plannedMeals'),
   getPlannedMealsForDates: jest.fn(),
+  getPlannedMealsSince: jest.fn(),
   setPlannedMeal: jest.fn(),
   clearPlannedMeal: jest.fn(),
 }));
+jest.mock('../../data/shoppingListChecks');
 // RecipeDetailScreen/TrackerScreen (Phase 7) both instantiate this at
 // module scope — mocked so this integration test never depends on
 // app.json's expo.extra config or a real network call, same reasoning as
@@ -77,7 +80,8 @@ import { getFoodPreferences, saveFoodPreferences } from '../../data/foodPreferen
 import { getNotificationPreferences, saveNotificationPreferences } from '../../data/notificationPreferences';
 import { getFoodLogEntriesInRange, logManualFoodEntry } from '../../data/foodLog';
 import { getFavoriteRecipeIds } from '../../data/favoriteRecipes';
-import { getPlannedMealsForDates, getPlannerWeekDates, setPlannedMeal } from '../../data/plannedMeals';
+import { getPlannedMealsForDates, getPlannedMealsSince, getPlannerWeekDates, setPlannedMeal } from '../../data/plannedMeals';
+import { clearAllChecks, getCheckedItemKeys, setItemChecked } from '../../data/shoppingListChecks';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
 const mockedHasCompletedOnboarding = hasCompletedOnboarding as jest.Mock;
@@ -93,7 +97,11 @@ const mockedGetFoodLogEntriesInRange = getFoodLogEntriesInRange as jest.Mock;
 const mockedLogManualFoodEntry = logManualFoodEntry as jest.Mock;
 const mockedGetFavoriteRecipeIds = getFavoriteRecipeIds as jest.Mock;
 const mockedGetPlannedMealsForDates = getPlannedMealsForDates as jest.Mock;
+const mockedGetPlannedMealsSince = getPlannedMealsSince as jest.Mock;
 const mockedSetPlannedMeal = setPlannedMeal as jest.Mock;
+const mockedGetCheckedItemKeys = getCheckedItemKeys as jest.Mock;
+const mockedSetItemChecked = setItemChecked as jest.Mock;
+const mockedClearAllChecks = clearAllChecks as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -114,7 +122,11 @@ beforeEach(() => {
   mockedLogManualFoodEntry.mockResolvedValue(undefined);
   mockedGetFavoriteRecipeIds.mockResolvedValue(new Set());
   mockedGetPlannedMealsForDates.mockResolvedValue([]);
+  mockedGetPlannedMealsSince.mockResolvedValue([]);
   mockedSetPlannedMeal.mockResolvedValue(undefined);
+  mockedGetCheckedItemKeys.mockResolvedValue(new Set());
+  mockedSetItemChecked.mockResolvedValue(undefined);
+  mockedClearAllChecks.mockResolvedValue(undefined);
   mockSuggest.mockReset();
 });
 
@@ -312,5 +324,44 @@ describe('RootNavigator', () => {
     );
     // navigation.goBack() lands us back on the Tracker tab.
     expect(await screen.findByText("Today's meals")).toBeOnTheScreen();
+  });
+
+  it('fills a slot via "Plan my week" rapid-fire mode, then shows it back on the grid (Phase 12)', async () => {
+    const today = getPlannerWeekDates()[0];
+    await render(<RootNavigator />);
+    await screen.findByText(/Ready to plan the week ahead/);
+
+    await fireEvent.press(screen.getByText('Plan my week'));
+    expect(await screen.findByText('Overnight Oats with Berries & Walnuts')).toBeOnTheScreen();
+
+    // Once accepted, the grid's next focus-triggered refetch needs to see the newly-filled slot.
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: today, mealSlot: 'breakfast', recipeId: 'overnight-oats-berries-walnuts' },
+    ]);
+    await fireEvent.press(screen.getByText('Accept'));
+
+    expect(mockedSetPlannedMeal).toHaveBeenCalledWith({}, today, 'breakfast', 'overnight-oats-berries-walnuts');
+
+    await fireEvent.press(screen.getByText('Exit'));
+    expect(await screen.findByText('Overnight Oats with Berries & Walnuts')).toBeOnTheScreen();
+    expect(screen.queryByText(/Ready to plan the week ahead/)).toBeNull();
+  });
+
+  it('checks a shopping-list item, then clears it (Phase 12)', async () => {
+    const today = getPlannerWeekDates()[0];
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'grilled-salmon-quinoa-bowl' },
+    ]);
+    await render(<RootNavigator />);
+    await screen.findByText('Grilled Salmon & Quinoa Bowl');
+
+    await fireEvent.press(screen.getByText('Shopping list'));
+    expect(await screen.findByText('1 whole lemon')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByLabelText('Check lemon'));
+    expect(mockedSetItemChecked).toHaveBeenCalledWith({}, 'lemon|whole', true);
+
+    await fireEvent.press(screen.getByText('Clear checked items'));
+    expect(mockedClearAllChecks).toHaveBeenCalledWith({});
   });
 });

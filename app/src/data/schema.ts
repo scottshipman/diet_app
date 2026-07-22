@@ -8,7 +8,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
  * src/data/migrations.ts) instead of editing existing table shapes in place.
  */
 export const schema = appSchema({
-  version: 4,
+  version: 5,
   tables: [
     // Reference/catalog tables mirroring the bundled condition-rules and
     // symptom-nutrient JSON (src/content) into queryable local rows.
@@ -151,6 +151,22 @@ export const schema = appSchema({
       name: 'favorite_recipes',
       columns: [
         { name: 'recipe_id', type: 'string', isIndexed: true },
+        { name: 'created_at', type: 'number' },
+      ],
+    }),
+
+    // Phase 12 (v5). Persisted "Generate shopping list" checkbox state.
+    // Presence-based like favorite_recipes (no boolean column) — a row
+    // means checked. Keyed by item_key = `${name}|${unit}` (normalized
+    // lowercase/trimmed, see engine/shoppingList.ts's shoppingListItemKey),
+    // not by recipe or date, since the shopping list is one working list
+    // for the visible week, not per-recipe. Per the owner's explicit
+    // decision, checks persist until manually cleared ("Clear checked
+    // items") — never auto-cleared on regenerate or refocus.
+    tableSchema({
+      name: 'shopping_list_checks',
+      columns: [
+        { name: 'item_key', type: 'string', isIndexed: true },
         { name: 'created_at', type: 'number' },
       ],
     }),

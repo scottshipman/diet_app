@@ -9,3 +9,4 @@ export { default as NotificationPreferences } from './NotificationPreferences';
 export { default as FoodPreferences } from './FoodPreferences';
 export { default as PlannedMeal } from './PlannedMeal';
 export { default as FavoriteRecipe } from './FavoriteRecipe';
+export { default as ShoppingListCheck } from './ShoppingListCheck';

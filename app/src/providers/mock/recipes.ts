@@ -19,6 +19,18 @@ import type { Recipe } from '../RecipeProvider';
  *    own "diabetes-friendly recipe exceeds a CKD sodium ceiling" example.
  *  - `cinnamon-roll-french-toast-bake`: the reverse pairing — high added
  *    sugar conflicts diabetes, but sodium fits CKD.
+ *
+ * `ingredients` (Phase 12) is structured `{ name, quantity, unit,
+ * category }[]`, not free text — hand-tagged per line from the original
+ * free-text corpus, same "engineering-judgment, not sourced data" posture
+ * as the `dietaryPatterns`/`allergens`/`timeBand`/`equipment` tagging pass
+ * below (see app/README.md "Food preferences notes"). A few lines in the
+ * original free text had no quantity at all (e.g. "chili spices", "fresh
+ * basil", "lime") — those got an owner-approved judgment-call quantity
+ * sized to the recipe's own serving count, per app/README.md "Phase 12
+ * notes", rather than a silently invented one. Parenthetical weight
+ * descriptors (e.g. "(150g each)") are dropped — no field for a secondary
+ * unit conversion. Count-nouns ("1 lemon") use `unit: 'whole'`.
  */
 export const SEED_RECIPES: Recipe[] = [
   {
@@ -27,7 +39,13 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'dinner',
     description: 'Grilled salmon over quinoa with steamed broccoli and lemon.',
     servings: 2,
-    ingredients: ['2 salmon fillets (150g each)', '1 cup cooked quinoa', '2 cups broccoli florets', '1 lemon', '1 tbsp olive oil'],
+    ingredients: [
+      { name: 'salmon fillet', quantity: 2, unit: 'whole', category: 'protein' },
+      { name: 'cooked quinoa', quantity: 1, unit: 'cup', category: 'pantry' },
+      { name: 'broccoli florets', quantity: 2, unit: 'cup', category: 'produce' },
+      { name: 'lemon', quantity: 1, unit: 'whole', category: 'produce' },
+      { name: 'olive oil', quantity: 1, unit: 'tbsp', category: 'pantry' },
+    ],
     instructions: [
       'Season salmon and grill 4-5 minutes per side.',
       'Steam broccoli until tender-crisp.',
@@ -76,7 +94,13 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'breakfast',
     description: 'Rolled oats soaked overnight with mixed berries, walnuts, and a touch of honey.',
     servings: 1,
-    ingredients: ['1/2 cup rolled oats', '1/2 cup milk', '1/4 cup mixed berries', '1 tbsp chopped walnuts', '1 tsp honey'],
+    ingredients: [
+      { name: 'rolled oats', quantity: 0.5, unit: 'cup', category: 'pantry' },
+      { name: 'milk', quantity: 0.5, unit: 'cup', category: 'dairy' },
+      { name: 'mixed berries', quantity: 0.25, unit: 'cup', category: 'produce' },
+      { name: 'chopped walnuts', quantity: 1, unit: 'tbsp', category: 'pantry' },
+      { name: 'honey', quantity: 1, unit: 'tsp', category: 'pantry' },
+    ],
     instructions: [
       'Combine oats and milk in a jar.',
       'Stir in honey.',
@@ -125,7 +149,13 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'dinner',
     description: 'Ground turkey chili with kidney beans, tomatoes, and bell peppers.',
     servings: 4,
-    ingredients: ['1 lb ground turkey', '1 can kidney beans', '1 can diced tomatoes', '1 bell pepper', 'chili spices'],
+    ingredients: [
+      { name: 'ground turkey', quantity: 1, unit: 'lb', category: 'protein' },
+      { name: 'kidney beans', quantity: 1, unit: 'can', category: 'pantry' },
+      { name: 'diced tomatoes', quantity: 1, unit: 'can', category: 'pantry' },
+      { name: 'bell pepper', quantity: 1, unit: 'whole', category: 'produce' },
+      { name: 'chili spice blend', quantity: 2, unit: 'tbsp', category: 'condiments_spices' },
+    ],
     instructions: [
       'Brown turkey in a large pot.',
       'Add diced pepper and cook until softened.',
@@ -174,7 +204,11 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'breakfast',
     description: 'Layered Greek yogurt, granola, and honey.',
     servings: 1,
-    ingredients: ['1 cup plain Greek yogurt', '1/4 cup granola', '1 tbsp honey'],
+    ingredients: [
+      { name: 'plain Greek yogurt', quantity: 1, unit: 'cup', category: 'dairy' },
+      { name: 'granola', quantity: 0.25, unit: 'cup', category: 'pantry' },
+      { name: 'honey', quantity: 1, unit: 'tbsp', category: 'pantry' },
+    ],
     instructions: ['Layer yogurt, granola, and honey in a glass.', 'Serve immediately.'],
     profile: {
       calories: 260,
@@ -218,7 +252,13 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'dinner',
     description: 'Firm tofu and mixed vegetables in a soy-ginger sauce.',
     servings: 2,
-    ingredients: ['1 block firm tofu', '2 cups mixed stir-fry vegetables', '2 tbsp soy sauce', '1 tsp ginger', '1 tsp sesame oil'],
+    ingredients: [
+      { name: 'firm tofu', quantity: 1, unit: 'block', category: 'protein' },
+      { name: 'mixed stir-fry vegetables', quantity: 2, unit: 'cup', category: 'produce' },
+      { name: 'soy sauce', quantity: 2, unit: 'tbsp', category: 'condiments_spices' },
+      { name: 'ginger', quantity: 1, unit: 'tsp', category: 'produce' },
+      { name: 'sesame oil', quantity: 1, unit: 'tsp', category: 'condiments_spices' },
+    ],
     instructions: [
       'Press and cube tofu, then pan-fry until golden.',
       'Add vegetables and stir-fry until crisp-tender.',
@@ -267,7 +307,12 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'dinner',
     description: 'Whole wheat pasta tossed with a jarred marinara sauce and basil.',
     servings: 3,
-    ingredients: ['12oz whole wheat pasta', '1 jar marinara sauce', 'fresh basil', 'grated parmesan'],
+    ingredients: [
+      { name: 'whole wheat pasta', quantity: 12, unit: 'oz', category: 'pantry' },
+      { name: 'marinara sauce', quantity: 1, unit: 'jar', category: 'pantry' },
+      { name: 'fresh basil', quantity: 2, unit: 'tbsp', category: 'produce' },
+      { name: 'grated parmesan', quantity: 2, unit: 'tbsp', category: 'dairy' },
+    ],
     instructions: ['Cook pasta per package instructions.', 'Warm marinara sauce.', 'Toss pasta with sauce and basil.', 'Top with parmesan.'],
     profile: {
       calories: 410,
@@ -311,7 +356,13 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'lunch',
     description: 'Seasoned black beans in corn tortillas with lime and cilantro.',
     servings: 2,
-    ingredients: ['1 can black beans', '4 corn tortillas', 'lime', 'cilantro', 'diced onion'],
+    ingredients: [
+      { name: 'black beans', quantity: 1, unit: 'can', category: 'pantry' },
+      { name: 'corn tortillas', quantity: 4, unit: 'whole', category: 'bakery' },
+      { name: 'lime', quantity: 1, unit: 'whole', category: 'produce' },
+      { name: 'cilantro', quantity: 2, unit: 'tbsp', category: 'produce' },
+      { name: 'diced onion', quantity: 0.25, unit: 'cup', category: 'produce' },
+    ],
     instructions: [
       'Warm and lightly mash black beans with taco spices.',
       'Warm tortillas.',
@@ -360,7 +411,13 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'lunch',
     description: 'Roasted sweet potato, chickpeas, and greens over brown rice with tahini.',
     servings: 2,
-    ingredients: ['1 cup brown rice', '1 sweet potato', '1 can chickpeas', '2 cups leafy greens', '2 tbsp tahini'],
+    ingredients: [
+      { name: 'brown rice', quantity: 1, unit: 'cup', category: 'pantry' },
+      { name: 'sweet potato', quantity: 1, unit: 'whole', category: 'produce' },
+      { name: 'chickpeas', quantity: 1, unit: 'can', category: 'pantry' },
+      { name: 'leafy greens', quantity: 2, unit: 'cup', category: 'produce' },
+      { name: 'tahini', quantity: 2, unit: 'tbsp', category: 'condiments_spices' },
+    ],
     instructions: [
       'Roast diced sweet potato and chickpeas until golden.',
       'Cook brown rice.',
@@ -409,7 +466,12 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'breakfast',
     description: 'Egg white omelet with spinach, tomato, and mushrooms.',
     servings: 1,
-    ingredients: ['4 egg whites', '1/2 cup spinach', '1/4 cup diced tomato', '1/4 cup sliced mushrooms'],
+    ingredients: [
+      { name: 'egg whites', quantity: 4, unit: 'whole', category: 'dairy' },
+      { name: 'spinach', quantity: 0.5, unit: 'cup', category: 'produce' },
+      { name: 'diced tomato', quantity: 0.25, unit: 'cup', category: 'produce' },
+      { name: 'sliced mushrooms', quantity: 0.25, unit: 'cup', category: 'produce' },
+    ],
     instructions: ['Sauté vegetables until softened.', 'Pour egg whites over vegetables.', 'Cook until set, then fold and serve.'],
     profile: {
       calories: 220,
@@ -453,7 +515,13 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'dinner',
     description: 'Baked sweet potato topped with spiced chickpeas and yogurt drizzle.',
     servings: 2,
-    ingredients: ['2 sweet potatoes', '1 can chickpeas', 'cumin and paprika', '1/4 cup plain yogurt'],
+    ingredients: [
+      { name: 'sweet potato', quantity: 2, unit: 'whole', category: 'produce' },
+      { name: 'chickpeas', quantity: 1, unit: 'can', category: 'pantry' },
+      { name: 'cumin', quantity: 1, unit: 'tsp', category: 'condiments_spices' },
+      { name: 'paprika', quantity: 1, unit: 'tsp', category: 'condiments_spices' },
+      { name: 'plain yogurt', quantity: 0.25, unit: 'cup', category: 'dairy' },
+    ],
     instructions: [
       'Bake sweet potatoes until tender, about 45 minutes.',
       'Pan-sear chickpeas with cumin and paprika.',
@@ -501,7 +569,13 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'lunch',
     description: 'Grilled chicken breast over mixed greens with a light vinaigrette.',
     servings: 1,
-    ingredients: ['1 grilled chicken breast', '3 cups mixed greens', 'cherry tomatoes', 'cucumber', '2 tbsp vinaigrette'],
+    ingredients: [
+      { name: 'grilled chicken breast', quantity: 1, unit: 'whole', category: 'protein' },
+      { name: 'mixed greens', quantity: 3, unit: 'cup', category: 'produce' },
+      { name: 'cherry tomatoes', quantity: 0.5, unit: 'cup', category: 'produce' },
+      { name: 'cucumber', quantity: 0.5, unit: 'cup', category: 'produce' },
+      { name: 'vinaigrette', quantity: 2, unit: 'tbsp', category: 'condiments_spices' },
+    ],
     instructions: ['Slice grilled chicken.', 'Toss greens, tomatoes, and cucumber.', 'Top with chicken and vinaigrette.'],
     profile: {
       calories: 350,
@@ -545,7 +619,13 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'lunch',
     description: 'Homemade chicken soup with carrots, celery, and no added salt.',
     servings: 4,
-    ingredients: ['2 chicken breasts', 'low-sodium broth', '2 carrots', '2 celery stalks', 'egg noodles'],
+    ingredients: [
+      { name: 'chicken breast', quantity: 2, unit: 'whole', category: 'protein' },
+      { name: 'low-sodium broth', quantity: 4, unit: 'cup', category: 'pantry' },
+      { name: 'carrot', quantity: 2, unit: 'whole', category: 'produce' },
+      { name: 'celery stalk', quantity: 2, unit: 'whole', category: 'produce' },
+      { name: 'egg noodles', quantity: 4, unit: 'oz', category: 'pantry' },
+    ],
     instructions: [
       'Simmer chicken in low-sodium broth until cooked through.',
       'Shred chicken and return to pot.',
@@ -594,7 +674,14 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'dinner',
     description: 'Miso broth ramen with soft-boiled egg, scallions, and chicken.',
     servings: 1,
-    ingredients: ['2 cups chicken broth', '2 tbsp miso paste', 'ramen noodles', '1 soft-boiled egg', 'sliced chicken', 'scallions'],
+    ingredients: [
+      { name: 'chicken broth', quantity: 2, unit: 'cup', category: 'pantry' },
+      { name: 'miso paste', quantity: 2, unit: 'tbsp', category: 'condiments_spices' },
+      { name: 'ramen noodles', quantity: 1, unit: 'pack', category: 'pantry' },
+      { name: 'egg', quantity: 1, unit: 'whole', category: 'dairy' },
+      { name: 'sliced chicken', quantity: 4, unit: 'oz', category: 'protein' },
+      { name: 'scallions', quantity: 2, unit: 'tbsp', category: 'produce' },
+    ],
     instructions: [
       'Whisk miso paste into simmering broth.',
       'Cook ramen noodles separately and drain.',
@@ -643,7 +730,14 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'breakfast',
     description: 'Baked French toast casserole with cinnamon-sugar topping and glaze.',
     servings: 6,
-    ingredients: ['1 loaf brioche bread', '6 eggs', '2 cups milk', '1 cup brown sugar', 'cinnamon', 'icing glaze'],
+    ingredients: [
+      { name: 'brioche bread', quantity: 1, unit: 'loaf', category: 'bakery' },
+      { name: 'egg', quantity: 6, unit: 'whole', category: 'dairy' },
+      { name: 'milk', quantity: 2, unit: 'cup', category: 'dairy' },
+      { name: 'brown sugar', quantity: 1, unit: 'cup', category: 'pantry' },
+      { name: 'cinnamon', quantity: 1, unit: 'tbsp', category: 'condiments_spices' },
+      { name: 'icing glaze', quantity: 0.25, unit: 'cup', category: 'other' },
+    ],
     instructions: [
       'Cube bread and layer in a baking dish.',
       'Whisk eggs, milk, and cinnamon; pour over bread.',
@@ -692,7 +786,13 @@ export const SEED_RECIPES: Recipe[] = [
     mealType: 'breakfast',
     description: 'Blended mixed berries and banana topped with granola and chia seeds.',
     servings: 1,
-    ingredients: ['1 cup mixed frozen berries', '1 banana', '1/2 cup yogurt', '2 tbsp granola', '1 tsp chia seeds'],
+    ingredients: [
+      { name: 'mixed frozen berries', quantity: 1, unit: 'cup', category: 'frozen' },
+      { name: 'banana', quantity: 1, unit: 'whole', category: 'produce' },
+      { name: 'yogurt', quantity: 0.5, unit: 'cup', category: 'dairy' },
+      { name: 'granola', quantity: 2, unit: 'tbsp', category: 'pantry' },
+      { name: 'chia seeds', quantity: 1, unit: 'tsp', category: 'pantry' },
+    ],
     instructions: ['Blend berries, banana, and yogurt until smooth.', 'Pour into a bowl.', 'Top with granola and chia seeds.'],
     profile: {
       calories: 300,

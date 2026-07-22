@@ -129,4 +129,34 @@ describe('PlannerScreen', () => {
 
     expect(await screen.findByText('Turkey Chili')).toBeOnTheScreen();
   });
+
+  it('always shows "Plan my week" and navigates to PlanMyWeek', async () => {
+    await renderScreen();
+
+    expect(await screen.findByText('Plan my week')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Plan my week'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('PlanMyWeek');
+  });
+
+  it('hides "Shopping list" when nothing is planned for the week', async () => {
+    await renderScreen();
+    await screen.findByText('+ Add breakfast');
+
+    expect(screen.queryByText('Shopping list')).toBeNull();
+  });
+
+  it('shows "Shopping list" and navigates to ShoppingList once a slot is filled', async () => {
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'turkey-chili' },
+    ]);
+
+    await renderScreen();
+    await screen.findByText('Turkey Chili');
+
+    expect(screen.getByText('Shopping list')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Shopping list'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('ShoppingList');
+  });
 });

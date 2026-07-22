@@ -120,6 +120,25 @@ export default function PlannerScreen({ navigation }: Props) {
         })}
       </ScrollView>
 
+      <View style={styles.weekActionsRow}>
+        <Pressable
+          style={styles.weekActionButton}
+          onPress={() => navigation.navigate('PlanMyWeek')}
+          accessibilityRole="button"
+        >
+          <Text style={styles.weekActionButtonText}>Plan my week</Text>
+        </Pressable>
+        {entriesByKey.size > 0 && (
+          <Pressable
+            style={[styles.weekActionButton, styles.weekActionButtonSecondary]}
+            onPress={() => navigation.navigate('ShoppingList')}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.weekActionButtonText, styles.weekActionButtonTextSecondary]}>Shopping list</Text>
+          </Pressable>
+        )}
+      </View>
+
       {entriesByKey.size === 0 && (
         <View style={styles.emptyBanner}>
           <Text style={styles.emptyBannerText}>Ready to plan the week ahead? Tap a slot below to get started.</Text>
@@ -183,6 +202,11 @@ const styles = StyleSheet.create({
   dayTextActive: { color: '#FFFFFF' },
   emptyBanner: { backgroundColor: '#E6F7EF', borderRadius: 12, padding: 12, marginHorizontal: 16, marginBottom: 8 },
   emptyBannerText: { fontSize: 13, color: '#1B8A5A' },
+  weekActionsRow: { flexDirection: 'row', gap: 10, marginHorizontal: 16, marginBottom: 8 },
+  weekActionButton: { flex: 1, backgroundColor: '#2FA84F', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  weekActionButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  weekActionButtonSecondary: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#1B8A5A' },
+  weekActionButtonTextSecondary: { color: '#1B8A5A' },
   slotList: { padding: 16, paddingTop: 8 },
   slotRow: { marginBottom: 14 },
   slotLabel: { fontSize: 13, fontWeight: '600', color: '#6B7280', textTransform: 'capitalize', marginBottom: 6 },

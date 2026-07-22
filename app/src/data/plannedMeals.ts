@@ -53,6 +53,33 @@ export async function getPlannedMealsForDates(database: Database, dateKeys: stri
 }
 
 /**
+ * The lookback-window start for rapid-fire mode's fatigue-adjusted
+ * weighting (Phase 12) — 21 days back from today (3x the planner's own
+ * rolling-week length), a "don't repeat too soon" horizon.
+ */
+export function getFatigueLookbackStartDate(now: Date = new Date()): string {
+  return toDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 21));
+}
+
+/**
+ * Every planned_meals row with `plannedDate >= sinceDateKey` — string
+ * comparison is safe for zero-padded 'YYYY-MM-DD' keys. Used by rapid-fire
+ * mode's fatigue weighting (`engine/rapidFireRanking.ts`'s
+ * `computeFatigueAdjustedWeights`) to see real recent usage; deliberately
+ * includes both past history and already-filled slots in the current
+ * week, since both represent real recent/near-term repetition regardless
+ * of which planning path chose them (sheet, search, Cookbook, or
+ * rapid-fire itself).
+ */
+export async function getPlannedMealsSince(database: Database, sinceDateKey: string): Promise<PlannedMealEntry[]> {
+  const rows = await database
+    .get<PlannedMeal>('planned_meals')
+    .query(Q.where('planned_date', Q.gte(sinceDateKey)))
+    .fetch();
+  return rows.map(toEntry);
+}
+
+/**
  * Fills (or re-fills) a single `(plannedDate, mealSlot)` grid cell —
  * upsert semantics, since a plan is current-state, not a log: re-planning
  * an already-filled slot overwrites it rather than stacking a second row.

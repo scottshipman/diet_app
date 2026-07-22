@@ -45,7 +45,10 @@ function recipe(overrides: Partial<Recipe> = {}): Recipe {
     mealType: 'dinner',
     description: 'A test recipe.',
     servings: 1,
-    ingredients: ['salt', 'pepper'],
+    ingredients: [
+      { name: 'salt', quantity: 1, unit: 'tsp', category: 'condiments_spices' },
+      { name: 'pepper', quantity: 1, unit: 'tsp', category: 'condiments_spices' },
+    ],
     instructions: ['Cook it.'],
     profile: profile(),
     dietaryPatterns: ['omnivore', 'flexitarian'],
@@ -105,8 +108,20 @@ describe('filterCandidateRecipes', () => {
   });
 
   it('excludes a recipe whose ingredients contain a disliked ingredient, case-insensitively', () => {
-    const withCilantro = recipe({ id: 'cilantro-dish', ingredients: ['fresh Cilantro', 'lime'] });
-    const safe = recipe({ id: 'safe-dish', ingredients: ['salt', 'pepper'] });
+    const withCilantro = recipe({
+      id: 'cilantro-dish',
+      ingredients: [
+        { name: 'fresh Cilantro', quantity: 2, unit: 'tbsp', category: 'produce' },
+        { name: 'lime', quantity: 1, unit: 'whole', category: 'produce' },
+      ],
+    });
+    const safe = recipe({
+      id: 'safe-dish',
+      ingredients: [
+        { name: 'salt', quantity: 1, unit: 'tsp', category: 'condiments_spices' },
+        { name: 'pepper', quantity: 1, unit: 'tsp', category: 'condiments_spices' },
+      ],
+    });
 
     const result = filterCandidateRecipes([withCilantro, safe], [], preferences({ dislikedIngredients: ['cilantro'] }));
 

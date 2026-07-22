@@ -202,14 +202,26 @@ schema v4). See `app/README.md` "Phase 11 notes" for the full build
 trail and `plans/diet-app-implementation-plan.md` "Phase 11" for the
 scoping decisions.
 
-**Phase 12 (Whole-Week Rapid Planning + Shopping List): scoped, not yet
-built.** Two accelerants that depend on Phase 11 already existing — a
-"Plan my week" rapid-fire mode (batches Phase 11's own per-slot
-suggestion flow across all 28 slots) and shopping list generation
-(summarizes whatever Phase 11's grid already has filled in; requires
-restructuring `Recipe.ingredients` from free-text lines into a
-structured quantity/unit/category shape first). See
-`plans/diet-app-implementation-plan.md` "Phase 12" for the full spec.
+**Phase 12 (Whole-Week Rapid Planning + Shopping List): code complete and
+verified via Jest.** Two accelerants layered on Phase 11's already-working
+grid. "Plan my week" rapid-fire mode batches Phase 11's own per-slot
+condition-fit filter + favorited-first sort across all empty slots,
+accept/skip one at a time — deliberately zero-LLM/zero-Bedrock-call (an
+owner cost-minimization decision, not the implementation plan's original
+default), using a deterministic Smooth Weighted Round-Robin picker that
+both avoids back-to-back repeats of the same recipe within one run and,
+via a 21-day `planned_meals` lookback, avoids the same recipe dominating
+run after run across multiple weeks. "Generate shopping list" consolidates
+every filled slot's ingredients for the visible week, summed by
+name+unit and grouped into 8 grocery categories, with persisted
+checkboxes (cleared only by an explicit "Clear checked items" button).
+Required restructuring `Recipe.ingredients` from free-text lines into a
+structured `{ name, quantity, unit, category }` shape across all 15 seed
+recipes — deterministic, no LLM parsing, matching this app's existing
+"no free-text guessing" precedent. One new local table
+(`shopping_list_checks`, schema v5). See `app/README.md` "Phase 12 notes"
+for the full build trail and `plans/diet-app-implementation-plan.md`
+"Phase 12" for the original spec.
 
 ## Repo layout
 

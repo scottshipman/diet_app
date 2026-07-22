@@ -67,7 +67,9 @@ export function filterCandidateRecipes(
     if (
       preferences.dislikedIngredients.some((disliked) => {
         const needle = disliked.trim().toLowerCase();
-        return needle.length > 0 && recipe.ingredients.some((ingredient) => ingredient.toLowerCase().includes(needle));
+        return (
+          needle.length > 0 && recipe.ingredients.some((ingredient) => ingredient.name.toLowerCase().includes(needle))
+        );
       })
     ) {
       return false;

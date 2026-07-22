@@ -41,6 +41,14 @@ import type { MealType } from '../providers/RecipeProvider';
  *       Reuses the same modal-presentation pattern as MealSuggestionChat
  *       rather than a real bottom-sheet library, per Phase 11's own
  *       engineering-judgment scoping note.)
+ *     - PlanMyWeek (root-level, presented as a native modal — Phase 12,
+ *       the rapid-fire "Plan my week" flow. Same modal tier as
+ *       PlannerSuggestionSheet, since it's the same kind of quick
+ *       in-and-out flow, just batched across all empty slots.)
+ *     - ShoppingList (root-level, a regular pushed screen — Phase 12. Not
+ *       a modal, unlike the two above: checking items off while actually
+ *       shopping is a longer-dwell interaction, not a quick accept/
+ *       dismiss action, so it gets its own back-navigable screen.)
  *
  * CookbookStack was added in Phase 4, per the owner's decision to nest
  * full recipe browse/search under Cookbook (List -> Detail) rather than
@@ -60,6 +68,8 @@ export type RootStackParamList = {
   AddLogEntry: undefined;
   MealSuggestionChat: undefined;
   PlannerSuggestionSheet: { plannedDate: string; mealSlot: MealType };
+  PlanMyWeek: undefined;
+  ShoppingList: undefined;
 };
 
 export type OnboardingStackParamList = {

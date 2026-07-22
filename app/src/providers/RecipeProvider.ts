@@ -9,10 +9,43 @@ export interface RecipeSummary {
   mealType: MealType;
 }
 
+/**
+ * Grocery-aisle grouping (Phase 12) — a shopping-trip category for the
+ * "Generate shopping list" feature, not a macronutrient classification
+ * (e.g. canned beans are grouped by where a shopper looks for them, not
+ * their protein content). Fixed 8-value taxonomy, not extensible
+ * per-recipe.
+ */
+export type GroceryCategory =
+  | 'produce'
+  | 'protein'
+  | 'dairy'
+  | 'pantry'
+  | 'frozen'
+  | 'bakery'
+  | 'condiments_spices'
+  | 'other';
+
+/**
+ * A single structured ingredient line (Phase 12) — replaces the original
+ * free-text `string[]` shape. The shopping list sums by `name`+`unit`
+ * across every filled slot in the visible week, which a free-text line
+ * like `"2 cups spinach"` has no clean way to support (Phase 5's "no
+ * free-text nutrient guessing" / Phase 6's real-data-only precedent
+ * argues against regex-guessing quantities out of free text for
+ * something users will actually shop from).
+ */
+export interface Ingredient {
+  name: string;
+  quantity: number;
+  unit: string;
+  category: GroceryCategory;
+}
+
 export interface Recipe extends RecipeSummary {
   description: string;
   servings: number;
-  ingredients: string[];
+  ingredients: Ingredient[];
   instructions: string[];
   /** Per-serving nutrient profile — reuses the engine's NutrientProfile
    * type directly so a recipe is evaluable with no adapter/mapping step. */

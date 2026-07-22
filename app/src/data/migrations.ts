@@ -4,6 +4,7 @@ import { createTable, schemaMigrations } from '@nozbe/watermelondb/Schema/migrat
  * v1 -> v2 (Phase 2): adds notification_preferences.
  * v2 -> v3 (Phase 2): adds food_preferences.
  * v3 -> v4 (Phase 11): adds planned_meals and favorite_recipes.
+ * v4 -> v5 (Phase 12): adds shopping_list_checks.
  * See schema.ts for all table shapes. Add further migration entries
  * here — not a schema.ts edit in place — for any future released
  * table-shape change.
@@ -61,6 +62,18 @@ export const migrations = schemaMigrations({
           name: 'favorite_recipes',
           columns: [
             { name: 'recipe_id', type: 'string', isIndexed: true },
+            { name: 'created_at', type: 'number' },
+          ],
+        }),
+      ],
+    },
+    {
+      toVersion: 5,
+      steps: [
+        createTable({
+          name: 'shopping_list_checks',
+          columns: [
+            { name: 'item_key', type: 'string', isIndexed: true },
             { name: 'created_at', type: 'number' },
           ],
         }),

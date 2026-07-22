@@ -155,7 +155,9 @@ export default function RecipeDetailScreen({ route }: Props) {
 
       <Text style={styles.sectionHeading}>Ingredients</Text>
       {recipe.ingredients.map((ingredient) => (
-        <Text key={ingredient} style={styles.listItem}>{`• ${ingredient}`}</Text>
+        <Text key={`${ingredient.name}-${ingredient.unit}`} style={styles.listItem}>
+          {`• ${ingredient.quantity} ${ingredient.unit} ${ingredient.name}`}
+        </Text>
       ))}
 
       <Text style={styles.sectionHeading}>Instructions</Text>

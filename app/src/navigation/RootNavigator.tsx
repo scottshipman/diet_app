@@ -9,6 +9,8 @@ import OnboardingStack from './OnboardingStack';
 import RecipeDetailScreen from '../domains/recipes/screens/RecipeDetailScreen';
 import MealSuggestionChatScreen from '../domains/recipes/screens/MealSuggestionChatScreen';
 import PlannerSuggestionSheetScreen from '../domains/planner/screens/PlannerSuggestionSheetScreen';
+import PlanMyWeekScreen from '../domains/planner/screens/PlanMyWeekScreen';
+import ShoppingListScreen from '../domains/planner/screens/ShoppingListScreen';
 import AddLogEntryScreen from '../domains/tracker/screens/AddLogEntryScreen';
 import MainTabs from './MainTabs';
 import type { RootStackParamList } from './types';
@@ -63,6 +65,12 @@ export default function RootNavigator() {
           component={PlannerSuggestionSheetScreen}
           options={{ title: 'Plan this meal', presentation: 'modal' }}
         />
+        <Stack.Screen
+          name="PlanMyWeek"
+          component={PlanMyWeekScreen}
+          options={{ title: 'Plan my week', presentation: 'modal' }}
+        />
+        <Stack.Screen name="ShoppingList" component={ShoppingListScreen} options={{ title: 'Shopping List' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );
