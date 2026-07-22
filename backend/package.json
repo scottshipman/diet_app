@@ -6,11 +6,14 @@
   "main": "src/handlers/api.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest",
+    "ingest:usda": "tsx scripts/ingestUsdaFoodSnapshot.ts"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1091.0",
-    "@aws-sdk/client-secrets-manager": "^3.0.0"
+    "@aws-sdk/client-s3": "^3.0.0",
+    "@aws-sdk/client-secrets-manager": "^3.0.0",
+    "csv-parse": "^7.0.1"
   },
   "devDependencies": {
     "@swc/core": "^1.15.0",
@@ -19,6 +22,7 @@
     "@types/jest": "^30",
     "@types/node": "^24.10.1",
     "jest": "^30",
+    "tsx": "^4.19.0",
     "typescript": "~5.9.0"
   }
 }

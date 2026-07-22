@@ -1,5 +1,7 @@
 import { OMEGA_3_NUTRIENT_NUMBERS, USDA_NUTRIENT_NUMBERS } from '../config/nutrientMap';
+import { USDA_SNAPSHOT_NUTRIENT_FIELDS } from '../config/usdaSnapshotSchema';
 import { inferIngredientFlags } from './ingredientFlags';
+import { getUsdaSnapshotDb } from './usdaSnapshotStore';
 
 const USDA_BASE_URL = 'https://api.nal.usda.gov/fdc/v1';
 
@@ -52,15 +54,57 @@ interface FdcNutrientEntry {
 interface FdcSearchResultItem {
   fdcId: number;
   description: string;
+  brandOwner?: string;
+  brandName?: string;
+  dataType?: string;
 }
 
 interface FdcSearchResponse {
   foods?: FdcSearchResultItem[];
 }
 
+/**
+ * Branded Foods' `description` is very often a generic product name
+ * (e.g. "CHICKEN NUGGETS") shared verbatim across dozens of real,
+ * distinct products from different manufacturers — a real search result
+ * list otherwise renders as the same text repeated many times with no
+ * way to tell entries apart (owner-reported live, 2026-07-22). Appending
+ * the brand disambiguates without changing either the client's
+ * `FoodSummary` shape or the search result count. Shared by both the live
+ * path (below) and the snapshot path's reader, so a rebuilt snapshot
+ * can't reintroduce this bug once it's ingested.
+ */
+export function combineDescriptionAndBrand(description: string, brand: string | null | undefined): string {
+  if (!brand) {
+    return description;
+  }
+  if (description.toLowerCase().includes(brand.toLowerCase())) {
+    return description;
+  }
+  return `${description} — ${brand}`;
+}
+
+/**
+ * Foundation Foods/SR Legacy results (added 2026-07-22 alongside Branded —
+ * see usdaSnapshotBuilder.ts's doc comment) have no brand to disambiguate
+ * with, but the resulting bare description ("Milk, whole, 3.25% milkfat")
+ * could otherwise look like a data gap rather than what it is: the
+ * generic/reference entry for that food, usually with a *more* complete
+ * nutrient panel than a same-named Branded item, not less.
+ */
+export function applyGenericSuffix(description: string, isBranded: boolean): string {
+  return isBranded ? description : `${description} (Generic)`;
+}
+
+function disambiguatedDescription(food: FdcSearchResultItem): string {
+  const withBrand = combineDescriptionAndBrand(food.description, food.brandOwner || food.brandName);
+  return applyGenericSuffix(withBrand, food.dataType === 'Branded');
+}
+
 interface FdcFoodDetailResponse {
   fdcId: number;
   description: string;
+  dataType?: string;
   ingredients?: string;
   foodNutrients?: FdcNutrientEntry[];
 }
@@ -113,20 +157,106 @@ function mapNutrients(detail: FdcFoodDetailResponse): UsdaNutrientProfile {
 }
 
 /**
- * Restricted to Branded Foods only (owner-confirmed, Phase 6) — the only
- * USDA data type with label-declared added sugar and free-text ingredient
- * lists (needed for the flag heuristic in ingredientFlags.ts). Foundation/
- * SR Legacy/Survey data lack both, which would otherwise force silent
- * defaults on safety-relevant fields for a much larger share of results.
+ * Public entry points. Both try the local USDA snapshot first (see
+ * usdaSnapshotStore.ts/usdaSnapshotBuilder.ts) and transparently fall back
+ * to the live FoodData Central API below when no snapshot is configured —
+ * so this deploys safely before the snapshot has been built/uploaded, and
+ * the live path stays as a documented fallback rather than being deleted.
  */
 export async function searchUsdaFoods(query: string, apiKey: string): Promise<UsdaFoodSummary[]> {
+  const db = await getUsdaSnapshotDb();
+  if (db) {
+    return searchUsdaFoodsFromSnapshot(db, query);
+  }
+  return searchUsdaFoodsViaLiveApi(query, apiKey);
+}
+
+export async function getUsdaFoodDetail(fdcId: number, apiKey: string): Promise<UsdaFoodDetail | null> {
+  const db = await getUsdaSnapshotDb();
+  if (db) {
+    return getUsdaFoodDetailFromSnapshot(db, fdcId);
+  }
+  return getUsdaFoodDetailViaLiveApi(fdcId, apiKey);
+}
+
+/**
+ * FTS5 MATCH syntax treats `"`, `*`, `:`, etc. specially — a raw user
+ * query like `mac & cheese` or a lone `"` would otherwise throw a syntax
+ * error instead of just finding no matches. Quoting each word neutralizes
+ * that operator syntax while keeping simple multi-word AND semantics.
+ */
+function buildFtsQuery(query: string): string {
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) {
+    return '""';
+  }
+  return words.map((word) => `"${word.replace(/"/g, '""')}"`).join(' AND ');
+}
+
+function searchUsdaFoodsFromSnapshot(db: import('node:sqlite').DatabaseSync, query: string): UsdaFoodSummary[] {
+  const stmt = db.prepare(
+    `SELECT foods.fdc_id as fdcId, foods.description as description, foods.brand as brand, foods.data_type as dataType
+     FROM foods_fts JOIN foods ON foods.fdc_id = foods_fts.rowid
+     WHERE foods_fts MATCH ? LIMIT 25`,
+  );
+  const rows = stmt.all(buildFtsQuery(query)) as {
+    fdcId: number;
+    description: string;
+    brand: string | null;
+    dataType: string;
+  }[];
+  return rows.map((row) => ({
+    fdcId: row.fdcId,
+    description: applyGenericSuffix(combineDescriptionAndBrand(row.description, row.brand), row.dataType === 'branded_food'),
+  }));
+}
+
+function getUsdaFoodDetailFromSnapshot(db: import('node:sqlite').DatabaseSync, fdcId: number): UsdaFoodDetail | null {
+  const stmt = db.prepare('SELECT * FROM foods WHERE fdc_id = ?');
+  const row = stmt.get(fdcId) as Record<string, unknown> | undefined;
+  if (!row) {
+    return null;
+  }
+  const nutrientFields = Object.fromEntries(
+    USDA_SNAPSHOT_NUTRIENT_FIELDS.map((field) => [field, Number(row[field]) || 0]),
+  );
+  const profile = {
+    ...nutrientFields,
+    // Not in USDA_SNAPSHOT_NUTRIENT_FIELDS — see nutrientMap.ts's doc
+    // comment on why biotin is omitted rather than mapped to a guessed
+    // number; same always-0 fallback mapNutrients() uses on the live path.
+    biotinMcg: 0,
+    ...inferIngredientFlags(row.ingredients as string | null | undefined),
+  } as UsdaNutrientProfile;
+  return {
+    fdcId: Number(row.fdc_id),
+    description: applyGenericSuffix(
+      combineDescriptionAndBrand(String(row.description), row.brand as string | null | undefined),
+      row.data_type === 'branded_food',
+    ),
+    profile,
+  };
+}
+
+/**
+ * Branded Foods was the only data type searched here through Phase 6 (the
+ * only one with label-declared added sugar and free-text ingredients — see
+ * `ingredientFlags.ts`'s heuristic). Widened 2026-07-22 to also include
+ * Foundation Foods/SR Legacy — see `usdaSnapshotBuilder.ts`'s doc comment
+ * for the full reasoning (their far more complete micronutrient panels
+ * outweigh losing added-sugar/ingredients data on those specific results,
+ * an owner-confirmed tradeoff). Widened here too, not just on the snapshot
+ * path, so search results don't silently differ depending on whether the
+ * snapshot happens to be configured/reachable at request time.
+ */
+async function searchUsdaFoodsViaLiveApi(query: string, apiKey: string): Promise<UsdaFoodSummary[]> {
   const url = `${USDA_BASE_URL}/foods/search?api_key=${encodeURIComponent(apiKey)}`;
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       query,
-      dataType: ['Branded'],
+      dataType: ['Branded', 'Foundation', 'SR Legacy'],
       pageSize: 25,
     }),
   });
@@ -138,11 +268,11 @@ export async function searchUsdaFoods(query: string, apiKey: string): Promise<Us
   const data = (await response.json()) as FdcSearchResponse;
   return (data.foods ?? []).map((food) => ({
     fdcId: food.fdcId,
-    description: food.description,
+    description: disambiguatedDescription(food),
   }));
 }
 
-export async function getUsdaFoodDetail(fdcId: number, apiKey: string): Promise<UsdaFoodDetail | null> {
+async function getUsdaFoodDetailViaLiveApi(fdcId: number, apiKey: string): Promise<UsdaFoodDetail | null> {
   const url = `${USDA_BASE_URL}/food/${fdcId}?api_key=${encodeURIComponent(apiKey)}`;
   const response = await fetch(url);
 
@@ -156,7 +286,7 @@ export async function getUsdaFoodDetail(fdcId: number, apiKey: string): Promise<
   const data = (await response.json()) as FdcFoodDetailResponse;
   return {
     fdcId: data.fdcId,
-    description: data.description,
+    description: applyGenericSuffix(data.description, data.dataType === 'Branded'),
     profile: mapNutrients(data),
   };
 }

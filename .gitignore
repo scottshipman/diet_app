@@ -7,6 +7,12 @@ build/
 cdk.out/
 *.tsbuildinfo
 
+# USDA ingestion artifacts (backend/scripts/ingestUsdaFoodSnapshot.ts) —
+# regenerated from public USDA downloads, multi-GB, never committed. See
+# backend/README.md "USDA snapshot ingestion".
+backend/.usda-cache/
+backend/*.sqlite
+
 # Expo / React Native (added in Phase 1)
 .expo/
 .expo-shared/

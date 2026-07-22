@@ -1,0 +1,8 @@
+id,name,unit_name,nutrient_nbr,rank
+1001,Energy,KCAL,208,100
+1002,Protein,G,203,200
+1003,Total Fat,G,204,300
+1009,Sodium,MG,307,900
+1090,Omega3 ALA,G,851,1500
+1091,Omega3 EPA,G,629,1600
+1200,Untracked Nutrient,MG,999,9999

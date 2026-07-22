@@ -4,6 +4,7 @@ import * as apigateway from "aws-cdk-lib/aws-apigateway";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import * as s3 from "aws-cdk-lib/aws-s3";
 import type * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import type * as bedrock from "aws-cdk-lib/aws-bedrock";
 import { Construct } from "constructs";
@@ -31,9 +32,31 @@ export interface BackendStackProps extends cdk.StackProps {
 export class BackendStack extends cdk.Stack {
   public readonly api: apigateway.RestApi;
   public readonly apiHandler: NodejsFunction;
+  /** Holds the ingested USDA SQLite snapshot (Branded Foods + Foundation
+   * Foods + SR Legacy — see backend/scripts/ingestUsdaFoodSnapshot.ts) —
+   * when populated, the Lambda downloads it into /tmp on cold start and
+   * queries it locally instead of calling FoodData Central live.
+   * **Deliberately kept empty as of 2026-07-22** — the real snapshot
+   * (~1.0GB) can't be downloaded+opened within Lambda's request timeout
+   * on a cold start (confirmed even at Lambda's memory maximum), so the
+   * owner chose to park this and keep the live-API path as the actual
+   * implementation for now. `usdaClient.ts` always falls back to the
+   * live API when this bucket is empty, so the bucket/IAM grant/env vars
+   * stay harmlessly in place. See backend/README.md "USDA snapshot
+   * ingestion" for the incident writeup and the Phase 13 follow-up note. */
+  public readonly usdaSnapshotBucket: s3.Bucket;
 
   constructor(scope: Construct, id: string, props: BackendStackProps) {
     super(scope, id, props);
+
+    // Rebuilding the snapshot means re-running a multi-hour bulk ingestion
+    // against a multi-GB USDA download — RETAIN so an accidental stack
+    // deletion doesn't also throw that work away.
+    this.usdaSnapshotBucket = new s3.Bucket(this, "UsdaSnapshotBucket", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+    const usdaSnapshotKey = "usda-branded-foods.sqlite";
 
     this.apiHandler = new NodejsFunction(this, "ApiHandler", {
       functionName: "diet-app-api-handler",
@@ -43,6 +66,18 @@ export class BackendStack extends cdk.Stack {
       ),
       handler: "handler",
       runtime: lambda.Runtime.NODEJS_24_X,
+      // Back to the original 256MB/10s (2026-07-22) — right-sized for
+      // what's actually running: live per-request USDA FoodData Central
+      // + Bedrock calls, no local file to download/open. Briefly bumped
+      // as high as 10240MB/28s while chasing a snapshot cold-start
+      // timeout (downloading+opening the real ~1.0GB USDA SQLite
+      // snapshot from S3 didn't finish even at Lambda's memory max, with
+      // only ~1.25GB ever used regardless of the ceiling — ruling out
+      // memory/CPU as the bottleneck) — reverted once the owner decided
+      // to keep the live-API path as the actual implementation for now
+      // rather than keep chasing that fix. See backend/README.md "USDA
+      // snapshot ingestion" for the full incident writeup and the
+      // Phase 13 note this deferred to.
       memorySize: 256,
       timeout: cdk.Duration.seconds(10),
       bundling: {
@@ -59,11 +94,21 @@ export class BackendStack extends cdk.Stack {
         // DRAFT until the guardrail is deliberately published/pinned to a
         // numbered version — see infra/README.md if that becomes necessary.
         GUARDRAIL_VERSION: "DRAFT",
+        // usdaClient.ts/usdaSnapshotStore.ts: when the object at this
+        // bucket/key exists, USDA lookups are served from it instead of
+        // calling FoodData Central live. Harmless to set before the first
+        // snapshot upload — a missing object just means the live-API
+        // fallback keeps being used.
+        USDA_SNAPSHOT_S3_BUCKET: this.usdaSnapshotBucket.bucketName,
+        USDA_SNAPSHOT_S3_KEY: usdaSnapshotKey,
       },
     });
 
     // Least-privilege: read access scoped to exactly this secret.
     props.apiKeysSecret.grantRead(this.apiHandler);
+
+    // Least-privilege: read-only, scoped to exactly this bucket.
+    this.usdaSnapshotBucket.grantRead(this.apiHandler);
 
     // Least-privilege: invoke access scoped to the Anthropic model family
     // only (not all Bedrock providers). The specific model is pinned in
@@ -158,6 +203,11 @@ export class BackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, "ApiUrl", {
       value: this.api.url,
       description: "Base URL of the diet-app API Gateway (IAM-authorized)",
+    });
+
+    new cdk.CfnOutput(this, "UsdaSnapshotUploadCommand", {
+      value: `aws s3 cp usda-branded-foods.sqlite s3://${this.usdaSnapshotBucket.bucketName}/${usdaSnapshotKey}`,
+      description: "Run after backend/scripts/ingestUsdaBrandedFoods.ts to publish/refresh the USDA snapshot",
     });
   }
 }

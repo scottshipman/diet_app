@@ -223,6 +223,59 @@ recipes — deterministic, no LLM parsing, matching this app's existing
 for the full build trail and `plans/diet-app-implementation-plan.md`
 "Phase 12" for the original spec.
 
+**USDA nutrient data: `RealNutrientDataProvider` live on the live API
+(2026-07-22); local-snapshot caching built but parked as Phase 13.**
+`AddLogEntryScreen` now uses `RealNutrientDataProvider` as its default
+(was the 12-food mock) — confirmed safe to flip via a live signed-request
+test against the deployed backend before switching, not just assumed.
+Two real bugs found and fixed via that live usage: Branded Foods'
+`description` is often an identical generic string shared by dozens of
+real distinct products (now disambiguated with the brand —
+`combineDescriptionAndBrand()`), and Branded-Foods-only search left the
+vitamins/minerals grid nearly inert for everyday groceries (most
+micronutrients are voluntary label declarations most products skip) — the
+live search now also queries Foundation Foods and SR Legacy (lab-tested,
+far more complete generic-food panels), an owner-confirmed tradeoff since
+those two data types lack Branded's added-sugar/ingredients fields.
+Separately, a full local-caching pipeline was built (`backend/scripts/
+ingestUsdaFoodSnapshot.ts` → SQLite/FTS5 → S3 → Lambda `/tmp`) to avoid
+FDC's 1,000 req/hr live rate limit at real scale, but the real ingested
+snapshot came out to ~1.0GB and can't be downloaded+opened within a cold
+Lambda invocation's timeout (confirmed even at Lambda's memory maximum —
+compute isn't the bottleneck) — parked as a documented Phase 13 follow-up
+rather than keep chasing the fix, since live API calls are well within
+FDC's rate limit at the app's current pre-launch scale. Recipe screens are
+unaffected — see the recipe-corpus paragraph below for that separate
+pipeline. See `backend/README.md` "USDA snapshot ingestion" (including
+the "Phase 13" section) for the full pipeline, tradeoffs, and incident
+writeup, and `infra/README.md` "USDA snapshot ingestion" for the
+deploy-time operational steps.
+
+**Recipe corpus: MyPlate Kitchen ingestion (code complete, real ingestion
+run done — 1,072 recipes live in the app).** Closes the PRD §4 "MyPlate
+Kitchen/Nutrition.gov bulk-access terms unconfirmed" risk, though not the
+way it was originally framed: USDA's own `myplate.gov` was retired January
+2026, and the corpus was ingested instead from `myplate.food`, an
+independent third party that preserved USDA's 1,072 recipes as explicitly
+public-domain-marked content after the retirement (verified directly, not
+assumed — see `app/README.md` "MyPlate ingestion notes" for the full
+provenance check). `app/scripts/ingestMyPlateRecipes.ts` extracts clean
+structured JSON already embedded in each recipe page (no HTML-scraping
+fragility) and maps it onto this app's `Recipe` shape
+(`providers/mock/myPlateIngestion.ts`) — nutrition data mapped almost
+field-for-field, but `mealType`/`dietaryPatterns`/`allergens`/`timeBand`/
+`equipment` don't exist in MyPlate's data at all and are inferred
+heuristically. Per an explicit owner decision, the inferred
+`dietaryPatterns`/`allergens` are trusted at the same level as the 15
+hand-authored recipes for `mealSuggestionFilter.ts`'s hard-exclude
+filtering — the one genuinely safety-relevant judgment call in this
+ingestion. `SeedRecipeProvider`'s existing injectable-array constructor
+meant no new provider class was needed; the app's real screens now read
+from `providers/mock/allRecipes.ts`'s `ALL_RECIPES` (hand-authored +
+ingested, concatenated) instead of `SEED_RECIPES` alone. See
+`app/README.md` "MyPlate ingestion notes" for the full field-mapping
+table and known heuristic limitations.
+
 ## Repo layout
 
 ```
