@@ -162,8 +162,8 @@ export default function MealSuggestionChatScreen({ navigation, route }: Props) {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.topRow}>
-        <Pressable onPress={handleClose} accessibilityRole="button">
-          <Text style={styles.closeLink}>Close</Text>
+        <Pressable onPress={handleClose} accessibilityRole="button" style={styles.closeButton}>
+          <Text style={styles.closeButtonText}>Close</Text>
         </Pressable>
       </View>
       <Text style={styles.subtitle}>Try “something for dinner that won’t blow my sodium budget.”</Text>
@@ -197,7 +197,7 @@ export default function MealSuggestionChatScreen({ navigation, route }: Props) {
       {(state.kind === 'suggested' || state.kind === 'fallback') &&
         state.results.map(({ recipe, reason, status }) => (
           <View key={recipe.id} style={styles.card}>
-            <Pressable style={styles.cardBody} onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}>
+            <Pressable onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}>
               <View style={styles.cardHeader}>
                 <Text style={styles.cardTitle}>{recipe.name}</Text>
                 {status && (
@@ -209,13 +209,14 @@ export default function MealSuggestionChatScreen({ navigation, route }: Props) {
               <Text style={styles.cardMeta}>{recipe.mealType}</Text>
               {reason && <Text style={styles.cardReason}>{reason}</Text>}
             </Pressable>
-            <View style={styles.cardActions}>
-              <FavoriteToggle favorited={favoriteIds.has(recipe.id)} onToggle={() => toggleFavorite(recipe.id)} />
+            <View style={styles.cardFooter}>
+              <FavoriteToggle favorited={favoriteIds.has(recipe.id)} onToggle={() => toggleFavorite(recipe.id)} size="large" />
               <Pressable
+                style={styles.addToPlanButton}
                 onPress={() => navigation.push('AddToPlan', { recipeId: recipe.id })}
                 accessibilityRole="button"
               >
-                <Text style={styles.addToPlanLink}>Add to plan</Text>
+                <Text style={styles.addToPlanButtonText}>+ Add to plan</Text>
               </Pressable>
             </View>
           </View>
@@ -228,7 +229,15 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 20 },
   topRow: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 8 },
-  closeLink: { fontSize: 14, fontWeight: '600', color: '#6B7280' },
+  closeButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#1B8A5A',
+  },
+  closeButtonText: { fontSize: 13, fontWeight: '700', color: '#1B8A5A' },
   subtitle: { fontSize: 14, opacity: 0.7, marginBottom: 12 },
   input: {
     borderWidth: 1,
@@ -246,22 +255,26 @@ const styles = StyleSheet.create({
   emptyState: { fontSize: 15, opacity: 0.7 },
   note: { fontSize: 13, opacity: 0.6, marginBottom: 12 },
   card: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
     backgroundColor: '#F1F5F1',
     borderRadius: 16,
     padding: 14,
     marginBottom: 12,
-    gap: 8,
   },
-  cardBody: { flex: 1 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardTitle: { fontSize: 16, fontWeight: '600', flexShrink: 1 },
   statusPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
   cardStatus: { fontSize: 12, fontWeight: '600' },
   cardMeta: { fontSize: 13, opacity: 0.6, textTransform: 'capitalize', marginBottom: 6 },
   cardReason: { fontSize: 14, opacity: 0.85, lineHeight: 20 },
-  cardActions: { alignItems: 'flex-end', gap: 8 },
-  addToPlanLink: { fontSize: 12, fontWeight: '600', color: '#1B8A5A' },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 0.5,
+    borderTopColor: '#D9E0DC',
+  },
+  addToPlanButton: { backgroundColor: '#1B8A5A', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 },
+  addToPlanButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
 });

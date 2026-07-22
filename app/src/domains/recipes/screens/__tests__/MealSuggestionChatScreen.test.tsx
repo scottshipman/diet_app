@@ -172,7 +172,7 @@ describe('MealSuggestionChatScreen', () => {
     await ask('something for dinner');
     await screen.findByText('Turkey Chili');
 
-    await fireEvent.press(screen.getByText('Add to plan'));
+    await fireEvent.press(screen.getByText('+ Add to plan'));
 
     expect(mockPush).toHaveBeenCalledWith('AddToPlan', { recipeId: 'turkey-chili' });
     expect(mockNavigate).not.toHaveBeenCalled();

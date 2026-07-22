@@ -380,7 +380,7 @@ describe('RootNavigator', () => {
     await fireEvent.press(screen.getByText('Ask'));
     await screen.findByText('Turkey Chili');
 
-    await fireEvent.press(screen.getByText('Add to plan'));
+    await fireEvent.press(screen.getByText('+ Add to plan'));
 
     const todayDate = new Date(today + 'T00:00:00');
     const todayLabel = `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][todayDate.getDay()]} ${todayDate.getDate()}`;
