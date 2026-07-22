@@ -30,12 +30,13 @@ const mockedSetRecipeFavorited = setRecipeFavorited as jest.Mock;
 
 const mockNavigate = jest.fn();
 const mockPush = jest.fn();
+const mockDispatch = jest.fn();
 
 async function renderScreen(initialQuery?: string) {
   return render(
     <MealSuggestionChatScreen
       route={{ key: 'MealSuggestionChat', name: 'MealSuggestionChat', params: initialQuery ? { initialQuery } : undefined } as never}
-      navigation={{ navigate: mockNavigate, push: mockPush } as never}
+      navigation={{ navigate: mockNavigate, push: mockPush, dispatch: mockDispatch } as never}
     />,
   );
 }
@@ -54,6 +55,7 @@ describe('MealSuggestionChatScreen', () => {
     mockSuggest.mockReset();
     mockNavigate.mockClear();
     mockPush.mockClear();
+    mockDispatch.mockClear();
     mockedGetActiveConditionIds.mockResolvedValue([]);
     mockedGetFoodPreferences.mockResolvedValue(null);
     mockedGetFavoriteRecipeIds.mockResolvedValue(new Set());
@@ -178,12 +180,15 @@ describe('MealSuggestionChatScreen', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  it('navigates to Main when Close is pressed', async () => {
+  it('pops back to Main (preserving its tab state) via popToTop when Close is pressed', async () => {
     await renderScreen();
 
     await fireEvent.press(screen.getByText('Close'));
 
-    expect(mockNavigate).toHaveBeenCalledWith('Main');
+    // Deliberately popToTop, not navigate('Main') — see the handler's own
+    // doc comment: navigate('Main') resets MainTabs to its default tab.
+    expect(mockDispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'POP_TO_TOP' }));
+    expect(mockNavigate).not.toHaveBeenCalledWith('Main');
   });
 
   it('pre-fills and auto-asks when reached with an initialQuery param (Tracker\'s "Revise your plan" link)', async () => {

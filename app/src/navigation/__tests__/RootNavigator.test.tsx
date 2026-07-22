@@ -440,9 +440,12 @@ describe('RootNavigator', () => {
     expect(mockSuggest).toHaveBeenCalledTimes(1);
 
     await fireEvent.press(screen.getByText('Close'));
-    // Back on Main (whichever tab it lands on) — the suggestion chat/AddToPlan
-    // stack is fully gone, not just popped one level.
-    expect(await screen.findByText(/Ready to plan the week ahead|No favorites yet/)).toBeOnTheScreen();
+    // Back on Main, specifically still on Cookbook (not reset to Planner) —
+    // the suggestion chat/AddToPlan stack is fully gone via popToTop, which
+    // discards routes pushed after Main without touching Main's own nested
+    // tab state, unlike navigate('Main') which would reset to Planner.
+    expect(await screen.findByText(/No favorites yet/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Ready to plan the week ahead/)).toBeNull();
     expect(screen.queryByText('Turkey Chili')).toBeNull();
   });
 });

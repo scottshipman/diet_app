@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StackActions } from '@react-navigation/native';
 
 import { database } from '../../../data';
 import { getPlannedMealsForDates, getPlannerWeekDates, setPlannedMeal } from '../../../data/plannedMeals';
@@ -105,8 +106,11 @@ export default function AddToPlanScreen({ navigation, route }: Props) {
     navigation.goBack();
   }
 
+  // Same reasoning as MealSuggestionChatScreen's own Close handler —
+  // `popToTop`, not `navigate('Main')`, so returning to Main doesn't reset
+  // whichever tab the user actually came from.
   function handleClose() {
-    navigation.navigate('Main');
+    navigation.dispatch(StackActions.popToTop());
   }
 
   return (

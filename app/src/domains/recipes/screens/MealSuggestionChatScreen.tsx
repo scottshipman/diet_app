@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StackActions } from '@react-navigation/native';
 
 import { database } from '../../../data';
 import { getActiveConditionIds } from '../../../data/activeConditions';
@@ -155,8 +156,15 @@ export default function MealSuggestionChatScreen({ navigation, route }: Props) {
 
   const isLoading = state.kind === 'loading';
 
+  // Deliberately `dispatch(StackActions.popToTop())`, not `navigate('Main')`
+  // — `navigate('Main')` with no nested screen specified resets MainTabs to
+  // its own initialRouteName (Planner), discarding whichever tab the user
+  // was actually on before this screen opened. `popToTop` instead just pops
+  // every screen pushed after the root (this screen and any `AddToPlan`
+  // screens on top of it), leaving the existing `Main` route's own nested
+  // tab state completely untouched.
   function handleClose() {
-    navigation.navigate('Main');
+    navigation.dispatch(StackActions.popToTop());
   }
 
   return (

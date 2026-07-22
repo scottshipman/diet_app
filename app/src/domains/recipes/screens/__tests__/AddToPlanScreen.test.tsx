@@ -20,7 +20,7 @@ const mockedGetPlannedMealsForDates = getPlannedMealsForDates as jest.Mock;
 const mockedSetPlannedMeal = setPlannedMeal as jest.Mock;
 
 const mockGoBack = jest.fn();
-const mockNavigate = jest.fn();
+const mockDispatch = jest.fn();
 const WEEKDAY_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function labelFor(dateKey: string): string {
@@ -32,7 +32,7 @@ function renderScreen(recipeId = 'turkey-chili') {
   return render(
     <AddToPlanScreen
       route={{ key: 'AddToPlan', name: 'AddToPlan', params: { recipeId } } as never}
-      navigation={{ goBack: mockGoBack, navigate: mockNavigate } as never}
+      navigation={{ goBack: mockGoBack, dispatch: mockDispatch } as never}
     />
   );
 }
@@ -44,7 +44,7 @@ describe('AddToPlanScreen', () => {
     mockedGetPlannedMealsForDates.mockReset();
     mockedSetPlannedMeal.mockReset();
     mockGoBack.mockClear();
-    mockNavigate.mockClear();
+    mockDispatch.mockClear();
     mockedGetPlannedMealsForDates.mockResolvedValue([]);
     mockedSetPlannedMeal.mockResolvedValue(undefined);
   });
@@ -139,12 +139,12 @@ describe('AddToPlanScreen', () => {
     expect(await screen.findByText('Recipe not found.')).toBeOnTheScreen();
   });
 
-  it('navigates to Main when Close is pressed', async () => {
+  it('pops back to Main (preserving its tab state) via popToTop when Close is pressed', async () => {
     await renderScreen('turkey-chili');
     await screen.findByText('Turkey Chili');
 
     await fireEvent.press(screen.getByText('Close'));
 
-    expect(mockNavigate).toHaveBeenCalledWith('Main');
+    expect(mockDispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'POP_TO_TOP' }));
   });
 });

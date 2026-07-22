@@ -510,15 +510,23 @@ output appears with no code changes on that end.
   it isn't tied to a focus effect.
 - **Both `MealSuggestionChatScreen` and `AddToPlanScreen` gained an
   explicit "Close" link** (top-right, same style as `PlanMyWeekScreen`'s
-  "Exit" link) — `navigation.navigate('Main')`, which in this app's flat
-  `RootStackParamList` jumps back to the already-mounted `Main` route,
-  discarding everything pushed after it (the suggestion chat and any
-  "Add to plan" screens) in one action, regardless of how many got pushed
-  in one session. Empirically, this lands on `MainTabs`' own default
-  initial tab (Planner), not whichever tab was last active before the
-  modal opened — a real, confirmed characteristic of navigating to an
-  already-mounted nested-navigator route with no explicit nested screen
-  named, not something this follow-up attempted to change.
+  "Exit" link) — discards everything pushed after `Main` in one action
+  (the suggestion chat and any "Add to plan" screens on top of it),
+  regardless of how many got pushed in one session. **Uses
+  `navigation.dispatch(StackActions.popToTop())`, not
+  `navigation.navigate('Main')`** — the latter was the initial
+  implementation and looked correct in isolated testing, but empirically
+  resets `MainTabs` to its own initial tab (Planner) instead of preserving
+  whichever tab the user actually came from, since `navigate` treats a
+  bare route name with no nested screen specified as a fresh navigation
+  target rather than "just get me back to the existing one, unchanged."
+  `popToTop` only pops routes off the stack — it never touches the
+  remaining route's own nested state — so `Main` reappears exactly as the
+  user left it (Tracker still on Tracker, Cookbook still on Cookbook,
+  etc.). Found and fixed 2026-07-24 after the owner reported flows feeling
+  like Tracker/Planner were "stacking" instead of returning to the same
+  main instance — this was the actual mechanism behind that report, not a
+  deeper structural issue with the navigator tree itself.
 - **Planner: a slot already logged to the Tracker can no longer be
   "Remove"d** — `PlannerScreen` now shows a green "✓ Tracked" badge in its
   place once a filled slot's recipe has actually been logged via the
