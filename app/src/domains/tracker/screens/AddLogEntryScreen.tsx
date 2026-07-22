@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { database } from '../../../data';
-import { logManualFoodEntry, logRecipeEntry } from '../../../data/foodLog';
+import { logManualFoodEntry, logRecipeEntry, resolveLoggedAt } from '../../../data/foodLog';
 import { RealNutrientDataProvider } from '../../../providers/real/RealNutrientDataProvider';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
 import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { FoodSummary, FoodWithNutrients } from '../../../providers/NutrientDataProvider';
 import type { MealType, Recipe, RecipeSummary } from '../../../providers/RecipeProvider';
 import type { RootStackScreenProps } from '../../../navigation/types';
+import { fullDayLabel } from '../dateLabels';
 
 type Props = RootStackScreenProps<'AddLogEntry'>;
 
@@ -29,8 +30,15 @@ type Source = 'food' | 'recipe';
  * gets a real, evaluable nutrient profile rather than a fabricated
  * zero-nutrient placeholder for free-text food, which would silently
  * understate a day's totals against a real ceiling rule.
+ *
+ * `route.params.dateKey` (owner-requested 2026-07-22) — set only when
+ * reached from Tracker's day-strip on a past day, never today (see
+ * TrackerScreen's "+ Add entry" handler) — backdates the logged entry via
+ * `resolveLoggedAt` and shows a banner naming the day, so it's never
+ * ambiguous which day's log this entry is landing in.
  */
-export default function AddLogEntryScreen({ navigation }: Props) {
+export default function AddLogEntryScreen({ navigation, route }: Props) {
+  const dateKey = route.params?.dateKey;
   const [source, setSource] = useState<Source>('food');
   const [mealSlot, setMealSlot] = useState<MealType>('breakfast');
   const [query, setQuery] = useState('');
@@ -44,9 +52,23 @@ export default function AddLogEntryScreen({ navigation }: Props) {
   useEffect(() => {
     let cancelled = false;
     if (source === 'food') {
-      nutrientProvider.searchFoods(query).then((results) => {
-        if (!cancelled) setFoodResults(results);
-      });
+      // Unlike the mock catalog this replaced, RealNutrientDataProvider's
+      // USDA search can't "browse everything" on an empty query — the
+      // backend 400s (no `query` param) rather than trying to page through
+      // Branded/Foundation/SR Legacy's full corpus. Skip the request
+      // entirely until the user actually types something.
+      if (!query.trim()) {
+        setFoodResults([]);
+        return;
+      }
+      nutrientProvider
+        .searchFoods(query)
+        .then((results) => {
+          if (!cancelled) setFoodResults(results);
+        })
+        .catch(() => {
+          if (!cancelled) setFoodResults([]);
+        });
     } else {
       recipeProvider.searchRecipes(query).then((results) => {
         if (!cancelled) setRecipeResults(results);
@@ -85,12 +107,14 @@ export default function AddLogEntryScreen({ navigation }: Props) {
     if (!canSubmit) return;
     setSaving(true);
     try {
+      const loggedAt = dateKey ? resolveLoggedAt(dateKey) : undefined;
       if (source === 'food' && selectedFood) {
         await logManualFoodEntry(database, {
           foodName: selectedFood.name,
           mealSlot,
           portionScale,
           perServingProfile: selectedFood.profile,
+          loggedAt,
         });
       } else if (source === 'recipe' && selectedRecipe) {
         await logRecipeEntry(database, {
@@ -99,6 +123,7 @@ export default function AddLogEntryScreen({ navigation }: Props) {
           mealSlot,
           portionScale,
           perServingProfile: selectedRecipe.profile,
+          loggedAt,
         });
       }
       navigation.goBack();
@@ -111,6 +136,11 @@ export default function AddLogEntryScreen({ navigation }: Props) {
 
   return (
     <View style={styles.container}>
+      {dateKey && (
+        <View style={styles.pastDayBanner}>
+          <Text style={styles.pastDayBannerText}>Logging for {fullDayLabel(dateKey)}</Text>
+        </View>
+      )}
       <View style={styles.segmentedControl}>
         {(['food', 'recipe'] as Source[]).map((option) => (
           <Pressable
@@ -156,7 +186,11 @@ export default function AddLogEntryScreen({ navigation }: Props) {
                   <Text style={styles.rowText}>{item.name}</Text>
                 </Pressable>
               )}
-              ListEmptyComponent={<Text style={styles.empty}>No foods match your search.</Text>}
+              ListEmptyComponent={
+                <Text style={styles.empty}>
+                  {query.trim() ? 'No foods match your search.' : 'Start typing to search USDA foods.'}
+                </Text>
+              }
             />
           ) : (
             <FlatList
@@ -204,6 +238,8 @@ export default function AddLogEntryScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 16, backgroundColor: '#FEFBE8' },
+  pastDayBanner: { backgroundColor: '#E6F7EF', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginBottom: 12 },
+  pastDayBannerText: { fontSize: 13, fontWeight: '600', color: '#1B8A5A' },
   segmentedControl: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderRadius: 999, borderWidth: 0.5, borderColor: '#E5E7EB', padding: 3, marginBottom: 16 },
   segment: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
   segmentActive: { backgroundColor: '#1B8A5A' },

@@ -65,7 +65,12 @@ export type RootStackParamList = {
   Onboarding: NavigatorScreenParams<OnboardingStackParamList> | undefined;
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
   RecipeDetail: { recipeId: string } | undefined;
-  AddLogEntry: undefined;
+  /** `dateKey` (owner-requested backdated-entry feature, 2026-07-22) — a
+   * 'YYYY-MM-DD' key for one of the Tracker's rolling-week day-strip days.
+   * Set only when logging against a past day; omitted (not just `undefined`
+   * — see TrackerScreen's "+ Add entry" handler) for today, so the entry
+   * gets today's real current time same as before this feature existed. */
+  AddLogEntry: { dateKey?: string } | undefined;
   /** `initialQuery` (Phase 12 follow-up) — set when reached from Tracker's
    * "Revise your plan" link, pre-filling and auto-asking the chat with the
    * offending nutrient's label rather than making the user retype it.

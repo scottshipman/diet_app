@@ -6,13 +6,16 @@ import { database } from '../../../data';
 import { getActiveConditionIds } from '../../../data/activeConditions';
 import {
   deleteFoodLogEntry,
+  getDayRange,
   getFoodLogEntriesInRange,
   getRollingWeekRange,
   getTodayRange,
+  getTrackerWeekDates,
   logRecipeEntry,
+  resolveLoggedAt,
   type FoodLogEntrySummary,
 } from '../../../data/foodLog';
-import { getPlannedMealsForDates, getPlannerWeekDates, type PlannedMealEntry } from '../../../data/plannedMeals';
+import { getPlannedMealsForDates, type PlannedMealEntry } from '../../../data/plannedMeals';
 import { getUserSymptomEntries } from '../../../data/userSymptoms';
 import { EMPTY_NUTRIENT_PROFILE, scaleNutrientProfile, sumNutrientProfiles } from '../../../engine/aggregate';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
@@ -27,6 +30,7 @@ import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
 import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { Recipe } from '../../../providers/RecipeProvider';
 import { RealExplanationProvider } from '../../../providers/real/RealExplanationProvider';
+import { chipLabel, relativeDayLabel } from '../dateLabels';
 import RedFlagBanner from '../components/RedFlagBanner';
 import TrackerSummaryPanel from '../components/TrackerSummaryPanel';
 
@@ -58,30 +62,36 @@ export default function TrackerScreen({ navigation }: Props) {
   const [weekEntries, setWeekEntries] = useState<FoodLogEntrySummary[]>([]);
   const [loggedSymptomIds, setLoggedSymptomIds] = useState<string[]>([]);
   const [narration, setNarration] = useState<string | null>(null);
-  const [todayPlannedMeals, setTodayPlannedMeals] = useState<PlannedMealEntry[]>([]);
+  const [weekPlannedMeals, setWeekPlannedMeals] = useState<PlannedMealEntry[]>([]);
   const [plannedRecipesById, setPlannedRecipesById] = useState<Map<string, Recipe>>(new Map());
   const [addingPlannedMealId, setAddingPlannedMealId] = useState<string | null>(null);
+  // The Tracker's backdated-entry day-strip (owner-requested 2026-07-22) —
+  // most-recent-first, so index 0 is always today. Deliberately separate
+  // from `period`/the Summary Panel below: selecting a past day only
+  // changes which day's meals card is shown, never the Day/Week
+  // evaluation, recap, or consistency stat (owner-confirmed scope).
+  const [trackerWeekDates] = useState(() => getTrackerWeekDates());
+  const [selectedDate, setSelectedDate] = useState(trackerWeekDates[0]);
 
   const load = useCallback(async () => {
     const now = new Date();
     const { start, end } = getRollingWeekRange(now);
-    const todayKey = getPlannerWeekDates(now)[0];
-    const [ids, entries, symptomEntries, plannedToday] = await Promise.all([
+    const [ids, entries, symptomEntries, plannedWeek] = await Promise.all([
       getActiveConditionIds(database),
       getFoodLogEntriesInRange(database, start, end),
       getUserSymptomEntries(database),
-      getPlannedMealsForDates(database, [todayKey]),
+      getPlannedMealsForDates(database, trackerWeekDates),
     ]);
     setActiveConditionIds(ids);
     setWeekEntries(entries);
     setLoggedSymptomIds(symptomEntries.map((e) => e.symptomId));
-    setTodayPlannedMeals(plannedToday);
+    setWeekPlannedMeals(plannedWeek);
 
-    const uniqueRecipeIds = [...new Set(plannedToday.map((p) => p.recipeId))];
+    const uniqueRecipeIds = [...new Set(plannedWeek.map((p) => p.recipeId))];
     const recipes = await Promise.all(uniqueRecipeIds.map((id) => recipeProvider.getRecipe(id)));
     setPlannedRecipesById(new Map(recipes.filter((r): r is Recipe => r !== null).map((r) => [r.id, r])));
     setLoading(false);
-  }, []);
+  }, [trackerWeekDates]);
 
   // Refetch every time the Tracker tab regains focus — in particular right
   // after AddLogEntryScreen navigates back, so a new entry shows up without
@@ -92,16 +102,32 @@ export default function TrackerScreen({ navigation }: Props) {
     }, [load])
   );
 
+  // Summary Panel below (Day/Week toggle, evaluation, recap) always covers
+  // literal today/this-week, regardless of which day is selected in the
+  // meals card's day-strip — owner-confirmed scope, so this stays exactly
+  // as it was before the day-strip existed.
   const { start: todayStart } = getTodayRange();
   const todayEntries = weekEntries.filter((e) => e.loggedAt >= todayStart);
 
+  // The meals card itself, on the other hand, follows `selectedDate` — the
+  // day-strip's whole point. `weekEntries`/`weekPlannedMeals` already cover
+  // the full rolling week, so both filter client-side rather than
+  // re-querying per day-strip tap.
+  const selectedDayRange = getDayRange(selectedDate);
+  const selectedDayEntries = weekEntries.filter(
+    (e) => e.loggedAt >= selectedDayRange.start && e.loggedAt <= selectedDayRange.end
+  );
+  const selectedDayPlanned = weekPlannedMeals.filter((p) => p.plannedDate === selectedDate);
+
   // A planned meal (Phase 11's Planner grid) still needing the one-tap
   // "I ate this" per the design guide's §1.3 logging entry points — once
-  // logged (matched by recipeId against today's actual entries), it drops
-  // off this list. The plan itself is untouched either way: planned vs.
-  // logged stay two independent facts, per that same section's framing.
-  const loggedRecipeIdsToday = new Set(todayEntries.map((e) => e.recipeId).filter((id): id is string => !!id));
-  const pendingPlannedMeals = todayPlannedMeals.filter((p) => !loggedRecipeIdsToday.has(p.recipeId));
+  // logged (matched by recipeId against that day's actual entries), it
+  // drops off this list. The plan itself is untouched either way: planned
+  // vs. logged stay two independent facts, per that same section's framing.
+  const loggedRecipeIdsForSelectedDay = new Set(
+    selectedDayEntries.map((e) => e.recipeId).filter((id): id is string => !!id)
+  );
+  const pendingPlannedMeals = selectedDayPlanned.filter((p) => !loggedRecipeIdsForSelectedDay.has(p.recipeId));
 
   const weekTotal = sumNutrientProfiles(weekEntries.map((e) => e.profile));
   const todayTotal = sumNutrientProfiles(todayEntries.map((e) => e.profile));
@@ -187,6 +213,7 @@ export default function TrackerScreen({ navigation }: Props) {
   }
 
   const recap = narration ?? templateRecap;
+  const selectedDayLabel = relativeDayLabel(selectedDate, trackerWeekDates[0], trackerWeekDates[1]);
 
   async function handleDelete(id: string) {
     await deleteFoodLogEntry(database, id);
@@ -206,6 +233,7 @@ export default function TrackerScreen({ navigation }: Props) {
         mealSlot: planned.mealSlot,
         portionScale: 1,
         perServingProfile: recipe.profile,
+        loggedAt: resolveLoggedAt(planned.plannedDate),
       });
       await load();
     } finally {
@@ -215,8 +243,12 @@ export default function TrackerScreen({ navigation }: Props) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/* No in-body "Tracker" title (owner-requested 2026-07-22, applied to
+          all 5 tab screens) — the native stack header above already shows
+          it, so a second one here was pure redundancy costing vertical
+          space. Day/Week toggle moved from `space-between` (with the old
+          title) to `flex-end`, its own original position in that row. */}
       <View style={styles.header}>
-        <Text style={styles.title}>Tracker</Text>
         <View style={styles.segmentedControl}>
           {(['Day', 'Week'] as Period[]).map((option) => (
             <Pressable
@@ -232,10 +264,39 @@ export default function TrackerScreen({ navigation }: Props) {
 
       <RedFlagBanner symptomNames={symptomCorrelation.redFlags.map((r) => r.symptomName)} />
 
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.dayStrip}
+        contentContainerStyle={styles.dayStripContent}
+      >
+        {trackerWeekDates.map((dateKey) => {
+          const { weekday, day } = chipLabel(dateKey);
+          const isSelected = dateKey === selectedDate;
+          return (
+            <Pressable
+              key={dateKey}
+              style={[styles.dayChip, isSelected && styles.dayChipActive]}
+              onPress={() => setSelectedDate(dateKey)}
+              accessibilityRole="button"
+              accessibilityLabel={`${weekday} ${day}`}
+            >
+              <Text style={[styles.dayWeekday, isSelected && styles.dayTextActive]}>{weekday}</Text>
+              <Text style={[styles.dayNumber, isSelected && styles.dayTextActive]}>{day}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
       <View style={styles.mealsCard}>
         <View style={styles.mealsHeader}>
-          <Text style={styles.mealsHeading}>Today's meals</Text>
-          <Pressable style={styles.addButton} onPress={() => navigation.navigate('AddLogEntry')}>
+          <Text style={styles.mealsHeading}>{selectedDayLabel}'s meals</Text>
+          <Pressable
+            style={styles.addButton}
+            onPress={() =>
+              navigation.navigate('AddLogEntry', selectedDate === trackerWeekDates[0] ? undefined : { dateKey: selectedDate })
+            }
+          >
             <Text style={styles.addButtonText}>+ Add entry</Text>
           </Pressable>
         </View>
@@ -264,10 +325,14 @@ export default function TrackerScreen({ navigation }: Props) {
           );
         })}
 
-        {todayEntries.length === 0 && pendingPlannedMeals.length === 0 ? (
-          <Text style={styles.emptyMeals}>Nothing logged yet today.</Text>
-        ) : todayEntries.length === 0 ? null : (
-          todayEntries.map((entry) => (
+        {selectedDayEntries.length === 0 && pendingPlannedMeals.length === 0 ? (
+          <Text style={styles.emptyMeals}>
+            {selectedDate === trackerWeekDates[0]
+              ? 'Nothing logged yet today.'
+              : `Nothing logged for ${selectedDayLabel.toLowerCase()}.`}
+          </Text>
+        ) : selectedDayEntries.length === 0 ? null : (
+          selectedDayEntries.map((entry) => (
             <View key={entry.id} style={styles.mealRow}>
               <View style={styles.mealInfo}>
                 <Text style={styles.mealName}>{entry.description}</Text>
@@ -306,13 +371,19 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 16, paddingBottom: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FEFBE8' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  title: { fontSize: 22, fontWeight: '600', color: '#1F2937' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 12 },
   segmentedControl: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderWidth: 0.5, borderColor: '#E5E7EB', borderRadius: 999, padding: 3 },
   segment: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
   segmentActive: { backgroundColor: '#1B8A5A' },
   segmentText: { fontSize: 12, fontWeight: '600', color: '#6B7280' },
   segmentTextActive: { color: '#FFFFFF' },
+  dayStrip: { flexGrow: 0, marginBottom: 8 },
+  dayStripContent: { gap: 8 },
+  dayChip: { alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 0.5, borderColor: '#E5E7EB' },
+  dayChipActive: { backgroundColor: '#1B8A5A', borderColor: '#1B8A5A' },
+  dayWeekday: { fontSize: 11, fontWeight: '600', color: '#6B7280', textTransform: 'uppercase' },
+  dayNumber: { fontSize: 16, fontWeight: '600', color: '#1F2937', marginTop: 2 },
+  dayTextActive: { color: '#FFFFFF' },
   mealsCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,

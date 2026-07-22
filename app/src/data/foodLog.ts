@@ -144,3 +144,59 @@ export function getRollingWeekRange(now: Date = new Date()): DateRange {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0);
   return { start, end };
 }
+
+/** Local 'YYYY-MM-DD' key for `date` — a small standalone copy of
+ * `plannedMeals.ts`'s own `toDateKey`, kept separate rather than
+ * cross-imported since the two files' rolling weeks run in opposite
+ * directions and are otherwise independent (see `getTrackerWeekDates`'s
+ * own doc comment). */
+function toDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function fromDateKey(dateKey: string): Date {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/**
+ * Date keys for the Tracker's rolling week, most-recent-first (today, then
+ * the 6 days before it) — matches this file's existing "most-recent-first"
+ * sort convention (`getFoodLogEntriesInRange`/`getAllFoodLogEntries`), and
+ * the same window `getRollingWeekRange` already covers, just as date-key
+ * strings instead of a start/end `Date` pair. Backs the Tracker's
+ * backdated-entry day-strip (owner-requested 2026-07-22): a user can log
+ * against any of these 7 days, not just today.
+ */
+export function getTrackerWeekDates(now: Date = new Date()): string[] {
+  return Array.from({ length: 7 }, (_, i) => toDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)));
+}
+
+/** Local midnight-to-midnight range for an arbitrary `dateKey` — the same
+ * shape as `getTodayRange`, but for any day in the tracker week, not just
+ * today. */
+export function getDayRange(dateKey: string): DateRange {
+  const date = fromDateKey(dateKey);
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+  const end = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
+  return { start, end };
+}
+
+/**
+ * The `loggedAt` timestamp to write for a backdated entry against
+ * `dateKey`. Today keeps its real current time (unchanged behavior,
+ * preserves today's existing most-recent-first ordering within the day);
+ * a past day gets local noon — unambiguously inside that calendar day
+ * regardless of timezone edge cases, without claiming a fake "exact time
+ * eaten" the app never actually captured.
+ */
+export function resolveLoggedAt(dateKey: string, now: Date = new Date()): Date {
+  if (dateKey === toDateKey(now)) {
+    return now;
+  }
+  const date = fromDateKey(dateKey);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0, 0, 0);
+}

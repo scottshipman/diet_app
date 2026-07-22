@@ -15,14 +15,17 @@ interface UsdaFoodResponse {
 /**
  * Real USDA FoodData Central-backed implementation of NutrientDataProvider
  * (Phase 6) — calls the deployed backend proxy (never USDA directly; the
- * API key stays server-side) via Cognito-signed requests. Search results
- * are restricted to Branded Foods server-side (see backend/src/services/
- * usdaClient.ts) for the reasons documented there.
+ * API key stays server-side) via Cognito-signed requests. Search spans
+ * Branded/Foundation/SR Legacy server-side (see backend/src/services/
+ * usdaClient.ts) as of the 2026-07-22 widening.
  *
- * **Not wired in as the app's default provider yet** — per the
- * implementation plan, that swap happens only after the owner confirms the
- * USDA key is loaded and this endpoint is reachable. Until then this class
- * exists but nothing in the app instantiates it.
+ * **Wired in as `AddLogEntryScreen`'s default provider since 2026-07-22**,
+ * once the owner confirmed the backend was deployed and the USDA key was
+ * loaded — see app/README.md "Tracker notes". Unlike the mock catalog it
+ * replaced, `searchFoods('')` is not a meaningful "browse all" here — the
+ * backend 400s on a missing/empty `query` param rather than trying to page
+ * a 400MB+ corpus, so callers must skip the request entirely on an empty
+ * query (see `AddLogEntryScreen`'s search effect).
  */
 export class RealNutrientDataProvider implements NutrientDataProvider {
   async searchFoods(query: string): Promise<FoodSummary[]> {

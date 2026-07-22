@@ -570,6 +570,35 @@ output appears with no code changes on that end.
   screens, the same mechanism already relied on for `RecipeDetail`) and by
   a real `RootNavigator` integration test exercising the cross-navigator
   bubble at runtime, not just asserting a mocked `navigate` call.
+- **Backdated entries, up to 6 days in the past (owner-requested
+  2026-07-22).** The "Today's meals" card gained a 7-day day-strip
+  (`data/foodLog.ts`'s `getTrackerWeekDates`, most-recent-first — the same
+  rolling window `getRollingWeekRange` already covers, just as date-key
+  strings), mirroring `PlannerScreen`'s day-strip but read/log-only, not a
+  separate component (the two run in opposite time directions and belong
+  to different screens — kept as independent small implementations, same
+  precedent as the two rolling-week functions themselves). Confirmed with
+  the owner up front: the day-strip **only** changes which day's meals
+  card is shown — the Summary Panel below (Day/Week toggle, evaluation,
+  micronutrient grid, recap) always stays on literal today/this-week,
+  unaffected by day selection. This was the one real scope question here;
+  everything else (reusing the same Add Entry search/portion flow, the
+  same "Remove" link, the same one-tap "+ Add" for a pending planned meal)
+  carries over unchanged, just against `selectedDate` instead of always
+  today.
+  `AddLogEntryScreen` takes an optional `dateKey` route param — omitted
+  entirely (not just `undefined`) for today, so its call into
+  `logManualFoodEntry`/`logRecipeEntry` behaves byte-for-byte like before
+  this feature existed; only set for a past day, in which case a small
+  banner ("Logging for Tuesday, Jul 19") makes the target day unambiguous
+  and the entry's `loggedAt` is backdated via `resolveLoggedAt`. A
+  backdated entry gets **local noon** on that date, not a real "time
+  eaten" the app never captured — arbitrary but unambiguous, and it can't
+  collide with/reorder real today-entries the way reusing `new Date()`
+  at a different moment could. The one-tap "+ Add" for a pending planned
+  meal on a past day uses the same `resolveLoggedAt`, so it backdates too
+  instead of silently logging with today's timestamp regardless of which
+  day's slot was actually tapped.
 
 ## Onboarding notes
 

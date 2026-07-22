@@ -44,9 +44,17 @@ jest.mock('../../../../providers/real/RealExplanationProvider', () => ({
 }));
 
 import { getActiveConditionIds } from '../../../../data/activeConditions';
-import { deleteFoodLogEntry, getFoodLogEntriesInRange, logRecipeEntry } from '../../../../data/foodLog';
+import {
+  deleteFoodLogEntry,
+  getDayRange,
+  getFoodLogEntriesInRange,
+  getTrackerWeekDates,
+  logRecipeEntry,
+  resolveLoggedAt,
+} from '../../../../data/foodLog';
 import { getPlannedMealsForDates, getPlannerWeekDates } from '../../../../data/plannedMeals';
 import { getUserSymptomEntries } from '../../../../data/userSymptoms';
+import { chipLabel, relativeDayLabel } from '../../dateLabels';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
 const mockedGetFoodLogEntriesInRange = getFoodLogEntriesInRange as jest.Mock;
@@ -197,7 +205,9 @@ describe('TrackerScreen', () => {
 
     await fireEvent.press(screen.getByText('+ Add entry'));
 
-    expect(mockNavigate).toHaveBeenCalledWith('AddLogEntry');
+    // undefined dateKey for today, same as the pre-day-strip behavior —
+    // AddLogEntryScreen defaults to `new Date()` with no override.
+    expect(mockNavigate).toHaveBeenCalledWith('AddLogEntry', undefined);
   });
 
   describe('Phase 11 — planned meals not yet logged', () => {
@@ -351,6 +361,84 @@ describe('TrackerScreen', () => {
 
       await screen.findByText('Nothing logged yet today.');
       expect(screen.queryByText('Symptom notes')).toBeNull();
+    });
+  });
+
+  describe('backdated entries via the day-strip (owner-requested 2026-07-22)', () => {
+    // Computed from the real `getTrackerWeekDates`/label helpers, not
+    // hardcoded dates, so these tests stay correct no matter what day they
+    // actually run on.
+    const weekDates = getTrackerWeekDates();
+    const [todayKey, yesterdayKey, twoDaysAgoKey] = weekDates;
+    const twoDaysAgoChip = chipLabel(twoDaysAgoKey);
+    const yesterdayChip = chipLabel(yesterdayKey);
+
+    it('shows a 7-day strip with Today selected by default', async () => {
+      await renderScreen();
+      await screen.findByText("Today's meals");
+
+      for (const dateKey of weekDates) {
+        const { weekday, day } = chipLabel(dateKey);
+        expect(screen.getByLabelText(`${weekday} ${day}`)).toBeOnTheScreen();
+      }
+    });
+
+    it("shows a past day's own logged entries when its chip is tapped, leaving the Summary Panel on today", async () => {
+      mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
+      const { start: twoDaysAgoStart } = getDayRange(twoDaysAgoKey);
+      const loggedAtTwoDaysAgo = new Date(twoDaysAgoStart.getTime() + 12 * 60 * 60 * 1000);
+      mockedGetFoodLogEntriesInRange.mockResolvedValue([
+        entry({ description: 'Old Salad', mealSlot: 'lunch', loggedAt: loggedAtTwoDaysAgo }),
+      ]);
+      await renderScreen();
+      await screen.findByText('Nothing logged yet today.');
+      // Today's Day view still fits trivially — no entries logged today.
+      expect(screen.getByText(/Hypertension \(High Blood Pressure\): Fits/)).toBeOnTheScreen();
+      expect(screen.queryByText('Old Salad')).toBeNull();
+
+      await fireEvent.press(screen.getByLabelText(`${twoDaysAgoChip.weekday} ${twoDaysAgoChip.day}`));
+
+      expect(await screen.findByText('Old Salad')).toBeOnTheScreen();
+      expect(screen.getByText(`${relativeDayLabel(twoDaysAgoKey, todayKey, yesterdayKey)}'s meals`)).toBeOnTheScreen();
+      // Summary Panel unaffected by day selection — owner-confirmed scope.
+      expect(screen.getByText(/Hypertension \(High Blood Pressure\): Fits/)).toBeOnTheScreen();
+    });
+
+    it("shows \"Yesterday's meals\" and a matching empty state for the day before today", async () => {
+      await renderScreen();
+      await screen.findByText('Nothing logged yet today.');
+
+      await fireEvent.press(screen.getByLabelText(`${yesterdayChip.weekday} ${yesterdayChip.day}`));
+
+      expect(await screen.findByText("Yesterday's meals")).toBeOnTheScreen();
+      expect(screen.getByText('Nothing logged for yesterday.')).toBeOnTheScreen();
+    });
+
+    it('navigates to AddLogEntry with the selected past day\'s dateKey', async () => {
+      await renderScreen();
+      await screen.findByText('Nothing logged yet today.');
+
+      await fireEvent.press(screen.getByLabelText(`${twoDaysAgoChip.weekday} ${twoDaysAgoChip.day}`));
+      await fireEvent.press(screen.getByText('+ Add entry'));
+
+      expect(mockNavigate).toHaveBeenCalledWith('AddLogEntry', { dateKey: twoDaysAgoKey });
+    });
+
+    it('logs a pending planned meal on a past day with a backdated loggedAt, not the current time', async () => {
+      mockedGetPlannedMealsForDates.mockResolvedValue([
+        { id: 'p1', plannedDate: twoDaysAgoKey, mealSlot: 'dinner', recipeId: 'turkey-chili' },
+      ]);
+      await renderScreen();
+      await screen.findByText('Nothing logged yet today.');
+
+      await fireEvent.press(screen.getByLabelText(`${twoDaysAgoChip.weekday} ${twoDaysAgoChip.day}`));
+      await screen.findByText('Turkey Chili');
+      await fireEvent.press(screen.getByText('+ Add'));
+
+      expect(mockedLogRecipeEntry).toHaveBeenCalledWith(
+        {},
+        expect.objectContaining({ recipeId: 'turkey-chili', loggedAt: resolveLoggedAt(twoDaysAgoKey) })
+      );
     });
   });
 });

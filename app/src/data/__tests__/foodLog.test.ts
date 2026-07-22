@@ -2,11 +2,14 @@ import { createDatabase } from '../database';
 import {
   deleteFoodLogEntry,
   getAllFoodLogEntries,
+  getDayRange,
   getFoodLogEntriesInRange,
   getRollingWeekRange,
   getTodayRange,
+  getTrackerWeekDates,
   logManualFoodEntry,
   logRecipeEntry,
+  resolveLoggedAt,
 } from '../foodLog';
 import type { NutrientProfile } from '../../engine/types';
 
@@ -219,5 +222,32 @@ describe('getRollingWeekRange', () => {
     const { start, end } = getRollingWeekRange(new Date(2026, 6, 20, 14, 30));
     expect(start).toEqual(new Date(2026, 6, 14, 0, 0, 0, 0));
     expect(end).toEqual(new Date(2026, 6, 20, 23, 59, 59, 999));
+  });
+});
+
+describe('getTrackerWeekDates', () => {
+  it('returns 7 date keys, most-recent-first, today through 6 days ago', () => {
+    const dates = getTrackerWeekDates(new Date(2026, 6, 20, 14, 30));
+    expect(dates).toEqual(['2026-07-20', '2026-07-19', '2026-07-18', '2026-07-17', '2026-07-16', '2026-07-15', '2026-07-14']);
+  });
+});
+
+describe('getDayRange', () => {
+  it('spans local midnight to 23:59:59.999 for the given date key', () => {
+    const { start, end } = getDayRange('2026-07-19');
+    expect(start).toEqual(new Date(2026, 6, 19, 0, 0, 0, 0));
+    expect(end).toEqual(new Date(2026, 6, 19, 23, 59, 59, 999));
+  });
+});
+
+describe('resolveLoggedAt', () => {
+  it("returns the real current time for today's date key, unchanged from pre-backdating behavior", () => {
+    const now = new Date(2026, 6, 20, 14, 30, 5);
+    expect(resolveLoggedAt('2026-07-20', now)).toEqual(now);
+  });
+
+  it('returns local noon for a past date key', () => {
+    const now = new Date(2026, 6, 20, 14, 30, 5);
+    expect(resolveLoggedAt('2026-07-17', now)).toEqual(new Date(2026, 6, 17, 12, 0, 0, 0));
   });
 });
