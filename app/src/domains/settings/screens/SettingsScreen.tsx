@@ -16,6 +16,12 @@ const LINKS: { route: 'Conditions' | 'Symptoms' | 'FoodPreferences' | 'Notificat
 
 type ExportState = 'idle' | 'exporting' | 'failed';
 
+/**
+ * No in-body "Customize Your Experience" title (owner-requested
+ * 2026-07-22, applied to all 5 tab screens) — `SettingsStack`'s native
+ * header already shows it (see that file's `options.title`), so a second
+ * one here was pure redundancy costing vertical space.
+ */
 export default function SettingsScreen({ navigation }: Props) {
   const [exportState, setExportState] = useState<ExportState>('idle');
 
@@ -36,8 +42,6 @@ export default function SettingsScreen({ navigation }: Props) {
       resizeMode="cover"
     >
       <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.title}>Customize Your Experience</Text>
-
         {LINKS.map(({ route, label }) => (
           <Pressable key={route} style={styles.link} onPress={() => navigation.navigate(route)}>
             <Text style={styles.linkText}>{label}</Text>
@@ -64,7 +68,6 @@ export default function SettingsScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   background: { flex: 1 },
   container: { flexGrow: 1, alignItems: 'stretch', justifyContent: 'flex-start', padding: 24, gap: 10 },
-  title: { fontSize: 28, fontWeight: '700', marginBottom: 4, textAlign: 'center', color: '#1F2937' },
   link: {
     paddingVertical: 16,
     paddingHorizontal: 18,
