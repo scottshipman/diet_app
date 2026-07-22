@@ -20,6 +20,17 @@ const recipeProvider = new SeedRecipeProvider();
  * row, and an optional `pickMode` (set only when reached via the Planner
  * suggestion sheet's "search directly" path) that redirects row selection
  * to filling that planner slot instead of opening Recipe Detail.
+ *
+ * A follow-up adds "+ Add to plan" to every row too, for consistency with
+ * Recipe Detail/Meal Suggestion Chat's identical button — hidden in
+ * `pickMode` specifically, since the whole row's own tap target already is
+ * "assign this recipe to that one slot" in that mode; showing a second,
+ * different add-to-plan affordance alongside it would be confusing.
+ * Reached via `.navigate(...)`, not `.push(...)`, since this screen is
+ * nested (CookbookStack -> MainTabs -> RootStack) and `push` can't cross
+ * navigator boundaries — safe here because `AddToPlanScreen`'s own
+ * data-fetch effect is keyed to its `recipeId` route param, so reusing an
+ * existing instance still refreshes correctly for a different recipe.
  */
 export default function RecipeListScreen({ navigation, route }: Props) {
   const pickMode = route.params?.pickMode;
@@ -86,7 +97,18 @@ export default function RecipeListScreen({ navigation, route }: Props) {
               <Text style={styles.recipeName}>{item.name}</Text>
               <Text style={styles.mealType}>{item.mealType}</Text>
             </Pressable>
-            <FavoriteToggle favorited={favoriteIds.has(item.id)} onToggle={() => toggleFavorite(item.id)} />
+            <View style={styles.rowActions}>
+              <FavoriteToggle favorited={favoriteIds.has(item.id)} onToggle={() => toggleFavorite(item.id)} />
+              {!pickMode && (
+                <Pressable
+                  style={styles.addToPlanButton}
+                  onPress={() => navigation.navigate('AddToPlan', { recipeId: item.id })}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.addToPlanButtonText}>+ Add to plan</Text>
+                </Pressable>
+              )}
+            </View>
           </View>
         )}
         ListEmptyComponent={<Text style={styles.empty}>No recipes match your search.</Text>}
@@ -118,4 +140,7 @@ const styles = StyleSheet.create({
   recipeName: { fontSize: 16, fontWeight: '500' },
   mealType: { fontSize: 13, opacity: 0.6, textTransform: 'capitalize' },
   empty: { textAlign: 'center', opacity: 0.6, marginTop: 24 },
+  rowActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  addToPlanButton: { backgroundColor: '#1B8A5A', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  addToPlanButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
 });

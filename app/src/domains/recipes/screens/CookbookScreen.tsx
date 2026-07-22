@@ -31,6 +31,13 @@ const TABS: [MealTypeTab, string][] = [
  * A simple by-meal-type tab filter (owner-requested follow-up) keeps a
  * growing favorites list organized — a client-side filter over the
  * already-loaded list, no new data/sorting model needed.
+ *
+ * A later follow-up adds "+ Add to plan" to every favorited row too, for
+ * consistency with Recipe Detail/Meal Suggestion Chat/Recipe List's
+ * identical button. Reached via `.navigate(...)`, not `.push(...)` — this
+ * screen is nested (CookbookStack -> MainTabs -> RootStack) and `push`
+ * can't cross navigator boundaries; safe here since `AddToPlanScreen`'s
+ * own data-fetch effect is keyed to its `recipeId` route param.
  */
 export default function CookbookScreen({ navigation }: Props) {
   const [favorites, setFavorites] = useState<Recipe[]>([]);
@@ -92,7 +99,16 @@ export default function CookbookScreen({ navigation }: Props) {
             <Text style={styles.recipeName}>{recipe.name}</Text>
             <Text style={styles.recipeMeta}>{recipe.mealType}</Text>
           </Pressable>
-          <FavoriteToggle favorited onToggle={() => unfavorite(recipe.id)} />
+          <View style={styles.rowActions}>
+            <FavoriteToggle favorited onToggle={() => unfavorite(recipe.id)} />
+            <Pressable
+              style={styles.addToPlanButton}
+              onPress={() => navigation.navigate('AddToPlan', { recipeId: recipe.id })}
+              accessibilityRole="button"
+            >
+              <Text style={styles.addToPlanButtonText}>+ Add to plan</Text>
+            </Pressable>
+          </View>
         </View>
       ))}
 
@@ -148,6 +164,9 @@ const styles = StyleSheet.create({
   recipeRowBody: { flex: 1 },
   recipeName: { fontSize: 15, fontWeight: '500', color: '#1F2937' },
   recipeMeta: { fontSize: 12, color: '#6B7280', textTransform: 'capitalize', marginTop: 2 },
+  rowActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  addToPlanButton: { backgroundColor: '#1B8A5A', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  addToPlanButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   sectionHeading: { fontSize: 13, fontWeight: '600', color: '#6B7280', marginTop: 12, marginBottom: 4 },
   optionCard: {
     flexDirection: 'row',

@@ -100,4 +100,23 @@ describe('RecipeListScreen', () => {
 
     expect(mockedSetRecipeFavorited).toHaveBeenCalled();
   });
+
+  it('navigates to AddToPlan when "+ Add to plan" is pressed, when not in pick mode', async () => {
+    const navigation = makeNavigation();
+    await render(<RecipeListScreen navigation={navigation as never} route={{} as never} />);
+    await screen.findByText('Turkey Chili');
+
+    await fireEvent.press((await screen.findAllByText('+ Add to plan'))[0]);
+
+    expect(navigation.navigate).toHaveBeenCalledWith('AddToPlan', expect.objectContaining({ recipeId: expect.any(String) }));
+  });
+
+  it('hides "+ Add to plan" in pick mode, since the row itself already assigns the slot', async () => {
+    const navigation = makeNavigation();
+    const route = { params: { pickMode: { plannedDate: '2026-07-21', mealSlot: 'dinner' } } };
+    await render(<RecipeListScreen navigation={navigation as never} route={route as never} />);
+    await screen.findByText('Turkey Chili');
+
+    expect(screen.queryByText('+ Add to plan')).toBeNull();
+  });
 });

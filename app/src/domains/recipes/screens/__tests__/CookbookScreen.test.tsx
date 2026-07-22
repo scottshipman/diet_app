@@ -112,4 +112,14 @@ describe('CookbookScreen', () => {
 
     expect(await screen.findByText('No favorited breakfast recipes yet.')).toBeOnTheScreen();
   });
+
+  it('navigates to AddToPlan when "+ Add to plan" is pressed on a favorited row', async () => {
+    mockedGetFavoriteRecipeIds.mockResolvedValue(new Set(['turkey-chili']));
+    await renderScreen();
+    await screen.findByText('Turkey Chili');
+
+    await fireEvent.press(screen.getByText('+ Add to plan'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('AddToPlan', { recipeId: 'turkey-chili' });
+  });
 });

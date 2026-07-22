@@ -528,6 +528,32 @@ output appears with no code changes on that end.
   slots — logging is always "I ate this now," there's no way to log
   against a future date, so a future day's plan is never marked tracked
   regardless of what's been logged today.
+- **"Add to plan"/"Close" tap targets, then rolled out everywhere a recipe
+  appears (2026-07-24 follow-up):** the suggestion chat's original "Add to
+  plan"/"Close" were plain text links crammed next to the favorite heart —
+  hard to tap reliably on a phone. Fixed by restructuring the suggestion
+  card: full-width recipe info on top, then a footer row below a divider
+  with the heart (now the larger size) on one side and a solid green
+  "+ Add to plan" pill button on the other; "Close" became a bordered pill
+  in the top-right, same treatment as `PlanMyWeekScreen`'s existing "Exit"
+  link. The identical "+ Add to plan" button then got rolled out to every
+  other recipe-card surface for consistency — Recipe Detail (below the
+  meta line, heart stays in its existing spot next to the title rather
+  than being relocated), Recipe List (hidden specifically in `pickMode`,
+  since that mode's whole row tap is already "assign to this one slot" —
+  a second, different add-to-plan affordance there would be confusing),
+  and Cookbook's favorited-recipe rows. Recipe List and Cookbook reach
+  `AddToPlanScreen` via `.navigate(...)`, not `.push(...)`, unlike Recipe
+  Detail/Meal Suggestion Chat — both are nested (e.g. `CookbookStack ->
+  MainTabs -> RootStack`) and `push` can't cross navigator boundaries.
+  This is safe (no stale-instance risk) because `AddToPlanScreen`'s own
+  data-fetch effect is keyed to its `recipeId` route param, so reusing an
+  existing instance via `navigate` still refreshes correctly for a
+  different recipe — confirmed both by TypeScript (the composite
+  navigation prop-type actually exposes root-level route names to nested
+  screens, the same mechanism already relied on for `RecipeDetail`) and by
+  a real `RootNavigator` integration test exercising the cross-navigator
+  bubble at runtime, not just asserting a mocked `navigate` call.
 
 ## Onboarding notes
 

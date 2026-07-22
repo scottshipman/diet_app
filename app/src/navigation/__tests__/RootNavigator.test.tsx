@@ -306,6 +306,33 @@ describe('RootNavigator', () => {
     expect(await screen.findByText(/Ground turkey chili/)).toBeOnTheScreen();
   });
 
+  it('adds to plan from RecipeList (nested Cookbook -> RecipeList -> AddToPlan, .navigate crossing navigator boundaries)', async () => {
+    const today = getPlannerWeekDates()[0];
+    await render(<RootNavigator />);
+    await screen.findByText(/Ready to plan the week ahead/);
+
+    await fireEvent.press(screen.getByText('Cookbook'));
+    await screen.findByText(/No favorites yet/);
+    await fireEvent.press(screen.getByText('Browse recipes'));
+
+    const searchInput = await screen.findByLabelText('Search recipes');
+    await fireEvent.changeText(searchInput, 'Turkey Chili');
+    await screen.findByText('Turkey Chili');
+
+    await fireEvent.press(screen.getByText('+ Add to plan'));
+    // Real AddToPlanScreen content, not a mocked navigate call — confirms
+    // the cross-navigator .navigate('AddToPlan', ...) bubble actually works.
+    expect(await screen.findByText('Pick a day for dinner')).toBeOnTheScreen();
+
+    const todayDate = new Date(today + 'T00:00:00');
+    const todayLabel = `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][todayDate.getDay()]} ${todayDate.getDate()}`;
+    await fireEvent.press(await screen.findByText(todayLabel));
+
+    expect(mockedSetPlannedMeal).toHaveBeenCalledWith({}, today, 'dinner', 'turkey-chili');
+    // Popped back to RecipeList, still showing the search result.
+    expect(await screen.findByText('Turkey Chili')).toBeOnTheScreen();
+  });
+
   it('opens the meal-suggestion chat modal from Cookbook (Phase 8, root-level overlay like Recipe Detail)', async () => {
     mockSuggest.mockResolvedValue([{ recipeId: 'turkey-chili', reason: 'A hearty, filling dinner.' }]);
     await render(<RootNavigator />);
