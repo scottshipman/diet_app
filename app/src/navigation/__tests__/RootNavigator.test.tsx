@@ -21,6 +21,15 @@ import RootNavigator from '../RootNavigator';
  * notification form's required-day/time gating) has its own dedicated
  * component tests; this file only proves the navigation wiring itself.
  */
+// `allRecipes` (hand-authored + ~1,072 ingested MyPlate recipes) is
+// pinned back down to just the 15 hand-authored ones for this file, same
+// as MealSuggestionChatScreen.test.tsx/PlannerSuggestionSheetScreen.test.tsx
+// — several suggestion-flow assertions below depend on a specific recipe
+// surviving `shortlistCandidatesByQuery`'s cap (Phase 8 follow-up,
+// 2026-07-22), which the much larger real corpus no longer guarantees.
+jest.mock('../../providers/mock/allRecipes', () => ({
+  ALL_RECIPES: jest.requireActual('../../providers/mock/recipes').SEED_RECIPES,
+}));
 jest.mock('../../data', () => ({ database: {} }));
 jest.mock('../../data/activeConditions');
 jest.mock('../../data/onboardingStatus');

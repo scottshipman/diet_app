@@ -9,7 +9,12 @@ import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../data/favorite
 import { conditions as conditionCatalog } from '../../../content';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
 import { buildConditionFacts } from '../../../engine/explanationFacts';
-import { filterCandidateRecipes, rankFavoritesFirst } from '../../../engine/mealSuggestionFilter';
+import {
+  MAX_SUGGESTION_CANDIDATES,
+  filterCandidateRecipes,
+  rankFavoritesFirst,
+  shortlistCandidatesByQuery,
+} from '../../../engine/mealSuggestionFilter';
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
 import type { ConditionId, FitStatus } from '../../../engine/types';
 import type { MealSuggestionPick, SuggestionCandidate } from '../../../providers/MealSuggestionProvider';
@@ -88,11 +93,16 @@ export default function MealSuggestionChatScreen({ navigation, route }: Props) {
     const typedConditionIds = activeConditionIds as ConditionId[];
     setFavoriteIds(favorites);
 
-    const candidates = rankFavoritesFirst(filterCandidateRecipes(allRecipes, typedConditionIds, preferences), favorites);
-    if (candidates.length === 0) {
+    const filtered = rankFavoritesFirst(filterCandidateRecipes(allRecipes, typedConditionIds, preferences), favorites);
+    if (filtered.length === 0) {
       setState({ kind: 'no_candidates' });
       return;
     }
+    // Shortlisted toward `trimmed` and capped — see the doc comment on
+    // `shortlistCandidatesByQuery` for why this is required, not optional,
+    // now that the corpus has grown well past this pipeline's original
+    // 15-recipe scale.
+    const candidates = shortlistCandidatesByQuery(filtered, trimmed, MAX_SUGGESTION_CANDIDATES);
 
     const evaluationByRecipeId = new Map(
       candidates.map((recipe) => [

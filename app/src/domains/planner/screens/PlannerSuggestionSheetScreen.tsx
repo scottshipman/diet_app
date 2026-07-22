@@ -9,7 +9,12 @@ import { setPlannedMeal } from '../../../data/plannedMeals';
 import { conditions as conditionCatalog } from '../../../content';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
 import { buildConditionFacts } from '../../../engine/explanationFacts';
-import { filterCandidateRecipes, rankFavoritesFirst } from '../../../engine/mealSuggestionFilter';
+import {
+  MAX_SUGGESTION_CANDIDATES,
+  filterCandidateRecipes,
+  rankFavoritesFirst,
+  shortlistCandidatesByQuery,
+} from '../../../engine/mealSuggestionFilter';
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
 import type { ConditionId, FitStatus } from '../../../engine/types';
 import FavoriteToggle from '../../recipes/components/FavoriteToggle';
@@ -99,14 +104,21 @@ export default function PlannerSuggestionSheetScreen({ route, navigation }: Prop
       setFavoriteIds(favorites);
       setAllRecipes(recipes);
 
-      const candidates = rankFavoritesFirst(
+      const filtered = rankFavoritesFirst(
         filterCandidateRecipes(recipes, conditionIds, preferences, undefined, mealSlot),
         favorites,
       );
-      if (candidates.length === 0) {
+      if (filtered.length === 0) {
         setSuggestState({ kind: 'no_candidates' });
         return;
       }
+      const synthesizedQuery = `Suggest something for ${MEAL_SLOT_LABEL[mealSlot] ?? mealSlot}.`;
+      // Same required cap as MealSuggestionChatScreen — see
+      // shortlistCandidatesByQuery's doc comment. This screen's synthesized
+      // query isn't meant to keyword-match anything (mealType is already
+      // hard-filtered above), so this mostly just bounds the list, still
+      // favorites-first.
+      const candidates = shortlistCandidatesByQuery(filtered, synthesizedQuery, MAX_SUGGESTION_CANDIDATES);
 
       const suggestionCandidates: SuggestionCandidate[] = candidates.map((recipe) => {
         const evaluation = conditionIds.length > 0 ? evaluateNutrientProfile(recipe.profile, conditionIds) : null;
@@ -129,7 +141,7 @@ export default function PlannerSuggestionSheetScreen({ route, navigation }: Prop
 
       try {
         const picks: MealSuggestionPick[] = await suggestionProvider.suggest({
-          query: `Suggest something for ${MEAL_SLOT_LABEL[mealSlot] ?? mealSlot}.`,
+          query: synthesizedQuery,
           candidates: suggestionCandidates,
         });
         if (cancelled) {

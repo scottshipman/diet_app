@@ -3,7 +3,17 @@ import PlannerSuggestionSheetScreen from '../PlannerSuggestionSheetScreen';
 
 /**
  * Same jest-expo WatermelonDB-mocking need as MealSuggestionChatScreen.test.tsx.
+ *
+ * `allRecipes` (the screen's real corpus, hand-authored + ~1,072 ingested
+ * MyPlate recipes) is pinned back down to just the 15 hand-authored ones
+ * for this file, same as MealSuggestionChatScreen.test.tsx — several tests
+ * below depend on a specific recipe (`overnight-oats-berries-walnuts`)
+ * surviving `shortlistCandidatesByQuery`'s cap (Phase 8 follow-up,
+ * 2026-07-22), which the much larger real corpus no longer guarantees.
  */
+jest.mock('../../../../providers/mock/allRecipes', () => ({
+  ALL_RECIPES: jest.requireActual('../../../../providers/mock/recipes').SEED_RECIPES,
+}));
 jest.mock('../../../../data', () => ({ database: {} }));
 jest.mock('../../../../data/activeConditions');
 jest.mock('../../../../data/foodPreferences');

@@ -1,4 +1,4 @@
-import { filterCandidateRecipes, rankFavoritesFirst } from '../mealSuggestionFilter';
+import { filterCandidateRecipes, rankFavoritesFirst, shortlistCandidatesByQuery } from '../mealSuggestionFilter';
 import type { FoodPreferencesData } from '../../data/foodPreferences';
 import type { Recipe } from '../../providers/RecipeProvider';
 import type { NutrientProfile } from '../types';
@@ -197,5 +197,98 @@ describe('rankFavoritesFirst', () => {
     const result = rankFavoritesFirst([a, b, c, d], new Set(['b', 'd']));
 
     expect(result.map((r) => r.id)).toEqual(['b', 'd', 'a', 'c']);
+  });
+});
+
+describe('shortlistCandidatesByQuery', () => {
+  it('sorts a name match ahead of non-matching recipes', () => {
+    const salmon = recipe({ id: 'salmon', name: 'Grilled Salmon Bowl' });
+    const chili = recipe({ id: 'chili', name: 'Turkey Chili' });
+
+    const result = shortlistCandidatesByQuery([chili, salmon], 'something with salmon tonight', 10);
+
+    expect(result.map((r) => r.id)).toEqual(['salmon', 'chili']);
+  });
+
+  it('matches on description text, not just the name', () => {
+    const match = recipe({ id: 'match', name: 'Weeknight Bowl', description: 'A quick bowl with crispy tofu.' });
+    const noMatch = recipe({ id: 'no-match', name: 'Other Dish', description: 'Something else entirely.' });
+
+    const result = shortlistCandidatesByQuery([noMatch, match], 'craving tofu', 10);
+
+    expect(result.map((r) => r.id)).toEqual(['match', 'no-match']);
+  });
+
+  it('matches on an ingredient name', () => {
+    const match = recipe({
+      id: 'match',
+      name: 'Mystery Dish',
+      description: 'No hints here.',
+      ingredients: [{ name: 'chickpeas', quantity: 1, unit: 'can', category: 'pantry' }],
+    });
+    const noMatch = recipe({ id: 'no-match' });
+
+    const result = shortlistCandidatesByQuery([noMatch, match], 'anything with chickpeas', 10);
+
+    expect(result.map((r) => r.id)).toEqual(['match', 'no-match']);
+  });
+
+  it('matches case-insensitively', () => {
+    const match = recipe({ id: 'match', name: 'SALMON Bowl' });
+    const noMatch = recipe({ id: 'no-match' });
+
+    const result = shortlistCandidatesByQuery([noMatch, match], 'Salmon please', 10);
+
+    expect(result.map((r) => r.id)).toEqual(['match', 'no-match']);
+  });
+
+  it('ignores words shorter than 4 characters as filler, not search signal', () => {
+    const a = recipe({ id: 'a' });
+    const b = recipe({ id: 'b' });
+
+    // Every word here is under 4 characters — no real keyword signal.
+    const result = shortlistCandidatesByQuery([a, b], 'a is for my it', 10);
+
+    expect(result.map((r) => r.id)).toEqual(['a', 'b']);
+  });
+
+  it('pads with the remaining recipes, in their existing order, when fewer than `limit` match', () => {
+    const salmon = recipe({ id: 'salmon', name: 'Grilled Salmon Bowl' });
+    const chili = recipe({ id: 'chili', name: 'Turkey Chili' });
+    const tacos = recipe({ id: 'tacos', name: 'Black Bean Tacos' });
+
+    const result = shortlistCandidatesByQuery([chili, tacos, salmon], 'salmon tonight', 10);
+
+    // Matched first, then the rest padded in their original relative order.
+    expect(result.map((r) => r.id)).toEqual(['salmon', 'chili', 'tacos']);
+  });
+
+  it('caps the result at `limit` even when more recipes match', () => {
+    const recipes = [
+      recipe({ id: 'a', name: 'Salmon A' }),
+      recipe({ id: 'b', name: 'Salmon B' }),
+      recipe({ id: 'c', name: 'Salmon C' }),
+    ];
+
+    const result = shortlistCandidatesByQuery(recipes, 'salmon', 2);
+
+    expect(result).toHaveLength(2);
+    expect(result.map((r) => r.id)).toEqual(['a', 'b']);
+  });
+
+  it('caps at `limit` with no keyword signal, taking the first `limit` in existing order', () => {
+    const recipes = [recipe({ id: 'a' }), recipe({ id: 'b' }), recipe({ id: 'c' })];
+
+    const result = shortlistCandidatesByQuery(recipes, '', 2);
+
+    expect(result.map((r) => r.id)).toEqual(['a', 'b']);
+  });
+
+  it('never returns more recipes than were given, even if `limit` is larger', () => {
+    const recipes = [recipe({ id: 'a' }), recipe({ id: 'b' })];
+
+    const result = shortlistCandidatesByQuery(recipes, 'salmon', 20);
+
+    expect(result).toHaveLength(2);
   });
 });

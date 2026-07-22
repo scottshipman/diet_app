@@ -96,3 +96,80 @@ export function rankFavoritesFirst(recipes: Recipe[], favoriteRecipeIds: Readonl
     return aFav - bFav;
   });
 }
+
+/**
+ * How many candidates a single `/suggest` request sends to Bedrock.
+ * Chosen to match this pipeline's original — and only ever verified —
+ * scale: the fixed 15-recipe seed corpus `filterCandidateRecipes`'s own
+ * doc comment still references. See `shortlistCandidatesByQuery`'s doc
+ * comment for why this cap exists at all now.
+ */
+export const MAX_SUGGESTION_CANDIDATES = 20;
+
+/** Words shorter than this are almost always filler ("a", "for", "my",
+ * "not") rather than real search signal — filtered out instead of
+ * maintaining a stopword list, same tradeoff made elsewhere in this app
+ * (none, so far — this is the first free-text query match in the engine
+ * layer; `SeedRecipeProvider.searchRecipes` matches Browse Recipes'
+ * short, keyword-style queries directly, no length filter needed there). */
+const MIN_KEYWORD_LENGTH = 4;
+
+function extractKeywords(query: string): string[] {
+  return query
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length >= MIN_KEYWORD_LENGTH);
+}
+
+function matchesAnyKeyword(recipe: Recipe, keywords: string[]): boolean {
+  const haystacks = [recipe.name, recipe.description, ...recipe.ingredients.map((i) => i.name)].map((s) =>
+    s.toLowerCase(),
+  );
+  return keywords.some((keyword) => haystacks.some((haystack) => haystack.includes(keyword)));
+}
+
+/**
+ * Narrows `recipes` toward `query` before it ever reaches Bedrock —
+ * necessary as of 2026-07-22, not just a nice-to-have. This pipeline
+ * (both this function's callers, `MealSuggestionChatScreen` and
+ * `PlannerSuggestionSheetScreen`) was built and tested against a fixed
+ * 15-recipe seed corpus, where "send every surviving candidate to the
+ * LLM and let it read the query" was safe. Once the MyPlate ingestion
+ * grew the corpus to ~1,087 recipes, a typical real request (no active
+ * conditions, no strict food preferences — the majority of the corpus
+ * survives `filterCandidateRecipes` unchanged) sent the *entire* corpus
+ * as candidates — confirmed live in production CloudWatch logs to blow
+ * through Bedrock Guardrails' on-demand throughput quota ("Too many
+ * requests sent to ApplyGuardrail: ... text units per second limit
+ * exceeded"), silently falling back to an unranked, query-blind
+ * candidate dump on every request, regardless of what was typed.
+ *
+ * Keyword-matched recipes (see `extractKeywords`/`matchesAnyKeyword`,
+ * same substring-match technique `SeedRecipeProvider.searchRecipes`
+ * already uses for Browse Recipes) sort first. If fewer than `limit`
+ * match — a vague query, or the per-slot sheet's synthesized "Suggest
+ * something for breakfast." query, which isn't meant to keyword-match
+ * anything — pads with the remaining recipes in their existing order.
+ * Callers already run `rankFavoritesFirst` before this, so that padding
+ * is favorites-first too. Always non-empty and bounded whenever the
+ * input is, and now query-relevant even on the fallback path (the caller
+ * builds its fallback content from this function's output, not the
+ * unfiltered candidate list).
+ */
+export function shortlistCandidatesByQuery(recipes: Recipe[], query: string, limit: number): Recipe[] {
+  const keywords = extractKeywords(query);
+  if (keywords.length === 0) {
+    return recipes.slice(0, limit);
+  }
+
+  const matched: Recipe[] = [];
+  const unmatched: Recipe[] = [];
+  for (const recipe of recipes) {
+    if (matchesAnyKeyword(recipe, keywords)) {
+      matched.push(recipe);
+    } else {
+      unmatched.push(recipe);
+    }
+  }
+  return [...matched, ...unmatched].slice(0, limit);
+}
