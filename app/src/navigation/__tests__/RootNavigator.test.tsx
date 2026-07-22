@@ -146,7 +146,10 @@ describe('RootNavigator', () => {
     mockedHasCompletedOnboarding.mockResolvedValue(false);
     await render(<RootNavigator />);
 
-    expect(await screen.findByText('Welcome')).toBeOnTheScreen();
+    // WelcomeScreen renders the "Convita" wordmark image (Phase-13-adjacent
+    // rebrand, 2026-07-22), not a plain "Welcome" Text node — assert on its
+    // accessibility label instead.
+    expect(await screen.findByLabelText('Convita')).toBeOnTheScreen();
   });
 
   it('skips straight to Main when onboarding is already complete', async () => {
@@ -154,13 +157,13 @@ describe('RootNavigator', () => {
     await render(<RootNavigator />);
 
     expect(await screen.findByText(/Ready to plan the week ahead/)).toBeOnTheScreen();
-    expect(screen.queryByText('Welcome')).toBeNull();
+    expect(screen.queryByLabelText('Convita')).toBeNull();
   });
 
   it('walks through the full onboarding wizard: Welcome -> Conditions -> Symptoms -> FoodPreferences -> Notifications -> Summary -> Main', async () => {
     mockedHasCompletedOnboarding.mockResolvedValue(false);
     await render(<RootNavigator />);
-    await screen.findByText('Welcome');
+    await screen.findByLabelText('Convita');
 
     await fireEvent.press(screen.getByText('Get started'));
     await screen.findByText('Conditions');
