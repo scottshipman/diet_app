@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { database } from '../../../data';
 import { getNotificationPreferences, saveNotificationPreferences } from '../../../data/notificationPreferences';
 import type { MealCheckInGranularity, WeeklyReminderDay } from '../../../data/notificationPreferences';
+import { recomputeAndScheduleNotifications } from '../../notifications/notificationScheduler';
 
 const DAY_OPTIONS: { value: WeeklyReminderDay; label: string }[] = [
   { value: 'sunday', label: 'Sun' },
@@ -79,6 +80,13 @@ export default function NotificationPreferencesForm({ onComplete, submitLabel }:
       mealCheckInsEnabled,
       mealCheckInGranularity,
     });
+    // Request OS permission right away — the natural, expected moment
+    // (right after the user opts in), rather than only lazily on a later
+    // app launch/foreground. Also schedules this user's first
+    // notifications immediately, covering the brand-new-user path that
+    // RootNavigator's launch/foreground triggers don't reach until their
+    // *next* app open (see notificationScheduler.ts's doc comment).
+    recomputeAndScheduleNotifications(database);
     setSaving(false);
     onComplete();
   }

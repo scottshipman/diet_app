@@ -3,6 +3,12 @@ import NotificationPreferencesForm from '../NotificationPreferencesForm';
 
 jest.mock('../../../../data', () => ({ database: {} }));
 jest.mock('../../../../data/notificationPreferences');
+// Same reasoning as RootNavigator.test.tsx's mock of this module — it
+// transitively imports expo-notifications/signedFetch, which throws at
+// import time without real app.json expo.extra config under jest.
+jest.mock('../../../notifications/notificationScheduler', () => ({
+  recomputeAndScheduleNotifications: jest.fn(),
+}));
 
 import { getNotificationPreferences, saveNotificationPreferences } from '../../../../data/notificationPreferences';
 

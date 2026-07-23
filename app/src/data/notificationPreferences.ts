@@ -38,6 +38,18 @@ export async function getNotificationPreferences(database: Database): Promise<No
   };
 }
 
+/** The moment the notification-preferences row was first created — i.e.
+ * when onboarding's notification step (or a later Settings save, for a
+ * user who skipped it initially) was completed. `null` if the row doesn't
+ * exist yet. There's no other "onboarding completed at" timestamp
+ * anywhere in the schema, so `notificationScheduler.ts` uses this as the
+ * plan-gap drip's anchor for a user who has never planned anything at
+ * all (see that file's doc comment). */
+export async function getNotificationPreferencesCreatedAt(database: Database): Promise<Date | null> {
+  const rows = await database.get<NotificationPreferences>('notification_preferences').query().fetch();
+  return rows[0]?.createdAt ?? null;
+}
+
 /** Upsert — this table holds at most one row (a preferences singleton). */
 export async function saveNotificationPreferences(
   database: Database,

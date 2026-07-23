@@ -52,6 +52,15 @@ export async function getPlannedMealsForDates(database: Database, dateKeys: stri
   return rows.map(toEntry);
 }
 
+/** Every planned_meals row ever written, regardless of date — Phase 14's
+ * gamification snapshot needs full history to count fully-planned weeks
+ * and detect the "First Week Planned"/"Full Plate" badges, not just the
+ * currently-visible rolling week. Mirrors `foodLog.ts`'s `getAllFoodLogEntries`. */
+export async function getAllPlannedMeals(database: Database): Promise<PlannedMealEntry[]> {
+  const rows = await database.get<PlannedMeal>('planned_meals').query().fetch();
+  return rows.map(toEntry);
+}
+
 /**
  * The lookback-window start for rapid-fire mode's fatigue-adjusted
  * weighting (Phase 12) — 21 days back from today (3x the planner's own

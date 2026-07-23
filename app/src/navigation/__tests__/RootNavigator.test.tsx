@@ -31,6 +31,16 @@ jest.mock('../../providers/mock/allRecipes', () => ({
   ALL_RECIPES: jest.requireActual('../../providers/mock/recipes').SEED_RECIPES,
 }));
 jest.mock('../../data', () => ({ database: {} }));
+// Wholesale-mocked, same reasoning as RealExplanationProvider/
+// RealMealSuggestionProvider/RealNutrientDataProvider below: this module
+// transitively imports `expo-notifications` and `signedFetch.ts` (which
+// throws at import time without real app.json expo.extra config under
+// jest) — RootNavigator only needs to know it doesn't crash when called,
+// not exercise real scheduling behavior (covered by
+// notificationScheduler.test.ts).
+jest.mock('../../domains/notifications/notificationScheduler', () => ({
+  recomputeAndScheduleNotifications: jest.fn(),
+}));
 jest.mock('../../data/activeConditions');
 jest.mock('../../data/onboardingStatus');
 jest.mock('../../data/userConditions');
@@ -44,6 +54,7 @@ jest.mock('../../data/favoriteRecipes');
 jest.mock('../../data/foodLog', () => ({
   ...jest.requireActual('../../data/foodLog'),
   getFoodLogEntriesInRange: jest.fn(),
+  getAllFoodLogEntries: jest.fn(),
   deleteFoodLogEntry: jest.fn(),
   logManualFoodEntry: jest.fn(),
   logRecipeEntry: jest.fn(),
@@ -54,11 +65,15 @@ jest.mock('../../data/foodLog', () => ({
 jest.mock('../../data/plannedMeals', () => ({
   ...jest.requireActual('../../data/plannedMeals'),
   getPlannedMealsForDates: jest.fn(),
+  getAllPlannedMeals: jest.fn(),
   getPlannedMealsSince: jest.fn(),
   setPlannedMeal: jest.fn(),
   clearPlannedMeal: jest.fn(),
 }));
 jest.mock('../../data/shoppingListChecks');
+// Phase 14 — new module, no functions used by any other screen this file
+// already mocks individually.
+jest.mock('../../data/earnedBadges');
 // RecipeDetailScreen/TrackerScreen (Phase 7) both instantiate this at
 // module scope — mocked so this integration test never depends on
 // app.json's expo.extra config or a real network call, same reasoning as
@@ -98,9 +113,16 @@ import { getUserConditionSelections, saveUserConditionSelections } from '../../d
 import { getUserSymptomEntries, saveUserSymptomEntries } from '../../data/userSymptoms';
 import { getFoodPreferences, saveFoodPreferences } from '../../data/foodPreferences';
 import { getNotificationPreferences, saveNotificationPreferences } from '../../data/notificationPreferences';
-import { getFoodLogEntriesInRange, logManualFoodEntry } from '../../data/foodLog';
+import { getFoodLogEntriesInRange, getAllFoodLogEntries, logManualFoodEntry } from '../../data/foodLog';
 import { getFavoriteRecipeIds } from '../../data/favoriteRecipes';
-import { getPlannedMealsForDates, getPlannedMealsSince, getPlannerWeekDates, setPlannedMeal } from '../../data/plannedMeals';
+import {
+  getPlannedMealsForDates,
+  getAllPlannedMeals,
+  getPlannedMealsSince,
+  getPlannerWeekDates,
+  setPlannedMeal,
+} from '../../data/plannedMeals';
+import { getEarnedBadges } from '../../data/earnedBadges';
 import { clearAllChecks, getCheckedItemKeys, setItemChecked } from '../../data/shoppingListChecks';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
@@ -114,10 +136,13 @@ const mockedSaveFoodPreferences = saveFoodPreferences as jest.Mock;
 const mockedGetNotificationPreferences = getNotificationPreferences as jest.Mock;
 const mockedSaveNotificationPreferences = saveNotificationPreferences as jest.Mock;
 const mockedGetFoodLogEntriesInRange = getFoodLogEntriesInRange as jest.Mock;
+const mockedGetAllFoodLogEntries = getAllFoodLogEntries as jest.Mock;
 const mockedLogManualFoodEntry = logManualFoodEntry as jest.Mock;
 const mockedGetFavoriteRecipeIds = getFavoriteRecipeIds as jest.Mock;
 const mockedGetPlannedMealsForDates = getPlannedMealsForDates as jest.Mock;
+const mockedGetAllPlannedMeals = getAllPlannedMeals as jest.Mock;
 const mockedGetPlannedMealsSince = getPlannedMealsSince as jest.Mock;
+const mockedGetEarnedBadges = getEarnedBadges as jest.Mock;
 const mockedSetPlannedMeal = setPlannedMeal as jest.Mock;
 const mockedGetCheckedItemKeys = getCheckedItemKeys as jest.Mock;
 const mockedSetItemChecked = setItemChecked as jest.Mock;
@@ -139,10 +164,13 @@ beforeEach(() => {
   mockedGetNotificationPreferences.mockResolvedValue(null);
   mockedSaveNotificationPreferences.mockResolvedValue(undefined);
   mockedGetFoodLogEntriesInRange.mockResolvedValue([]);
+  mockedGetAllFoodLogEntries.mockResolvedValue([]);
   mockedLogManualFoodEntry.mockResolvedValue(undefined);
   mockedGetFavoriteRecipeIds.mockResolvedValue(new Set());
   mockedGetPlannedMealsForDates.mockResolvedValue([]);
+  mockedGetAllPlannedMeals.mockResolvedValue([]);
   mockedGetPlannedMealsSince.mockResolvedValue([]);
+  mockedGetEarnedBadges.mockResolvedValue([]);
   mockedSetPlannedMeal.mockResolvedValue(undefined);
   mockedGetCheckedItemKeys.mockResolvedValue(new Set());
   mockedSetItemChecked.mockResolvedValue(undefined);
@@ -214,7 +242,7 @@ describe('RootNavigator', () => {
   it.each([
     ['Tracker', /Nothing logged yet today/],
     ['Cookbook', /No favorites yet/],
-    ['Progress', /badge case/],
+    ['Progress', /Level 1/],
   ])('navigates from Planner to the %s tab', async (tabLabel, bodyPattern) => {
     await render(<RootNavigator />);
     await screen.findByText(/Ready to plan the week ahead/);

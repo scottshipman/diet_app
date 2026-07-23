@@ -73,6 +73,23 @@ describe('api handler', () => {
     expect(mockedGetApiKeys).not.toHaveBeenCalled();
   });
 
+  it('/config returns the drip schedule from DRIP_SCHEDULE_DAYS', async () => {
+    process.env.DRIP_SCHEDULE_DAYS = '[2,5,7,10]';
+
+    const result = await handler(buildEvent({ resource: '/config' }), {} as never, {} as never);
+
+    expect(JSON.parse((result as { body: string }).body)).toEqual({ dripScheduleDays: [2, 5, 7, 10] });
+    expect(mockedGetApiKeys).not.toHaveBeenCalled();
+  });
+
+  it('/config falls back to [2,5,7,14] when DRIP_SCHEDULE_DAYS is unset', async () => {
+    delete process.env.DRIP_SCHEDULE_DAYS;
+
+    const result = await handler(buildEvent({ resource: '/config' }), {} as never, {} as never);
+
+    expect(JSON.parse((result as { body: string }).body)).toEqual({ dripScheduleDays: [2, 5, 7, 14] });
+  });
+
   it('/usda/search requires a query parameter', async () => {
     const result = await handler(
       buildEvent({ resource: '/usda/search', queryStringParameters: null }),

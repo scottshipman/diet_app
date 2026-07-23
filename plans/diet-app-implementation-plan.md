@@ -411,7 +411,7 @@ Infra additions (`infra/lib/backend-stack.ts`): a minimal VPC (this app has none
 
 ---
 
-## [ ] Phase 14: Gamification System (Badges, Streaks, XP/Levels)
+## [x] Phase 14: Gamification System (Badges, Streaks, XP/Levels)
 
 **User stories**: PRD Story 7 (added alongside this phase — no prior PRD story covered gamification; the design guide's §1.5/§1.7/§3 fully specced the feature ahead of any PRD story, same "design-guide-driven" basis Phases 8/11 were built on before their PRD stories caught up).
 
@@ -451,11 +451,56 @@ The full design-guide §3 system — badges, streaks, levels/XP — surfaced on 
 - **No leaderboards/social comparison** — per the design guide §5 and PRD Story 7's AC; consistent with this app's local-only, no-accounts architecture (nothing to compare against even if desired).
 
 ### Acceptance criteria
-- [ ] Progress tab (`ProgressScreen.tsx`) shows a real level/XP bar computed live from local data, replacing the Phase 1 placeholder — `engine/gamification.ts`'s `computeXpTotal`/`computeLevel`.
-- [ ] Progress tab shows the daily tracking streak and weekly full-plan streak, each tolerating up to 1 gap per rolling 30-day window before resetting (the streak-freeze mechanic) — `computeDailyTrackingStreak`/`computeWeeklyFullPlanStreak`.
-- [ ] Progress tab shows a badge case with all 7 MVP badges: earned ones show their earned date, unearned ones render locked/silhouetted — `earned_badges` table (schema v7 + migration), `data/earnedBadges.ts` (same data-access pattern as `data/favoriteRecipes.ts`), `evaluateBadgeEligibility` run on Progress-tab focus and after each badge-relevant action.
-- [ ] A badge, once earned, stays earned even after the underlying streak/count later drops below its criteria — verified by a test that breaks a streak after earning "7-Day Tracker" and confirms the `earned_badges` row persists.
-- [ ] `TrackerScreen`'s summary panel shows a small streak/badge indicator alongside the existing consistency stat and LLM recap, closing the design guide §1.3 gap flagged since Phase 5.
-- [ ] No screen or suggestion path checks the user's level/XP/badges before allowing access to a feature — a deliberate absence, spot-checked in review rather than tested for (there's no code path to test the *lack* of).
-- [ ] All new local writes (`earned_badges`) covered by the same real-WatermelonDB-round-trip test convention already used for every other `data/` table — `earnedBadges.test.ts`.
-- [ ] `engine/gamification.ts`'s streak/XP/level/badge-eligibility functions covered by unit tests with realistic multi-week `food_log`/`planned_meals`/`favorite_recipes` fixtures, including a streak-freeze-tolerance case and a streak-broken-badge-still-earned case.
+- [x] Progress tab (`ProgressScreen.tsx`) shows a real level/XP bar computed live from local data, replacing the Phase 1 placeholder — `engine/gamification.ts`'s `computeXpTotal`/`computeLevel`.
+- [x] Progress tab shows the daily tracking streak and weekly full-plan streak, each tolerating up to 1 gap per rolling 30-day window before resetting (the streak-freeze mechanic) — `computeDailyTrackingStreak`/`computeWeeklyFullPlanStreak`.
+- [x] Progress tab shows a badge case with all 7 MVP badges: earned ones show their earned date, unearned ones render locked/silhouetted — `earned_badges` table (schema v7 + migration), `data/earnedBadges.ts` (same data-access pattern as `data/favoriteRecipes.ts`), `evaluateBadgeEligibility` run on Progress-tab focus and after each badge-relevant action.
+- [x] A badge, once earned, stays earned even after the underlying streak/count later drops below its criteria — verified by a test that breaks a streak after earning "7-Day Tracker" and confirms the `earned_badges` row persists.
+- [x] `TrackerScreen`'s summary panel shows a small streak/badge indicator alongside the existing consistency stat and LLM recap, closing the design guide §1.3 gap flagged since Phase 5.
+- [x] No screen or suggestion path checks the user's level/XP/badges before allowing access to a feature — a deliberate absence, spot-checked in review rather than tested for (there's no code path to test the *lack* of).
+- [x] All new local writes (`earned_badges`) covered by the same real-WatermelonDB-round-trip test convention already used for every other `data/` table — `earnedBadges.test.ts`.
+- [x] `engine/gamification.ts`'s streak/XP/level/badge-eligibility functions covered by unit tests with realistic multi-week `food_log`/`planned_meals`/`favorite_recipes` fixtures, including a streak-freeze-tolerance case and a streak-broken-badge-still-earned case.
+
+**Follow-up polish (owner feedback 2026-07-23, same day):** the initial build was flagged as too text-heavy for a "fun/celebratory" gamification surface, and using the app's default green instead of the design guide's actual dedicated gamification palette. Fixed: `BadgeCell.tsx` now leads with a large Trophy Gold (`#FBBF24`, per the design guide's "badge icon backgrounds/borders only" note) icon circle per badge (`badgeIcons.ts`, `@expo/vector-icons`, already a dependency); `ProgressScreen.tsx`'s level/XP bar switched to Zest Purple (`#7C3AED`, the design guide's actual "XP bar, level-up moments" color); both streak displays got a Papaya (`#FF6B35`) flame icon, matching that color's own named "streak-flame icon" role. Also added `BadgeEarnedToast.tsx` — a Zest-Purple slide-down banner ("Badge earned! [name]"), since badges were previously earned with zero in-the-moment acknowledgment; `gamificationSnapshot.ts` gained a `justEarnedBadges` field (badges that crossed their threshold on that specific call — already naturally de-duplicated by the existing award-once persistence, no extra bookkeeping needed) to drive it, wired into both Progress and Tracker screens.
+
+---
+
+## [x] Phase 15: Local Notifications (Meal Reminders, Plan-Gap Drip, Badge Celebrations)
+
+**User stories**: none directly (same "design-guide-driven, not PRD-driven" basis as Phases 8/11/14's UI work before PRD Story 7 existed). Two of the four notification types (weekly planning reminder, meal check-in digest) are the design guide's §4 spec, unbuilt since Phase 2 despite working preference UI/data table; two (plan-gap drip, badge-earned push) are new, owner-requested 2026-07-24.
+
+**Why this phase exists:** `notification_preferences` (schema v2) and its onboarding/Settings form have existed since Phase 2, but nothing ever actually scheduled a notification — `expo-notifications` wasn't even installed. Phase 14's badge-earned toast only shows live, in-app; a badge earned while backgrounded or on a screen that doesn't evaluate gamification state went uncelebrated. This phase wires real delivery for both gaps.
+
+### What to build
+
+**Local scheduling, not true remote push** — consistent with this app's local-only, no-accounts architecture. `expo-notifications`' local scheduling is OS-delivered once scheduled, no server/background task needed for delivery itself (no headless-JS/background-fetch task on either platform). Four types, capped at **2/day per target day**, owner-confirmed priority **badge-earned > plan-gap drip > weekly reminder > meal check-in**, one orchestrator (`domains/notifications/notificationScheduler.ts`'s `recomputeAndScheduleNotifications`) triggered from exactly two places (`RootNavigator.tsx`'s launch effect + an `AppState` foreground listener) — the honest, only-feasible model given Expo-managed apps have no general-purpose background execution.
+
+**Corrected 2026-07-23**: `badge_earned` is the only type that must be evaluated live (`trigger: null`) — a badge's earning moment is inherently unpredictable. Every other type, including the plan-gap drip, is scheduled with a real future OS `DATE` trigger so it fires even if the app is never reopened again — required for the drip specifically, since its entire purpose is reaching a user who has *stopped* opening the app. Each run prescheules every not-yet-crossed threshold from the current gap anchor; only an already-crossed threshold fires immediately as a one-time catch-up. Because the anchor can go stale (the user plans again, resolving the gap, before a prescheduled notification fires), every run also cancels any pending drip-gap OS notification whose dedupe key no longer matches the current anchor (`getAllScheduledNotificationsAsync`/`cancelScheduledNotificationAsync`) — the one place in this feature that does the cancel-and-reschedule bookkeeping the "engineering-judgment scope calls" below otherwise deliberately skips.
+
+**New table, `notification_log` (schema v8):** `{ notification_type, dedupe_key, sent_at }` — backs both the 2/day cap (count rows whose `sent_at` falls on a given target day — `getSentCountForDay`, not hardcoded to "today," since candidates can now be prescheduled days ahead) and per-instance dedup (has this exact drip threshold/badge/week/day already fired?).
+
+**New engine module, `engine/notificationContent.ts`:** pure `{ title, body }` builders per type, all following the design guide's anti-guilt tone rule. `engine/gamification.ts` gained `findNearestBadgeProgress` for "you're N away from X" near-miss copy, opportunistically appended to drip messages.
+
+**Backend-served drip schedule** (owner's explicit ask — configurable "without a code change"): new `GET /config` route returns `DRIP_SCHEDULE_DAYS`, a plain Lambda env var (not Secrets Manager — not sensitive), changeable via `aws lambda update-function-configuration` with zero app rebuild. `providers/real/remoteNotificationConfig.ts` falls back to a bundled `[2, 5, 7, 14]` default on any failure.
+
+### Decisions confirmed (owner asked directly, 2026-07-24)
+- **Drip-schedule storage: plain Lambda env var, not a real Secrets Manager secret** — the day-offset numbers aren't sensitive; an env var achieves the same "no app rebuild" goal with no new IAM grant or Secrets Manager resource.
+- **Priority order under the 2/day cap: badge-earned > plan-gap drip > weekly reminder > meal check-in** — most rewarding/time-sensitive first.
+
+### Engineering-judgment scope calls (not asked about individually)
+- **No cancel-and-reschedule-for-freshness system**, except for the plan-gap drip's anchor validity specifically (see above). Once a notification type is scheduled for a given day/week/gap, its *content* isn't revisited later even if the app reopens with fresher data — content is only ever as fresh as the last app-open that scheduled it, the same bounded-freshness tradeoff already accepted for Phase 14's badge/drip copy generally. This is distinct from the drip's cancellation case: that's about a scheduled notification becoming outright *invalid* (the gap it was for no longer exists), not merely stale.
+- **Meal-slot → typical clock time** (nothing in the schema maps one): breakfast 8:00, lunch 12:30, dinner 18:30, snack 15:00, +90 minutes per the design guide's "typical time" language; EOD digest fires at a fixed 20:30.
+- **Plan-gap anchor with no plans ever**: `notification_preferences.createdAt` (`getNotificationPreferencesCreatedAt`) — the only "onboarding completed at" proxy the schema has.
+- **"Silent" badge detection triggers from app launch + foreground only** — not threaded through every planning/favoriting mutation call site across 6+ recipe-card screens; a badge earned there surfaces on the next app open, the same latency every other notification type in this phase accepts.
+- **Nutrient-goal encouragement rides on the drip message**, not a 5th standalone type — `buildNutrientGoalMessage` only considers `fromConditionRule: false` grid rows (always floor/target semantics; a condition-rule match could be a ceiling, the opposite framing).
+- **No new Settings UI** for the two new types (drip, badge-earned) — gated by OS permission + the shared cap only, same as the existing "global mute" is already satisfied by disabling OS notification permission.
+
+### Acceptance criteria
+- [x] Completing the notification-preferences step (onboarding or Settings) prompts for OS notification permission — `NotificationPreferencesForm.tsx`.
+- [x] Weekly reminder content reflects the upcoming week's real planned-day count, using the design guide's exact wording.
+- [x] Meal check-in digest fires only when at least one planned meal that day is unlogged past its typical-time+90-minutes window.
+- [x] Plan-gap drip fires at the configured thresholds (real `/config` value when reachable, bundled default otherwise), once per gap per threshold — only the largest *already-crossed* threshold fires immediately as catch-up; every not-yet-crossed threshold is **prescheduled** as a real future OS trigger from the current anchor, so the drip still reaches a user who never reopens the app again before a later tier arrives.
+- [x] A badge earned outside the in-app toast's view gets pushed; badge-awarding's existing idempotency means it's never both toasted and pushed for the same earning.
+- [x] Never more than 2 notifications land on the same *target* day — verified with 3 same-day-eligible candidates, only the top 2 by priority scheduled; the cap is keyed by each candidate's actual scheduled fire date, not the day the orchestrator happened to run.
+- [x] A prescheduled drip notification is cancelled if the user resolves the gap (plans again) before it fires — verified by mocking a stale pending `drip_gap` OS notification and confirming it's cancelled on the next run.
+- [x] `notification_log` round-trip covered by a real-WatermelonDB test; `notificationScheduler.ts`'s priority/cap/dedup logic covered with `expo-notifications` mocked (10 scenarios: permission gating, badge/drip/weekly-reminder scheduling, dedup-on-rerun, gap math including prescheduling and stale-anchor cancellation, the per-day 2/day cap with priority ordering).
+- [x] `GET /config` deployed and verified live (Cognito-signed request), `cdk diff` reviewed before deploy — only the expected new route/env var, no IAM broadening beyond the existing per-route pattern.

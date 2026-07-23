@@ -30,6 +30,18 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       case '/health':
         return json(200, { status: 'ok' });
 
+      case '/config': {
+        // Notifications' plan-gap drip schedule (days-since-last-plan
+        // thresholds) — a plain env var, not a Secrets Manager secret,
+        // since these numbers aren't sensitive (owner-confirmed
+        // 2026-07-24). Changed via `aws lambda update-function-
+        // configuration`, no app rebuild needed. The client bundles its
+        // own [2,5,7,14] default and only overrides it when this route is
+        // reachable — see app/src/providers/real/remoteNotificationConfig.ts.
+        const dripScheduleDays = JSON.parse(process.env.DRIP_SCHEDULE_DAYS ?? '[2,5,7,14]');
+        return json(200, { dripScheduleDays });
+      }
+
       case '/usda/search': {
         const query = event.queryStringParameters?.query?.trim();
         if (!query) {

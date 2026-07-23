@@ -1,11 +1,29 @@
 import { createDatabase } from '../database';
-import { getNotificationPreferences, saveNotificationPreferences } from '../notificationPreferences';
+import {
+  getNotificationPreferences,
+  getNotificationPreferencesCreatedAt,
+  saveNotificationPreferences,
+} from '../notificationPreferences';
 import type NotificationPreferences from '../models/NotificationPreferences';
 
 describe('notificationPreferences', () => {
   it('returns null when no preferences have been saved (no default row)', async () => {
     const database = createDatabase();
     expect(await getNotificationPreferences(database)).toBeNull();
+  });
+
+  it('getNotificationPreferencesCreatedAt returns null before any save, and the row date after', async () => {
+    const database = createDatabase();
+    expect(await getNotificationPreferencesCreatedAt(database)).toBeNull();
+
+    await saveNotificationPreferences(database, {
+      weeklyReminderDay: 'sunday',
+      weeklyReminderTime: '18:00',
+      mealCheckInsEnabled: true,
+      mealCheckInGranularity: 'digest',
+    });
+
+    expect(await getNotificationPreferencesCreatedAt(database)).toBeInstanceOf(Date);
   });
 
   it('saves preferences and reads them back', async () => {

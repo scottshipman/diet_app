@@ -8,7 +8,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
  * src/data/migrations.ts) instead of editing existing table shapes in place.
  */
 export const schema = appSchema({
-  version: 6,
+  version: 8,
   tables: [
     // Reference/catalog tables mirroring the bundled condition-rules and
     // symptom-nutrient JSON (src/content) into queryable local rows.
@@ -146,6 +146,41 @@ export const schema = appSchema({
       columns: [
         { name: 'item_key', type: 'string', isIndexed: true },
         { name: 'created_at', type: 'number' },
+      ],
+    }),
+
+    // Phase 14 (v7). Permanent-once-earned badges — the one piece of
+    // gamification state that must be stored rather than computed live
+    // (streaks/XP/level are all derived at render time from food_log/
+    // planned_meals/favorite_recipes; a badge must stay earned even after
+    // the streak/count that earned it later drops, so it can't be
+    // re-derived the same way). Presence-based like favorite_recipes/
+    // shopping_list_checks — at most one row per badge_key.
+    tableSchema({
+      name: 'earned_badges',
+      columns: [
+        { name: 'badge_key', type: 'string', isIndexed: true },
+        { name: 'created_at', type: 'number' },
+      ],
+    }),
+
+    // Notifications (v8). One row per local notification actually
+    // scheduled — backs both the owner-specified 2/day cap (count rows
+    // with `sent_at` inside today's local range) and per-instance dedup
+    // (has this exact drip threshold/badge/week already fired? — see
+    // `notification_type`/`dedupe_key`'s doc comment in
+    // domains/notifications/notificationScheduler.ts for the exact key
+    // shapes used per type). `sent_at` is the *scheduled* fire time, not
+    // necessarily "already delivered" — the weekly-reminder/meal-check-in
+    // types are scheduled ahead for a future clock time, and are logged
+    // the moment they're scheduled so the cap counts what will land today,
+    // not just what already has.
+    tableSchema({
+      name: 'notification_log',
+      columns: [
+        { name: 'notification_type', type: 'string', isIndexed: true },
+        { name: 'dedupe_key', type: 'string', isIndexed: true },
+        { name: 'sent_at', type: 'number' },
       ],
     }),
   ],

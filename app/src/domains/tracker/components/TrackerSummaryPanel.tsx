@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { computeMacroBreakdown } from '../../../engine/aggregate';
@@ -13,6 +14,12 @@ interface Props {
   conditionNameById: Map<ConditionId, string>;
   consistencyDaysTracked: number;
   consistencyWindowDays: number;
+  /** Phase 14 — the design guide's §1.3 "visual tie-in to streak/badge
+   * progress," so streaks/badges/recap read as one connected system
+   * rather than three separate features. Full gamification detail (XP,
+   * level, badge case) lives on the Progress tab; this is just the one
+   * number relevant to a tracking session. */
+  dailyTrackingStreak: number;
   recap: string;
   /** Phase 9 — a short note about currently-logged (non-red-flag)
    * symptoms whose associated nutrient is trending low/high, shown only
@@ -42,6 +49,7 @@ export default function TrackerSummaryPanel({
   conditionNameById,
   consistencyDaysTracked,
   consistencyWindowDays,
+  dailyTrackingStreak,
   recap,
   symptomCorrelationNote,
   onRevisePlan,
@@ -55,6 +63,17 @@ export default function TrackerSummaryPanel({
           <Text style={styles.statLabel}>Consistency</Text>
           <Text style={styles.statValue}>
             {consistencyDaysTracked}/{consistencyWindowDays} days tracked
+          </Text>
+        </View>
+        <View style={[styles.statTile, styles.streakTile]}>
+          <View style={styles.streakLabelRow}>
+            <Ionicons name="flame" size={14} color="#FF6B35" />
+            <Text style={[styles.statLabel, styles.streakLabel]}>Streak</Text>
+          </View>
+          <Text style={styles.statValue}>
+            {dailyTrackingStreak === 0
+              ? 'No active streak'
+              : `${dailyTrackingStreak}-day tracking streak`}
           </Text>
         </View>
       </View>
@@ -124,6 +143,9 @@ const styles = StyleSheet.create({
   statRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   statTile: { flex: 1, borderRadius: 12, padding: 10 },
   consistencyTile: { backgroundColor: '#E6F7EF' },
+  streakTile: { backgroundColor: '#FFF1EA' },
+  streakLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  streakLabel: { color: '#C2410C' },
   statLabel: { fontSize: 12, fontWeight: '600', color: '#1B8A5A' },
   statValue: { fontSize: 16, fontWeight: '600', color: '#1F2937', marginTop: 2 },
   emptyState: { fontSize: 13, color: '#6B7280', marginBottom: 12 },

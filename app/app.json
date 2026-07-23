@@ -32,7 +32,8 @@
         }
       ],
       "expo-dev-client",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-notifications"
     ],
     "extra": {
       "apiBaseUrl": "https://x5qq31xa7k.execute-api.us-east-1.amazonaws.com/prod",

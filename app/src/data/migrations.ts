@@ -13,6 +13,8 @@ import { createTable, schemaMigrations, unsafeExecuteSql } from '@nozbe/watermel
  * no-op guard — migrations never run for a brand-new install anyway
  * (WatermelonDB builds straight from the current schema.ts in that
  * case), only for a device upgrading from an existing v1-v5 database.
+ * v6 -> v7 (Phase 14): adds earned_badges.
+ * v7 -> v8 (2026-07-24): adds notification_log.
  * See schema.ts for all table shapes. Add further migration entries
  * here — not a schema.ts edit in place — for any future released
  * table-shape change.
@@ -92,6 +94,31 @@ export const migrations = schemaMigrations({
       steps: [
         unsafeExecuteSql('DROP TABLE IF EXISTS recipes_cache;'),
         unsafeExecuteSql('DROP TABLE IF EXISTS nutrient_cache;'),
+      ],
+    },
+    {
+      toVersion: 7,
+      steps: [
+        createTable({
+          name: 'earned_badges',
+          columns: [
+            { name: 'badge_key', type: 'string', isIndexed: true },
+            { name: 'created_at', type: 'number' },
+          ],
+        }),
+      ],
+    },
+    {
+      toVersion: 8,
+      steps: [
+        createTable({
+          name: 'notification_log',
+          columns: [
+            { name: 'notification_type', type: 'string', isIndexed: true },
+            { name: 'dedupe_key', type: 'string', isIndexed: true },
+            { name: 'sent_at', type: 'number' },
+          ],
+        }),
       ],
     },
   ],

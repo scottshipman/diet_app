@@ -172,6 +172,16 @@ export class BackendStack extends cdk.Stack {
         // reads USDA_SNAPSHOT_S3_BUCKET/KEY directly (that was the
         // proven-slow path this phase replaces) — those env vars stay
         // unset here.
+        //
+        // Notifications' plan-gap drip schedule — owner-confirmed
+        // (2026-07-24) as a plain env var rather than a Secrets Manager
+        // secret, since day-offset numbers aren't sensitive. Change via
+        // `aws lambda update-function-configuration --function-name
+        // diet-app-api-handler --environment "Variables={...,
+        // DRIP_SCHEDULE_DAYS='[2,5,7,10]'}"` (re-supply every existing var,
+        // update-function-configuration replaces the whole map) — no app
+        // rebuild needed. Served to the client via GET /config.
+        DRIP_SCHEDULE_DAYS: JSON.stringify([2, 5, 7, 14]),
       },
     });
 
@@ -271,6 +281,14 @@ export class BackendStack extends cdk.Stack {
     // Phase 0 placeholder route, kept as a lightweight liveness check.
     const health = this.api.root.addResource("health");
     health.addMethod("GET", new apigateway.LambdaIntegration(this.apiHandler), {
+      authorizationType: apigateway.AuthorizationType.IAM,
+    });
+
+    // Notifications: serves DRIP_SCHEDULE_DAYS (see the env var above) so
+    // the owner can retune the plan-gap drip cadence without an app
+    // rebuild. Same zero-input shape as /health.
+    const config = this.api.root.addResource("config");
+    config.addMethod("GET", new apigateway.LambdaIntegration(this.apiHandler), {
       authorizationType: apigateway.AuthorizationType.IAM,
     });
 

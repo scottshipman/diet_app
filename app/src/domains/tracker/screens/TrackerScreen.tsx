@@ -17,6 +17,9 @@ import {
 } from '../../../data/foodLog';
 import { getPlannedMealsForDates, type PlannedMealEntry } from '../../../data/plannedMeals';
 import { getUserSymptomEntries } from '../../../data/userSymptoms';
+import { computeGamificationSnapshot } from '../../gamification/gamificationSnapshot';
+import BadgeEarnedToast from '../../gamification/components/BadgeEarnedToast';
+import type { BadgeDefinition } from '../../../engine/gamification';
 import { EMPTY_NUTRIENT_PROFILE, scaleNutrientProfile, sumNutrientProfiles } from '../../../engine/aggregate';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
 import { buildConditionFacts, buildMicronutrientFacts } from '../../../engine/explanationFacts';
@@ -63,6 +66,12 @@ export default function TrackerScreen({ navigation }: Props) {
   const [loggedSymptomIds, setLoggedSymptomIds] = useState<string[]>([]);
   const [narration, setNarration] = useState<string | null>(null);
   const [weekPlannedMeals, setWeekPlannedMeals] = useState<PlannedMealEntry[]>([]);
+  // Phase 14 tie-in — the design guide's §1.3 "visual tie-in to
+  // streak/badge progress" — only the daily tracking streak is needed
+  // here; the rest of the gamification snapshot (XP, level, badge case)
+  // lives on the Progress tab.
+  const [dailyTrackingStreak, setDailyTrackingStreak] = useState(0);
+  const [justEarnedBadges, setJustEarnedBadges] = useState<BadgeDefinition[]>([]);
   const [plannedRecipesById, setPlannedRecipesById] = useState<Map<string, Recipe>>(new Map());
   const [addingPlannedMealId, setAddingPlannedMealId] = useState<string | null>(null);
   // The Tracker's backdated-entry day-strip (owner-requested 2026-07-22) —
@@ -76,16 +85,19 @@ export default function TrackerScreen({ navigation }: Props) {
   const load = useCallback(async () => {
     const now = new Date();
     const { start, end } = getRollingWeekRange(now);
-    const [ids, entries, symptomEntries, plannedWeek] = await Promise.all([
+    const [ids, entries, symptomEntries, plannedWeek, gamificationSnapshot] = await Promise.all([
       getActiveConditionIds(database),
       getFoodLogEntriesInRange(database, start, end),
       getUserSymptomEntries(database),
       getPlannedMealsForDates(database, trackerWeekDates),
+      computeGamificationSnapshot(database),
     ]);
     setActiveConditionIds(ids);
     setWeekEntries(entries);
     setLoggedSymptomIds(symptomEntries.map((e) => e.symptomId));
     setWeekPlannedMeals(plannedWeek);
+    setDailyTrackingStreak(gamificationSnapshot.dailyTrackingStreak);
+    setJustEarnedBadges(gamificationSnapshot.justEarnedBadges);
 
     const uniqueRecipeIds = [...new Set(plannedWeek.map((p) => p.recipeId))];
     const recipes = await Promise.all(uniqueRecipeIds.map((id) => recipeProvider.getRecipe(id)));
@@ -242,132 +254,137 @@ export default function TrackerScreen({ navigation }: Props) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* No in-body "Tracker" title (owner-requested 2026-07-22, applied to
-          all 5 tab screens) — the native stack header above already shows
-          it, so a second one here was pure redundancy costing vertical
-          space. Day/Week toggle moved from `space-between` (with the old
-          title) to `flex-end`, its own original position in that row. */}
-      <View style={styles.header}>
-        <View style={styles.segmentedControl}>
-          {(['Day', 'Week'] as Period[]).map((option) => (
-            <Pressable
-              key={option}
-              style={[styles.segment, period === option && styles.segmentActive]}
-              onPress={() => setPeriod(option)}
-            >
-              <Text style={[styles.segmentText, period === option && styles.segmentTextActive]}>{option}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
-
-      <RedFlagBanner symptomNames={symptomCorrelation.redFlags.map((r) => r.symptomName)} />
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.dayStrip}
-        contentContainerStyle={styles.dayStripContent}
-      >
-        {trackerWeekDates.map((dateKey) => {
-          const { weekday, day } = chipLabel(dateKey);
-          const isSelected = dateKey === selectedDate;
-          return (
-            <Pressable
-              key={dateKey}
-              style={[styles.dayChip, isSelected && styles.dayChipActive]}
-              onPress={() => setSelectedDate(dateKey)}
-              accessibilityRole="button"
-              accessibilityLabel={`${weekday} ${day}`}
-            >
-              <Text style={[styles.dayWeekday, isSelected && styles.dayTextActive]}>{weekday}</Text>
-              <Text style={[styles.dayNumber, isSelected && styles.dayTextActive]}>{day}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      <View style={styles.mealsCard}>
-        <View style={styles.mealsHeader}>
-          <Text style={styles.mealsHeading}>{selectedDayLabel}'s meals</Text>
-          <Pressable
-            style={styles.addButton}
-            onPress={() =>
-              navigation.navigate('AddLogEntry', selectedDate === trackerWeekDates[0] ? undefined : { dateKey: selectedDate })
-            }
-          >
-            <Text style={styles.addButtonText}>+ Add entry</Text>
-          </Pressable>
-        </View>
-
-        {pendingPlannedMeals.map((planned) => {
-          const recipe = plannedRecipesById.get(planned.recipeId);
-          if (!recipe) {
-            return null;
-          }
-          return (
-            <View key={planned.id} style={styles.plannedRow}>
-              <View style={styles.mealInfo}>
-                <Text style={styles.mealName}>{recipe.name}</Text>
-                <Text style={styles.mealMeta}>{planned.mealSlot} · planned</Text>
-              </View>
+    <View style={styles.root}>
+      <BadgeEarnedToast justEarnedBadges={justEarnedBadges} />
+      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        {/* No in-body "Tracker" title (owner-requested 2026-07-22, applied to
+            all 5 tab screens) — the native stack header above already shows
+            it, so a second one here was pure redundancy costing vertical
+            space. Day/Week toggle moved from `space-between` (with the old
+            title) to `flex-end`, its own original position in that row. */}
+        <View style={styles.header}>
+          <View style={styles.segmentedControl}>
+            {(['Day', 'Week'] as Period[]).map((option) => (
               <Pressable
-                style={styles.plannedAddButton}
-                onPress={() => handleAddPlanned(planned)}
-                disabled={addingPlannedMealId === planned.id}
+                key={option}
+                style={[styles.segment, period === option && styles.segmentActive]}
+                onPress={() => setPeriod(option)}
               >
-                <Text style={styles.plannedAddButtonText}>
-                  {addingPlannedMealId === planned.id ? 'Adding…' : '+ Add'}
-                </Text>
+                <Text style={[styles.segmentText, period === option && styles.segmentTextActive]}>{option}</Text>
               </Pressable>
-            </View>
-          );
-        })}
+            ))}
+          </View>
+        </View>
+  
+        <RedFlagBanner symptomNames={symptomCorrelation.redFlags.map((r) => r.symptomName)} />
+  
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.dayStrip}
+          contentContainerStyle={styles.dayStripContent}
+        >
+          {trackerWeekDates.map((dateKey) => {
+            const { weekday, day } = chipLabel(dateKey);
+            const isSelected = dateKey === selectedDate;
+            return (
+              <Pressable
+                key={dateKey}
+                style={[styles.dayChip, isSelected && styles.dayChipActive]}
+                onPress={() => setSelectedDate(dateKey)}
+                accessibilityRole="button"
+                accessibilityLabel={`${weekday} ${day}`}
+              >
+                <Text style={[styles.dayWeekday, isSelected && styles.dayTextActive]}>{weekday}</Text>
+                <Text style={[styles.dayNumber, isSelected && styles.dayTextActive]}>{day}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
 
-        {selectedDayEntries.length === 0 && pendingPlannedMeals.length === 0 ? (
-          <Text style={styles.emptyMeals}>
-            {selectedDate === trackerWeekDates[0]
-              ? 'Nothing logged yet today.'
-              : `Nothing logged for ${selectedDayLabel.toLowerCase()}.`}
-          </Text>
-        ) : selectedDayEntries.length === 0 ? null : (
-          selectedDayEntries.map((entry) => (
-            <View key={entry.id} style={styles.mealRow}>
-              <View style={styles.mealInfo}>
-                <Text style={styles.mealName}>{entry.description}</Text>
-                <Text style={styles.mealMeta}>
-                  {entry.mealSlot} · {Math.round(entry.profile.calories)} kcal
-                </Text>
+        <View style={styles.mealsCard}>
+          <View style={styles.mealsHeader}>
+            <Text style={styles.mealsHeading}>{selectedDayLabel}'s meals</Text>
+            <Pressable
+              style={styles.addButton}
+              onPress={() =>
+                navigation.navigate('AddLogEntry', selectedDate === trackerWeekDates[0] ? undefined : { dateKey: selectedDate })
+              }
+            >
+              <Text style={styles.addButtonText}>+ Add entry</Text>
+            </Pressable>
+          </View>
+  
+          {pendingPlannedMeals.map((planned) => {
+            const recipe = plannedRecipesById.get(planned.recipeId);
+            if (!recipe) {
+              return null;
+            }
+            return (
+              <View key={planned.id} style={styles.plannedRow}>
+                <View style={styles.mealInfo}>
+                  <Text style={styles.mealName}>{recipe.name}</Text>
+                  <Text style={styles.mealMeta}>{planned.mealSlot} · planned</Text>
+                </View>
+                <Pressable
+                  style={styles.plannedAddButton}
+                  onPress={() => handleAddPlanned(planned)}
+                  disabled={addingPlannedMealId === planned.id}
+                >
+                  <Text style={styles.plannedAddButtonText}>
+                    {addingPlannedMealId === planned.id ? 'Adding…' : '+ Add'}
+                  </Text>
+                </Pressable>
               </View>
-              <Pressable onPress={() => handleDelete(entry.id)}>
-                <Text style={styles.removeLink}>Remove</Text>
-              </Pressable>
-            </View>
-          ))
-        )}
-      </View>
-
-      <TrackerSummaryPanel
-        totalProfile={totalProfile}
-        evaluation={evaluation}
-        micronutrientGrid={micronutrientGrid}
-        conditionNameById={conditionNameById}
-        consistencyDaysTracked={daysTracked}
-        consistencyWindowDays={7}
-        recap={recap}
-        symptomCorrelationNote={symptomCorrelationNote}
-        onRevisePlan={
-          nutritionConcern
-            ? () => navigation.navigate('MealSuggestionChat', { initialQuery: nutritionConcern.label })
-            : undefined
-        }
-      />
-    </ScrollView>
+            );
+          })}
+  
+          {selectedDayEntries.length === 0 && pendingPlannedMeals.length === 0 ? (
+            <Text style={styles.emptyMeals}>
+              {selectedDate === trackerWeekDates[0]
+                ? 'Nothing logged yet today.'
+                : `Nothing logged for ${selectedDayLabel.toLowerCase()}.`}
+            </Text>
+          ) : selectedDayEntries.length === 0 ? null : (
+            selectedDayEntries.map((entry) => (
+              <View key={entry.id} style={styles.mealRow}>
+                <View style={styles.mealInfo}>
+                  <Text style={styles.mealName}>{entry.description}</Text>
+                  <Text style={styles.mealMeta}>
+                    {entry.mealSlot} · {Math.round(entry.profile.calories)} kcal
+                  </Text>
+                </View>
+                <Pressable onPress={() => handleDelete(entry.id)}>
+                  <Text style={styles.removeLink}>Remove</Text>
+                </Pressable>
+              </View>
+            ))
+          )}
+        </View>
+  
+        <TrackerSummaryPanel
+          totalProfile={totalProfile}
+          evaluation={evaluation}
+          micronutrientGrid={micronutrientGrid}
+          conditionNameById={conditionNameById}
+          consistencyDaysTracked={daysTracked}
+          consistencyWindowDays={7}
+          dailyTrackingStreak={dailyTrackingStreak}
+          recap={recap}
+          symptomCorrelationNote={symptomCorrelationNote}
+          onRevisePlan={
+            nutritionConcern
+              ? () => navigation.navigate('MealSuggestionChat', { initialQuery: nutritionConcern.label })
+              : undefined
+          }
+        />
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 16, paddingBottom: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FEFBE8' },

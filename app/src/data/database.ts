@@ -14,6 +14,8 @@ import {
   PlannedMeal,
   FavoriteRecipe,
   ShoppingListCheck,
+  EarnedBadge,
+  NotificationLog,
 } from './models';
 
 const modelClasses = [
@@ -27,6 +29,8 @@ const modelClasses = [
   PlannedMeal,
   FavoriteRecipe,
   ShoppingListCheck,
+  EarnedBadge,
+  NotificationLog,
 ];
 
 /**

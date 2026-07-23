@@ -33,6 +33,13 @@ jest.mock('../../../../data/plannedMeals', () => ({
   getPlannedMealsForDates: jest.fn(),
 }));
 jest.mock('../../../../data/userSymptoms');
+// Phase 14 tie-in — TrackerScreen only reads `dailyTrackingStreak` off the
+// snapshot; mocked wholesale (rather than mocking the several data/ calls
+// it internally fans out to) since its own behavior is covered by
+// gamificationSnapshot.test.ts.
+jest.mock('../../../gamification/gamificationSnapshot', () => ({
+  computeGamificationSnapshot: jest.fn(),
+}));
 
 const mockExplain = jest.fn();
 jest.mock('../../../../providers/real/RealExplanationProvider', () => ({
@@ -54,6 +61,7 @@ import {
 } from '../../../../data/foodLog';
 import { getPlannedMealsForDates, getPlannerWeekDates } from '../../../../data/plannedMeals';
 import { getUserSymptomEntries } from '../../../../data/userSymptoms';
+import { computeGamificationSnapshot } from '../../../gamification/gamificationSnapshot';
 import { chipLabel, relativeDayLabel } from '../../dateLabels';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
@@ -62,6 +70,7 @@ const mockedDeleteFoodLogEntry = deleteFoodLogEntry as jest.Mock;
 const mockedLogRecipeEntry = logRecipeEntry as jest.Mock;
 const mockedGetPlannedMealsForDates = getPlannedMealsForDates as jest.Mock;
 const mockedGetUserSymptomEntries = getUserSymptomEntries as jest.Mock;
+const mockedComputeGamificationSnapshot = computeGamificationSnapshot as jest.Mock;
 
 function profile(overrides: Partial<NutrientProfile> = {}): NutrientProfile {
   return {
@@ -131,6 +140,14 @@ describe('TrackerScreen', () => {
     mockedLogRecipeEntry.mockResolvedValue(undefined);
     mockedGetPlannedMealsForDates.mockResolvedValue([]);
     mockedGetUserSymptomEntries.mockResolvedValue([]);
+    mockedComputeGamificationSnapshot.mockResolvedValue({
+      dailyTrackingStreak: 0,
+      weeklyFullPlanStreak: 0,
+      xpTotal: 0,
+      level: { level: 1, xpIntoLevel: 0, xpForNextLevel: 100 },
+      badges: [],
+      justEarnedBadges: [],
+    });
     // Defaults to a rejection so the Phase 5 template recap keeps showing
     // in tests that don't care about the real narration specifically —
     // real narration is covered in its own describe block below.

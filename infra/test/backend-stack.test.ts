@@ -81,8 +81,24 @@ test("real USDA routes exist, both requiring IAM authorization", () => {
   const methods = template.findResources("AWS::ApiGateway::Method", {
     Properties: { HttpMethod: "GET", AuthorizationType: "AWS_IAM" },
   });
-  // /health, /usda/search, /usda/food/{fdcId}
-  expect(Object.keys(methods)).toHaveLength(3);
+  // /health, /config, /usda/search, /usda/food/{fdcId}
+  expect(Object.keys(methods)).toHaveLength(4);
+});
+
+test("the /config GET route exists, requires IAM authorization, and the Lambda has a DRIP_SCHEDULE_DAYS default", () => {
+  const template = buildBackendTemplate();
+
+  template.hasResourceProperties("AWS::ApiGateway::Resource", {
+    PathPart: "config",
+  });
+  template.hasResourceProperties("AWS::Lambda::Function", {
+    FunctionName: "diet-app-api-handler",
+    Environment: {
+      Variables: Match.objectLike({
+        DRIP_SCHEDULE_DAYS: "[2,5,7,14]",
+      }),
+    },
+  });
 });
 
 test("the /explain POST route exists and requires IAM authorization", () => {

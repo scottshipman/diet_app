@@ -12,7 +12,7 @@ not why.
 |---|---|---|
 | `DietAppSecrets-<env>` | `lib/secrets-stack.ts` | One Secrets Manager secret, `diet-app/api-keys`, holding third-party API keys (USDA FDC now; Edamam/Spoonacular reserved for Pro tier). Placeholder values only — see "Loading real secrets" below. |
 | `DietAppGuardrails-<env>` | `lib/guardrails-stack.ts` | One Bedrock Guardrail (`diet-app-lifestyle-support-guardrail`) with two denied topics: diagnostic/treatment/medication-dosage claims, and symptom-to-condition/nutrient causal claims. Configured in Phase 6, not called from any live prompt until Phase 7. |
-| `DietAppBackend-<env>` | `lib/backend-stack.ts` | **`diet-app-api-handler`** (Node.js 24, 256MB/10s, default 512MB `/tmp`, no VPC): least-privilege execution role (Secrets Manager read scoped to the one secret above, `lambda:InvokeFunction` scoped to the snapshot-reader Lambda below, Bedrock invoke scoped to `anthropic.*` foundation models only, `bedrock:ApplyGuardrail` scoped to the one guardrail above, CloudWatch Logs scoped to its own log group). **`diet-app-usda-snapshot-reader`** (Phase 13, Node.js 24, 1769MB/5min, VPC-attached with an EFS mount, no internet egress): serves USDA snapshot `search`/`detail` lookups from the mounted file and a manually-triggered `sync` operation that refreshes it from S3 — see "USDA snapshot ingestion" below. Shared infra: one minimal VPC (2 isolated subnets, **no NAT Gateway**, an S3 gateway endpoint), one Regional EFS filesystem + access point holding the ingested USDA SQLite snapshot (Branded Foods + Foundation Foods + SR Legacy), one private S3 bucket that's the upload target for a freshly-built snapshot, and one API Gateway REST API: `GET /health` (liveness), `GET /usda/search?query=` and `GET /usda/food/{fdcId}` (USDA FoodData Central lookups — served from the EFS snapshot when reachable, live FDC otherwise) — all three requiring IAM auth. |
+| `DietAppBackend-<env>` | `lib/backend-stack.ts` | **`diet-app-api-handler`** (Node.js 24, 256MB/10s, default 512MB `/tmp`, no VPC): least-privilege execution role (Secrets Manager read scoped to the one secret above, `lambda:InvokeFunction` scoped to the snapshot-reader Lambda below, Bedrock invoke scoped to `anthropic.*` foundation models only, `bedrock:ApplyGuardrail` scoped to the one guardrail above, CloudWatch Logs scoped to its own log group). **`diet-app-usda-snapshot-reader`** (Phase 13, Node.js 24, 1769MB/5min, VPC-attached with an EFS mount, no internet egress): serves USDA snapshot `search`/`detail` lookups from the mounted file and a manually-triggered `sync` operation that refreshes it from S3 — see "USDA snapshot ingestion" below. Shared infra: one minimal VPC (2 isolated subnets, **no NAT Gateway**, an S3 gateway endpoint), one Regional EFS filesystem + access point holding the ingested USDA SQLite snapshot (Branded Foods + Foundation Foods + SR Legacy), one private S3 bucket that's the upload target for a freshly-built snapshot, and one API Gateway REST API: `GET /health` (liveness), `GET /config` (client-configurable notification drip schedule — see "Client-configurable values" below), `GET /usda/search?query=` and `GET /usda/food/{fdcId}` (USDA FoodData Central lookups — served from the EFS snapshot when reachable, live FDC otherwise) — all four requiring IAM auth. |
 | `DietAppCognito-<env>` | `lib/cognito-stack.ts` | One Cognito Identity Pool with **unauthenticated identities only** (no user pool — this is not a login system), and its IAM role scoped to exactly one permission: `execute-api:Invoke` on the backend API above. |
 
 Deploy order is enforced by cross-stack references: Secrets/Guardrails →
@@ -169,6 +169,35 @@ To confirm the live-API fallback still works, temporarily point
 `apiHandler`'s `USDA_SNAPSHOT_READER_FUNCTION_NAME` env var at a bogus
 function name (or revoke its invoke grant) and re-test — search should
 still return results, just from FoodData Central directly.
+
+## Client-configurable values
+
+**`GET /config`** (2026-07-24) — currently serves one value, `dripScheduleDays`
+(the app's plan-gap re-engagement notifications' day-offset thresholds,
+bundled client-side default `[2, 5, 7, 14]` — see `app/README.md`
+"Notifications notes"). Stored as a **plain Lambda environment variable**,
+`DRIP_SCHEDULE_DAYS`, on `diet-app-api-handler` — deliberately not a
+Secrets Manager secret, since these numbers aren't sensitive (same
+pattern as `EXPLAIN_MODEL_ID`/`GUARDRAIL_ID`, both already plain env
+vars). Change it without an app rebuild:
+
+```bash
+# update-function-configuration replaces the *entire* env var map, so
+# re-supply every existing variable, not just the one being changed —
+# fetch the current set first if unsure:
+aws lambda get-function-configuration \
+  --function-name diet-app-api-handler --region us-east-1 \
+  --query 'Environment.Variables'
+
+aws lambda update-function-configuration \
+  --function-name diet-app-api-handler --region us-east-1 \
+  --environment "Variables={API_KEYS_SECRET_ARN=<current-value>,EXPLAIN_MODEL_ID=<current-value>,GUARDRAIL_ID=<current-value>,GUARDRAIL_VERSION=<current-value>,USDA_SNAPSHOT_READER_FUNCTION_NAME=<current-value>,DRIP_SCHEDULE_DAYS='[2,5,10]'}"
+```
+
+The client falls back to its bundled default on any failure reaching
+this route (network, auth, malformed response) — this app is otherwise
+fully offline-tolerant, and a config value this low-stakes doesn't need
+a guaranteed-fresh fetch.
 
 ## Region
 
