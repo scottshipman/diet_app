@@ -385,10 +385,10 @@ output appears with no code changes on that end.
   (15) entry got realistic estimated values for these 5 fields (same
   "engineering-estimated, not fabricated round numbers" standard as the
   rest of that seed content — see "Engine notes"). The streak/badge
-  tie-in the mockup also shows is still out of scope regardless of this
-  choice — it depends on the Progress tab's gamification system, which
-  isn't part of any of the plan's 10 numbered phases yet, so there was
-  nothing to build it against.
+  tie-in the mockup also shows was out of scope at the time — it depends
+  on the Progress tab's gamification system, which wasn't part of any
+  numbered phase yet. It now is: see `plans/diet-app-implementation-plan.md`
+  "Phase 14," which also closes this Tracker tie-in gap.
 - **Weekly window is a rolling 7 days ending today** (today + the 6 days
   before it), not a Mon-Sun calendar week — `getRollingWeekRange` in
   `data/foodLog.ts`. The Tracker's "Week" toggle evaluates the **7-day

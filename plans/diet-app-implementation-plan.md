@@ -188,7 +188,7 @@ Recipe browse/search/detail screens. Recipe content itself is stubbed: define a 
 Manual food entry and log-from-recipe (portion-scaled) logging, both writing to `food_log`. Daily/weekly running nutrient totals computed against every active condition's thresholds via the Phase 3 evaluator. A tracker view showing running totals per active condition.
 
 **Decisions confirmed 2026-07-20** (owner asked when ambiguous, per the standing directive):
-- **Tracker summary scope:** the design guide's Running Summary mockup (§1.3) includes a macro-breakdown chart, a micronutrient-vs-DRI grid, an LLM recap, and a streak tie-in — several needing things this phase doesn't otherwise build (vitamins/minerals fields on `NutrientProfile`, a DRI reference table, an `ExplanationProvider`). Owner chose to build the full mockup now rather than defer it to match this phase's own smaller AC list. The streak/badge tie-in itself is still out of scope — it depends on the Progress tab's gamification system, which isn't part of any numbered phase yet, not just a Phase-5-vs-mockup scope call. See `app/README.md` "Tracker notes".
+- **Tracker summary scope:** the design guide's Running Summary mockup (§1.3) includes a macro-breakdown chart, a micronutrient-vs-DRI grid, an LLM recap, and a streak tie-in — several needing things this phase doesn't otherwise build (vitamins/minerals fields on `NutrientProfile`, a DRI reference table, an `ExplanationProvider`). Owner chose to build the full mockup now rather than defer it to match this phase's own smaller AC list. The streak/badge tie-in itself was out of scope at the time — it depended on the Progress tab's gamification system, which wasn't part of any numbered phase yet, not just a Phase-5-vs-mockup scope call. (Now scoped and closed by Phase 14.) See `app/README.md` "Tracker notes".
 - **Weekly evaluation window:** a rolling 7-day window ending today (not a Mon-Sun calendar week) — "this week" always means today and the 6 days before it.
 - **Manual entry scope:** restricted to the mock `NutrientDataProvider`'s 12-food catalog rather than also allowing free-text entry with no nutrient data — every logged entry stays evaluable, consistent with this repo's existing "no silent guessing on safety-relevant numbers" precedent (Phase 3's `requires_data` rules).
 
@@ -408,3 +408,54 @@ Infra additions (`infra/lib/backend-stack.ts`): a minimal VPC (this app has none
 - [x] The live-USDA-API fallback path (`usdaClient.ts`'s existing snapshot-then-live-fallback logic) still works unchanged when the snapshot-reader Lambda is unreachable or errors — same "never a broken search" posture as every other failure-handling decision in this app. **Verified live 2026-07-23**: temporarily pointed `apiHandler`'s `USDA_SNAPSHOT_READER_FUNCTION_NAME` at a nonexistent function and confirmed search still returned real (visibly different, sparser-nutrient) results straight from FoodData Central, then restored the correct value and confirmed snapshot results returned again.
 - [x] No NAT Gateway (or other always-on fixed-cost resource) is provisioned — verified by reviewing the `cdk diff` output before deploy, not just assumed from the design. **Confirmed**: zero `AWS::EC2::NatGateway` in the change set; only a free S3 Gateway VPC Endpoint.
 - [x] The ingestion runbook (`backend/README.md`/`infra/README.md`) documents the new "sync snapshot from S3 to EFS" step alongside the existing build-and-upload steps.
+
+---
+
+## [ ] Phase 14: Gamification System (Badges, Streaks, XP/Levels)
+
+**User stories**: PRD Story 7 (added alongside this phase — no prior PRD story covered gamification; the design guide's §1.5/§1.7/§3 fully specced the feature ahead of any PRD story, same "design-guide-driven" basis Phases 8/11 were built on before their PRD stories caught up).
+
+**Why this phase exists:** the design guide chose a "full progression system" gamification depth from the start and gives it a dedicated bottom tab (§1.5) and a full mechanics spec (§3), but `ProgressScreen` has been a placeholder since Phase 1 ("Level/XP, streaks, and the badge case land in a later phase"). Phase 5's Tracker build explicitly flagged the design guide's streak/badge tie-in as deferred "because it depends on the Progress tab's gamification system, which isn't part of any of the plan's numbered phases yet." This phase is that later phase.
+
+### What to build
+
+The full design-guide §3 system — badges, streaks, levels/XP — surfaced on a real Progress tab, plus (owner-confirmed 2026-07-23) a small streak/badge tie-in on the existing Tracker summary panel, closing the gap Phase 5 deferred.
+
+**Data model — only one new table, deliberately:**
+- **New table, `earned_badges` (schema v7):** `badge_id` (indexed) + `earned_at`. One row per earned badge, at most once each — badges are "permanent once earned" per the design guide, so they're the one piece of gamification state that must be a stored fact rather than a live computation (a user's streak can later break without un-earning a badge they already got for having it).
+- **Streaks, XP, and level are *not* stored** — computed live, at render time, from data that already exists (`food_log`, `planned_meals`, `favorite_recipes`, `earned_badges`, and the Phase 3 evaluator's conflict output). This matches the pattern every other domain-logic computation in this app already follows (`engine/aggregate.ts`, `engine/symptomCorrelation.ts`: pure functions over local tables, nothing duplicated) and sidesteps the classic gamification-system bug class of a stored XP/streak counter drifting from the facts it's supposed to represent.
+
+**New engine file, `app/src/engine/gamification.ts`** (pure functions, same style as the rest of `engine/`):
+- `BADGE_DEFINITIONS` — the 7 MVP badges below, each with a pure eligibility check against current local data.
+- `evaluateBadgeEligibility(...)` — returns which defined badges are newly met but not yet in `earned_badges`; run on Progress-tab focus and after the actions each badge depends on (a tracker log, a slot filled, a recipe favorited), same "refetch on focus" convention `PlannerScreen`/`TrackerScreen` already use, so no background job/scheduler is needed.
+- `computeDailyTrackingStreak(...)` / `computeWeeklyFullPlanStreak(...)` — consecutive-day/week counts with the streak-freeze tolerance below baked directly into the count, not tracked as separate state.
+- `computeXpTotal(...)` / `computeLevel(xpTotal)` — pure sum and threshold lookup, both driven by the fixed tables below.
+
+**MVP badge list (7 — the design guide's non-condition-specific set):** "First Week Planned" (first week with all 28 `planned_meals` slots filled), "Full Plate" (4 fully-planned weeks, not necessarily consecutive), "Logged In" (first `food_log` row ever), "7-Day Tracker" (7-day daily tracking streak reached), "Cookbook Started" (first `favorite_recipes` row), "Recipe Collector" (25 favorited recipes), "Multi-Condition Master" (a fully-planned week with 3+ active conditions and zero unresolved conflicts across that week's planned recipes, reusing the Phase 3 evaluator's existing conflict output — no new medical logic).
+
+**Progress tab (`ProgressScreen.tsx`, replacing the Phase 1 placeholder):** level/XP bar, the two active streaks, and a badge case showing all 7 MVP badges — earned ones with their earned date, unearned ones locked/silhouetted (per the design guide's explicit "forward motivation without being discouraging" framing).
+
+**Tracker tie-in (owner-confirmed 2026-07-23):** a small streak/badge indicator added to `TrackerScreen`'s existing summary panel, alongside the Phase 5 consistency stat and LLM recap — the design guide's §1.3 line ("a visual tie-in to streak/badge progress... so the summary panel, the LLM recap, and gamification progress read as one connected system") built now that there's a real system to tie into.
+
+### Decisions confirmed (owner asked when ambiguous, per the standing directive)
+- **Include the Tracker-panel tie-in in this phase**, not deferred further — see "Why this phase exists" above.
+
+### Engineering-judgment scoping (follows from the confirmed decision and existing app conventions, not asked about individually)
+- **Badges stored, streaks/XP/level computed live** — reasoning above; keeps this phase's only schema change to one small table.
+- **Condition-specific badges (e.g., "Sodium Savvy") are explicitly out of scope**, deferred alongside the RD-reviewed condition-rules expansion the design guide itself ties them to ("expand this list with the contracted RD's input once the condition-rules table is finalized") — the 7-badge list above is the full MVP set.
+- **XP amounts** (design guide leaves these as unquantified "small/medium/large"): small = 10 XP (planning a slot, logging a tracked meal), medium = 25 XP (completing a fully-planned week, reaching a streak milestone), large = 50 XP (earning a badge) — same "engineering-estimated, not fabricated" standard already used for seed nutrient values elsewhere in this app; trivially retunable later since nothing else depends on the exact numbers.
+- **Level curve:** a triangular-number threshold (each level costs 100 XP more than the last to reach: level 2 at 100 XP, level 3 at 300, level 4 at 600, ...) — a standard, easy-to-explain curve, uncapped (levels are cosmetic-only per the design guide, so there's no reason to cap them).
+- **Streak-freeze mechanic implemented as built-in tolerance, not a spendable inventory item:** the design guide's "allow a small number of freezes (e.g., 1-2 per month)" is implemented as `computeDailyTrackingStreak`/`computeWeeklyFullPlanStreak` simply tolerating up to 1 gap day (or gap week) per rolling 30-day window without breaking the streak count — no "you have 2 freezes remaining" inventory UI, no separate freeze-usage table. This satisfies the design guide's actual goal (a missed day doesn't erase weeks of progress) with no new stored state; revisit if the owner wants an explicit earnable/spendable freeze token instead once this is in front of a user.
+- **No push-notification tie-in** (e.g., a "your streak is about to reset" reminder): this app has no notification-*scheduling* infrastructure at all yet — `notification_preferences` is storage-only (confirmed via a full-repo grep for `expo-notifications`/schedule calls, none found) — so there is nothing for this phase to hook into. Deferred to whichever future phase actually builds notification delivery.
+- **No feature is ever gated behind a level or badge** — per the design guide's explicit "no gated features behind levels for MVP" line and PRD Story 7's AC.
+- **No leaderboards/social comparison** — per the design guide §5 and PRD Story 7's AC; consistent with this app's local-only, no-accounts architecture (nothing to compare against even if desired).
+
+### Acceptance criteria
+- [ ] Progress tab (`ProgressScreen.tsx`) shows a real level/XP bar computed live from local data, replacing the Phase 1 placeholder — `engine/gamification.ts`'s `computeXpTotal`/`computeLevel`.
+- [ ] Progress tab shows the daily tracking streak and weekly full-plan streak, each tolerating up to 1 gap per rolling 30-day window before resetting (the streak-freeze mechanic) — `computeDailyTrackingStreak`/`computeWeeklyFullPlanStreak`.
+- [ ] Progress tab shows a badge case with all 7 MVP badges: earned ones show their earned date, unearned ones render locked/silhouetted — `earned_badges` table (schema v7 + migration), `data/earnedBadges.ts` (same data-access pattern as `data/favoriteRecipes.ts`), `evaluateBadgeEligibility` run on Progress-tab focus and after each badge-relevant action.
+- [ ] A badge, once earned, stays earned even after the underlying streak/count later drops below its criteria — verified by a test that breaks a streak after earning "7-Day Tracker" and confirms the `earned_badges` row persists.
+- [ ] `TrackerScreen`'s summary panel shows a small streak/badge indicator alongside the existing consistency stat and LLM recap, closing the design guide §1.3 gap flagged since Phase 5.
+- [ ] No screen or suggestion path checks the user's level/XP/badges before allowing access to a feature — a deliberate absence, spot-checked in review rather than tested for (there's no code path to test the *lack* of).
+- [ ] All new local writes (`earned_badges`) covered by the same real-WatermelonDB-round-trip test convention already used for every other `data/` table — `earnedBadges.test.ts`.
+- [ ] `engine/gamification.ts`'s streak/XP/level/badge-eligibility functions covered by unit tests with realistic multi-week `food_log`/`planned_meals`/`favorite_recipes` fixtures, including a streak-freeze-tolerance case and a streak-broken-badge-still-earned case.

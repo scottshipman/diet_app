@@ -79,7 +79,7 @@ Two distinct notification types with very different design treatment (see §4 fo
 
 ### 1.7 Gamification System
 
-Covered in full in §3, but the UX surface is: a **Progress tab** showing current level/XP bar, active streaks (daily tracking streak, weekly full-plan streak), and a badge case (earned + locked/silhouetted upcoming badges, to create forward motivation without being discouraging — see usability note in §5).
+Covered in full in §3, but the UX surface is: a **Progress tab** showing current level/XP bar, active streaks (daily tracking streak, weekly full-plan streak), and a badge case (earned + locked/silhouetted upcoming badges, to create forward motivation without being discouraging — see usability note in §5). Scoped as Phase 14 of `plans/diet-app-implementation-plan.md` (PRD Story 7), including the Tracker summary panel tie-in described in §1.3 — see that phase for the concrete XP amounts, level curve, and streak-freeze mechanic this section deliberately leaves qualitative.
 
 ---
 
@@ -164,7 +164,7 @@ Key components Claude Code should build as a shared library before wiring up scr
 
 ## 3. Gamification System Spec
 
-Per the confirmed "full progression system" direction:
+Per the confirmed "full progression system" direction. Built as Phase 14 of `plans/diet-app-implementation-plan.md` — see that phase for how each mechanic below maps to concrete data/computation (badge criteria phrased here in product terms, made precise there against the app's actual tables).
 
 **Badges (milestone-based, permanent once earned):**
 - "First Week Planned" — filled all 28 slots in a week for the first time

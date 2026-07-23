@@ -103,6 +103,12 @@ This deliberately mixes two different rule shapes — see the architecture note 
 | **Excessive thirst / frequent urination** | Metabolic | *Red-flag symptom — see AC above* | N/A — direct clinician referral |
 | **Unexplained, rapid weight loss** | Metabolic | *Red-flag symptom — see AC above* | N/A — direct clinician referral |
 
+**Story 7:** As a user, I want to see my consistency and progress reflected back to me through streaks, badges, and levels, so tracking and planning feel motivating rather than like a chore.
+- AC: The app shows a level/XP indicator, active streaks (daily tracking, weekly full-plan), and a badge case (earned + upcoming) in a dedicated Progress tab.
+- AC: A missed day doesn't immediately erase a streak — a small number of "freezes" tolerate occasional gaps, and streak-loss language is neutral/encouraging, never punitive.
+- AC: No feature is gated behind a level or badge — progression is motivational only, never a paywall on core health functionality.
+- AC: No public/social comparison (no leaderboards) — consistent with the app's local-only, no-accounts architecture.
+
 ### Non-Goals (MVP)
 - Cross-device sync or accounts (single-device, local-only for v1 — per confirmed scope)
 - Insurance billing, EHR integration, or telehealth consults inside the app (referral links only, if any)
@@ -178,7 +184,7 @@ This is the load-bearing design decision for the whole system:
 ## 5. Risks & Roadmap
 
 ### Phased Rollout
-- **MVP (free tier only):** condition library of 7 diet-relevant conditions spanning cardiometabolic, weight, renal/hepatic, and mental-health/neurodevelopmental categories (per §2 table), with a 5-condition cap per user; local-only tracker; on-device nutrient engine supporting ceiling/floor/pattern rule types; Bedrock-powered explanations/suggestions; **recipe and nutrient data sourced entirely from free public sources** (USDA FoodData Central + MyPlate Kitchen/Nutrition.gov/SNAP-Ed); base subscription ($8–15/month, per earlier pricing analysis) covering app access and the condition-engine/LLM features; HSA/FSA self-service documentation (in-app guidance + downloadable superbill/LMN template, no billing infrastructure).
+- **MVP (free tier only):** condition library of 7 diet-relevant conditions spanning cardiometabolic, weight, renal/hepatic, and mental-health/neurodevelopmental categories (per §2 table), with a 5-condition cap per user; local-only tracker; on-device nutrient engine supporting ceiling/floor/pattern rule types; Bedrock-powered explanations/suggestions; a motivational gamification/progress system (badges, streaks, levels — no gated features, see Story 7); **recipe and nutrient data sourced entirely from free public sources** (USDA FoodData Central + MyPlate Kitchen/Nutrition.gov/SNAP-Ed); base subscription ($8–15/month, per earlier pricing analysis) covering app access and the condition-engine/LLM features; HSA/FSA self-service documentation (in-app guidance + downloadable superbill/LMN template, no billing infrastructure).
 - **v1.1 (Pro plan introduced):** add a paid commercial recipe API (Edamam or Spoonacular) as a Pro-tier upsell for expanded recipe breadth beyond the USDA corpus; expand/refine the condition library (RD-reviewed additions); add optional referral links to existing RD telehealth platforms (Nourish/Fay-style) rather than building consult infrastructure in-house.
 - **v2.0:** evaluate opt-in cross-device sync (would require introducing an account system and revisiting the local-only privacy stance — a real product/privacy tradeoff, not a small add-on), evaluate B2B2C/employer channel only if solo-stage traction and resourcing support it.
 
@@ -195,6 +201,7 @@ This is the load-bearing design decision for the whole system:
 | ADHD/mental-health nutrient rules rest on lower-certainty evidence than renal/cardiometabolic rules | Evidence-strength tiering in the condition-rules table and hedged LLM language (§3); extra scrutiny in RD review for this condition category specifically |
 | Symptom-to-nutrient correlation feature reads as more diagnostic-adjacent than condition tracking alone | Strict correlation-only framing enforced via Guardrails (§3); mandatory clinician-referral language on every symptom result; hard-coded red-flag list (e.g., excessive thirst, unexplained rapid weight loss) that bypasses the nutrient-note path entirely in favor of a direct "see a provider" response |
 | Local-only data loss (no cloud backup in v1) | Consider a local export/backup-to-file feature as a lightweight mitigation, even without full sync |
+| Streak-based gamification reframes a missed day as guilt in a health-tracking app | Streak-freeze tolerance for occasional gaps, neutral (never punitive) reset language, no leaderboards/social comparison (design guide §5); no core health feature ever gated behind a level or badge |
 
 ---
 
