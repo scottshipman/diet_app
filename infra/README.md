@@ -97,23 +97,28 @@ whole point of this stack is that keys live only in Secrets Manager.
 
 ## USDA snapshot ingestion
 
-**Deliberately dormant as of 2026-07-22** — `GET /usda/search`/`GET
+**Deliberately dormant as of 2026-07-23** — `GET /usda/search`/`GET
 /usda/food/{fdcId}` are running entirely on the live FoodData Central API
 right now, by owner decision. The snapshot path below (Branded Foods +
 Foundation Foods + SR Legacy, cached in S3, downloaded to `/tmp` on cold
 start) is fully built, but the real ~1.0GB snapshot doesn't
 download+open within Lambda's request timeout on a cold start — see
-`backend/README.md`'s "Phase 13" section for the full incident and
-candidate fixes. **Do not re-upload a snapshot to the bucket below without
-first reading that section** — the bucket/env vars are deployed but the
-object is intentionally kept absent; uploading one will start 502ing cold
-requests again until Phase 13 is actually resolved.
+`backend/README.md`'s "Phase 13" section for the full incident and the
+chosen fix (EFS + a second, EFS-attached Lambda — scoped in
+`plans/diet-app-implementation-plan.md`'s "Phase 13", not yet built).
+**Do not re-upload a snapshot to the bucket below without first reading
+that section** — the bucket/env vars are deployed but the object is
+intentionally kept absent; uploading one will start 502ing cold requests
+again until Phase 13 is actually built.
 
 The bucket and env vars (`USDA_SNAPSHOT_S3_BUCKET`/`USDA_SNAPSHOT_S3_KEY`)
 are created by this stack unconditionally; the Lambda falls back to the
 live API both when they're unset and when the object doesn't exist yet.
-For reference, once Phase 13 is resolved, populating the snapshot looks
-like this:
+For reference, once Phase 13 is built, populating the snapshot looks
+like this (the EFS design will add one more step here — syncing the
+freshly-built snapshot from S3 onto the EFS filesystem the new
+snapshot-reader Lambda mounts — not yet written up since that Lambda
+doesn't exist yet):
 
 ```bash
 # 1. Build the snapshot (run from repo root; downloads ~430MB Branded +

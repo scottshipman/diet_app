@@ -15,11 +15,12 @@ npm run backend:typecheck   # tsc --noEmit, from repo root
 
 ## USDA snapshot ingestion
 
-**Current status (2026-07-22): parked — the live API is the actual
+**Current status (2026-07-23): parked — the live API is the actual
 implementation.** The snapshot pipeline below is fully built and tested,
 but the real ~1.0GB snapshot file can't be downloaded+opened within
 Lambda's request timeout on a cold start (confirmed even at Lambda's
-10240MB memory maximum — see "Phase 13" at the bottom of this section).
+10240MB memory maximum — see "Phase 13" at the bottom of this section,
+now scoped with a chosen fix — EFS — but not yet built).
 Rather than keep chasing that fix, the owner chose to keep
 `searchUsdaFoods`/`getUsdaFoodDetail` running on the live FoodData Central
 API for now — genuinely fine at current (pre-launch, single-developer)
@@ -151,7 +152,7 @@ No scheduled/automated refresh — a manual re-run is the right cadence at
 this app's current scale, matching how the app owner already re-runs
 other one-off scripts in this repo.
 
-### Phase 13 (future work, not yet scoped in `plans/`): fix the snapshot cold-start timeout
+### Phase 13 (scoped in `plans/diet-app-implementation-plan.md`, not yet built): fix the snapshot cold-start timeout via EFS
 
 The real, fully-ingested snapshot (Branded + Foundation + SR Legacy,
 2,008,178 foods) is **~1.0GB**. Downloading that from S3 into `/tmp` and
@@ -172,30 +173,63 @@ invocation before hitting the request timeout — confirmed live
   a 6x memory increase bought no measurable improvement), so whatever
   the real constraint is, it isn't compute.
 
-**Not yet investigated — the logical next diagnostic step:** add
-`console.log` timestamps around each phase inside
-`usdaSnapshotStore.ts`'s `getUsdaSnapshotDb()` (S3 `GetObjectCommand` call
-start/end, the `pipeline()`/stream-to-`/tmp` completion, the
-`new DatabaseSync()` open) and do one cheap diagnostic deploy to see
-exactly where the 28 seconds actually goes, before picking a real fix.
-Candidate fixes once that's known, roughly in order of effort:
+**Decision (owner-confirmed 2026-07-23): mount the snapshot via EFS,
+served from a second, EFS-attached Lambda** — see
+`plans/diet-app-implementation-plan.md`'s "Phase 13" for the full spec
+(what to build, acceptance criteria). Short version: a new VPC+EFS-
+attached Lambda with no internet egress reads the mounted snapshot file
+directly (no per-request S3 transfer at all); the existing
+`diet-app-api-handler` keeps its current non-VPC setup unchanged and
+synchronously invokes the new Lambda when it wants a snapshot lookup,
+falling back to the live API on any failure exactly as it does today.
+Two Lambdas, not one VPC-attached Lambda, specifically to avoid a NAT
+Gateway (see the cost note below).
 
-1. **Split the snapshot** — Foundation+SR Legacy alone is tiny (~90MB
-   combined; the file-size problem is almost entirely Branded Foods'
-   ~2M rows). Keep Foundation+SR Legacy as an always-fast-loading
-   snapshot and either trim Branded Foods substantially or leave Branded
-   search on the live-API path permanently.
-2. **Mount via EFS instead of downloading from S3** — no per-cold-start
-   transfer at all, the file is just a local path. Requires attaching
-   the Lambda to a VPC (it isn't today) plus an EFS filesystem + mount
-   target + access point — a real infra addition, not a config tweak.
-3. **Provisioned concurrency** — keeps a container permanently warm so
-   the cold-start cost is paid once, not per burst of new traffic.
-   Ongoing cost regardless of usage, which cuts against this app's
-   consistent cost-minimization posture everywhere else, so treat as a
-   last resort.
+This was picked over four other options, all evaluated against a
+**$3/month-per-user cost ceiling at daily-use volume** and a target of
+sub-5-second responses:
 
-Whichever fix lands, re-verify with the same method used to find this
-bug: a real upload to the real S3 bucket + real signed cold-start
-requests against the deployed API (not just unit tests, which mock the
-snapshot as a small fixture file and would never have caught this).
+- **RDS/Aurora (any provisioned tier) and OpenSearch (including
+  "Serverless")** — ruled out on cost alone. Both have a fixed monthly
+  floor regardless of usage (RDS's cheapest instance, OpenSearch
+  Serverless's minimum OCU allocation) that's well north of the entire
+  per-user budget on its own.
+- **Provisioned Concurrency** — same problem: an ongoing cost to keep a
+  container warm 24/7, independent of actual traffic.
+- **DynamoDB with a hand-built inverted index** — genuinely cheap
+  (on-demand pricing has no floor) and eliminates cold-file-load risk by
+  construction, but rejected because it means throwing away the already-
+  built, already-tested FTS5 full-text search (real relevance ranking,
+  phrase/prefix matching) for a simplified reimplementation — a real
+  search-*quality* regression risk to fix a speed problem, which
+  undercuts the actual point of this pipeline (richer search over the 2M-
+  food corpus, not just faster search).
+- **S3 HTTP-range-reads (a WASM SQLite VFS reading page-by-page, never
+  downloading the whole file)** — architecturally the "purest" fix for
+  the diagnosed bottleneck and cheap, but the lowest-confidence option:
+  `node:sqlite` has no pluggable VFS (would require a WASM SQLite
+  runtime instead), and every real-world example of this pattern is a
+  browser client with a persistent HTTP cache — not a cold Lambda
+  invocation making fresh requests every time. Worth revisiting later
+  with a real timed prototype, but not the first move.
+
+**The one real cost trap this design deliberately avoids:** VPC-
+attaching a *single* Lambda that also needs public internet access (for
+the live-API fallback) forces a NAT Gateway — a flat ~$32-45/month
+charge regardless of traffic, 10x+ the entire per-user budget by itself.
+The two-Lambda split sidesteps this: the EFS-attached Lambda never needs
+internet egress at all, so no NAT Gateway is required anywhere in this
+design.
+
+**Not done, and no longer a blocking prerequisite:** timestamping the S3
+download vs. the SQLite open inside `getUsdaSnapshotDb()` to see exactly
+where the 28 seconds went. EFS sidesteps the S3-transfer question
+entirely regardless of which half of that time was transfer vs. open, so
+this stays "useful context to gather during the build," not "must-do
+before picking a fix."
+
+Whichever exact implementation lands, re-verify with the same method
+used to find this bug: a real upload to the real S3 bucket + real signed
+cold-start requests against the deployed API (not just unit tests, which
+mock the snapshot as a small fixture file and would never have caught
+this).

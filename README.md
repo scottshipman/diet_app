@@ -242,14 +242,20 @@ ingestUsdaFoodSnapshot.ts` → SQLite/FTS5 → S3 → Lambda `/tmp`) to avoid
 FDC's 1,000 req/hr live rate limit at real scale, but the real ingested
 snapshot came out to ~1.0GB and can't be downloaded+opened within a cold
 Lambda invocation's timeout (confirmed even at Lambda's memory maximum —
-compute isn't the bottleneck) — parked as a documented Phase 13 follow-up
-rather than keep chasing the fix, since live API calls are well within
-FDC's rate limit at the app's current pre-launch scale. Recipe screens are
-unaffected — see the recipe-corpus paragraph below for that separate
-pipeline. See `backend/README.md` "USDA snapshot ingestion" (including
-the "Phase 13" section) for the full pipeline, tradeoffs, and incident
-writeup, and `infra/README.md` "USDA snapshot ingestion" for the
-deploy-time operational steps.
+compute isn't the bottleneck) — parked rather than keep chasing the fix
+in the moment, since live API calls are well within FDC's rate limit at
+the app's current pre-launch scale. **Phase 13 is now scoped** (2026-07-23):
+serve the snapshot via an EFS-mounted file read by a second, EFS-attached
+Lambda with no internet egress (avoiding the NAT Gateway a single
+VPC-attached Lambda would otherwise need), chosen over DynamoDB, RDS/
+Aurora, OpenSearch, S3 HTTP-range-reads, and Provisioned Concurrency
+against a $3/month-per-user cost ceiling — not yet built. Recipe screens
+are unaffected — see the recipe-corpus paragraph below for that separate
+pipeline. See `plans/diet-app-implementation-plan.md` "Phase 13" for the
+full spec, `backend/README.md` "USDA snapshot ingestion" (including its
+own "Phase 13" section) for the incident writeup and decision rationale,
+and `infra/README.md` "USDA snapshot ingestion" for the deploy-time
+operational steps.
 
 **Recipe corpus: MyPlate Kitchen ingestion (code complete, real ingestion
 run done — 1,072 recipes live in the app).** Closes the PRD §4 "MyPlate
