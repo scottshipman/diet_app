@@ -2,6 +2,7 @@ import { OMEGA_3_NUTRIENT_NUMBERS, USDA_NUTRIENT_NUMBERS } from '../config/nutri
 import { USDA_SNAPSHOT_NUTRIENT_FIELDS } from '../config/usdaSnapshotSchema';
 import { inferIngredientFlags } from './ingredientFlags';
 import { getUsdaSnapshotDb } from './usdaSnapshotStore';
+import { invokeUsdaSnapshotReader } from './usdaSnapshotReaderClient';
 
 const USDA_BASE_URL = 'https://api.nal.usda.gov/fdc/v1';
 
@@ -157,13 +158,36 @@ function mapNutrients(detail: FdcFoodDetailResponse): UsdaNutrientProfile {
 }
 
 /**
- * Public entry points. Both try the local USDA snapshot first (see
- * usdaSnapshotStore.ts/usdaSnapshotBuilder.ts) and transparently fall back
- * to the live FoodData Central API below when no snapshot is configured —
- * so this deploys safely before the snapshot has been built/uploaded, and
- * the live path stays as a documented fallback rather than being deleted.
+ * Public entry points.
+ *
+ * Phase 13: when `USDA_SNAPSHOT_READER_FUNCTION_NAME` is set (the deployed
+ * api-handler always has this once the EFS-backed snapshot-reader Lambda
+ * exists — see infra/lib/backend-stack.ts), a snapshot lookup is served by
+ * synchronously invoking that Lambda, which reads the snapshot straight off
+ * its EFS mount (no per-request S3 transfer — that's what makes this fast;
+ * the old S3-download-into-/tmp path timed out on the real ~1.0GB file, see
+ * backend/README.md's "Phase 13" section). Any failure (cold-start
+ * slowness, a Lambda error, the reader being unreachable) falls back to the
+ * live FoodData Central API below — the same "never a broken search"
+ * posture this file has always had.
+ *
+ * When that env var isn't set (local dev, unit tests), this falls back to
+ * the local-file snapshot path (usdaSnapshotStore.ts's
+ * `USDA_SNAPSHOT_LOCAL_PATH`/S3 knobs) unchanged, then the live API.
  */
 export async function searchUsdaFoods(query: string, apiKey: string): Promise<UsdaFoodSummary[]> {
+  const readerFunctionName = process.env.USDA_SNAPSHOT_READER_FUNCTION_NAME;
+  if (readerFunctionName) {
+    try {
+      return await invokeUsdaSnapshotReader<UsdaFoodSummary[]>(readerFunctionName, { operation: 'search', query });
+    } catch (error) {
+      console.warn(
+        'USDA snapshot reader Lambda unavailable, falling back to live API:',
+        error instanceof Error ? error.message : error,
+      );
+    }
+  }
+
   const db = await getUsdaSnapshotDb();
   if (db) {
     return searchUsdaFoodsFromSnapshot(db, query);
@@ -172,6 +196,18 @@ export async function searchUsdaFoods(query: string, apiKey: string): Promise<Us
 }
 
 export async function getUsdaFoodDetail(fdcId: number, apiKey: string): Promise<UsdaFoodDetail | null> {
+  const readerFunctionName = process.env.USDA_SNAPSHOT_READER_FUNCTION_NAME;
+  if (readerFunctionName) {
+    try {
+      return await invokeUsdaSnapshotReader<UsdaFoodDetail | null>(readerFunctionName, { operation: 'detail', fdcId });
+    } catch (error) {
+      console.warn(
+        'USDA snapshot reader Lambda unavailable, falling back to live API:',
+        error instanceof Error ? error.message : error,
+      );
+    }
+  }
+
   const db = await getUsdaSnapshotDb();
   if (db) {
     return getUsdaFoodDetailFromSnapshot(db, fdcId);
@@ -193,7 +229,10 @@ function buildFtsQuery(query: string): string {
   return words.map((word) => `"${word.replace(/"/g, '""')}"`).join(' AND ');
 }
 
-function searchUsdaFoodsFromSnapshot(db: import('node:sqlite').DatabaseSync, query: string): UsdaFoodSummary[] {
+/** Exported for backend/src/handlers/usdaSnapshotReader.ts, which calls this
+ * directly against its EFS-mounted snapshot — no Lambda-invoke indirection
+ * needed on that side, it already has the DB open locally. */
+export function searchUsdaFoodsFromSnapshot(db: import('node:sqlite').DatabaseSync, query: string): UsdaFoodSummary[] {
   const stmt = db.prepare(
     `SELECT foods.fdc_id as fdcId, foods.description as description, foods.brand as brand, foods.data_type as dataType
      FROM foods_fts JOIN foods ON foods.fdc_id = foods_fts.rowid
@@ -211,7 +250,9 @@ function searchUsdaFoodsFromSnapshot(db: import('node:sqlite').DatabaseSync, que
   }));
 }
 
-function getUsdaFoodDetailFromSnapshot(db: import('node:sqlite').DatabaseSync, fdcId: number): UsdaFoodDetail | null {
+/** Exported for backend/src/handlers/usdaSnapshotReader.ts — see the doc
+ * comment on searchUsdaFoodsFromSnapshot above. */
+export function getUsdaFoodDetailFromSnapshot(db: import('node:sqlite').DatabaseSync, fdcId: number): UsdaFoodDetail | null {
   const stmt = db.prepare('SELECT * FROM foods WHERE fdc_id = ?');
   const row = stmt.get(fdcId) as Record<string, unknown> | undefined;
   if (!row) {

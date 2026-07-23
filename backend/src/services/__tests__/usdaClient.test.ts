@@ -2,6 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+const mockInvokeUsdaSnapshotReader = jest.fn();
+jest.mock('../usdaSnapshotReaderClient', () => ({
+  invokeUsdaSnapshotReader: (...args: unknown[]) => mockInvokeUsdaSnapshotReader(...args),
+}));
+
 import { getUsdaFoodDetail, searchUsdaFoods } from '../usdaClient';
 import { buildUsdaSnapshot } from '../usdaSnapshotBuilder';
 import { __resetUsdaSnapshotCacheForTests } from '../usdaSnapshotStore';
@@ -208,6 +213,57 @@ describe('getUsdaFoodDetail (live API fallback — no snapshot configured)', () 
     }) as unknown as typeof fetch;
 
     await expect(getUsdaFoodDetail(1, 'test-key')).rejects.toThrow('USDA FDC food detail failed');
+  });
+});
+
+describe('searchUsdaFoods / getUsdaFoodDetail (Phase 13: EFS snapshot-reader Lambda configured)', () => {
+  afterEach(() => {
+    delete process.env.USDA_SNAPSHOT_READER_FUNCTION_NAME;
+    mockInvokeUsdaSnapshotReader.mockReset();
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+  });
+
+  it('invokes the reader Lambda and returns its result without touching the live API', async () => {
+    process.env.USDA_SNAPSHOT_READER_FUNCTION_NAME = 'diet-app-usda-snapshot-reader';
+    mockInvokeUsdaSnapshotReader.mockResolvedValueOnce([{ fdcId: 1, description: 'Milk, whole (Generic)' }]);
+    const fetchSpy = jest.fn();
+    global.fetch = fetchSpy as unknown as typeof fetch;
+
+    const results = await searchUsdaFoods('milk', 'unused-key');
+
+    expect(results).toEqual([{ fdcId: 1, description: 'Milk, whole (Generic)' }]);
+    expect(mockInvokeUsdaSnapshotReader).toHaveBeenCalledWith('diet-app-usda-snapshot-reader', {
+      operation: 'search',
+      query: 'milk',
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('invokes the reader Lambda for food detail with a "detail" operation', async () => {
+    process.env.USDA_SNAPSHOT_READER_FUNCTION_NAME = 'diet-app-usda-snapshot-reader';
+    mockInvokeUsdaSnapshotReader.mockResolvedValueOnce({ fdcId: 42, description: 'Test', profile: {} });
+
+    const food = await getUsdaFoodDetail(42, 'unused-key');
+
+    expect(food).toEqual({ fdcId: 42, description: 'Test', profile: {} });
+    expect(mockInvokeUsdaSnapshotReader).toHaveBeenCalledWith('diet-app-usda-snapshot-reader', {
+      operation: 'detail',
+      fdcId: 42,
+    });
+  });
+
+  it('falls back to the live API when the reader Lambda invocation fails', async () => {
+    process.env.USDA_SNAPSHOT_READER_FUNCTION_NAME = 'diet-app-usda-snapshot-reader';
+    mockInvokeUsdaSnapshotReader.mockRejectedValueOnce(new Error('cold-start timeout'));
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ foods: [{ fdcId: 1, description: 'Live Result', dataType: 'Branded' }] }),
+    }) as unknown as typeof fetch;
+
+    const results = await searchUsdaFoods('milk', 'test-key');
+
+    expect(results).toEqual([{ fdcId: 1, description: 'Live Result' }]);
   });
 });
 

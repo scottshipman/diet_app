@@ -1,6 +1,8 @@
 import * as path from "node:path";
 import * as cdk from "aws-cdk-lib/core";
 import * as apigateway from "aws-cdk-lib/aws-apigateway";
+import * as ec2 from "aws-cdk-lib/aws-ec2";
+import * as efs from "aws-cdk-lib/aws-efs";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
@@ -33,18 +35,23 @@ export class BackendStack extends cdk.Stack {
   public readonly api: apigateway.RestApi;
   public readonly apiHandler: NodejsFunction;
   /** Holds the ingested USDA SQLite snapshot (Branded Foods + Foundation
-   * Foods + SR Legacy — see backend/scripts/ingestUsdaFoodSnapshot.ts) —
-   * when populated, the Lambda downloads it into /tmp on cold start and
-   * queries it locally instead of calling FoodData Central live.
-   * **Deliberately kept empty as of 2026-07-22** — the real snapshot
-   * (~1.0GB) can't be downloaded+opened within Lambda's request timeout
-   * on a cold start (confirmed even at Lambda's memory maximum), so the
-   * owner chose to park this and keep the live-API path as the actual
-   * implementation for now. `usdaClient.ts` always falls back to the
-   * live API when this bucket is empty, so the bucket/IAM grant/env vars
-   * stay harmlessly in place. See backend/README.md "USDA snapshot
-   * ingestion" for the incident writeup and the Phase 13 follow-up note. */
+   * Foods + SR Legacy — see backend/scripts/ingestUsdaFoodSnapshot.ts).
+   * Phase 13 (2026-07-23): this bucket is no longer read directly by the
+   * request path — `usdaSnapshotReaderFn` below reads the snapshot from
+   * its EFS mount instead, which is what actually fixed the cold-start
+   * timeout (downloading the real ~1.0GB object into /tmp on every cold
+   * start never completed in time, even at Lambda's memory maximum — see
+   * backend/README.md's "Phase 13" section for the incident). This bucket
+   * is now purely the upload target for `npm run ingest:usda`'s output;
+   * `usdaSnapshotReaderFn`'s `sync` operation copies from here onto EFS. */
   public readonly usdaSnapshotBucket: s3.Bucket;
+  /** Phase 13: VPC+EFS-attached Lambda with no internet egress (so no NAT
+   * Gateway is needed — see infra/README.md). Serves `search`/`detail`
+   * snapshot lookups (invoked synchronously by `apiHandler`, see
+   * usdaClient.ts) and a `sync` operation (invoked manually via `aws
+   * lambda invoke` after a re-ingest, see infra/README.md's runbook) that
+   * copies the snapshot from `usdaSnapshotBucket` onto the EFS mount. */
+  public readonly usdaSnapshotReaderFn: NodejsFunction;
 
   constructor(scope: Construct, id: string, props: BackendStackProps) {
     super(scope, id, props);
@@ -57,6 +64,69 @@ export class BackendStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
     const usdaSnapshotKey = "usda-branded-foods.sqlite";
+    const usdaSnapshotEfsPath = "/mnt/usda-snapshot/usda-branded-foods.sqlite";
+
+    // Phase 13: a minimal VPC purely to host the EFS mount target and the
+    // snapshot-reader Lambda's ENI. natGateways: 0 + PRIVATE_ISOLATED
+    // subnets is the deliberate cost-avoidance choice here — this app has
+    // a hard $3/user/month ceiling, and a NAT Gateway alone (~$32-45/month
+    // flat, regardless of traffic) would blow that on its own. The reader
+    // Lambda below never needs public internet access (it only ever reads
+    // its local EFS mount and, for the `sync` operation, S3 — reachable
+    // via the gateway endpoint below with no NAT required), so isolated
+    // subnets are sufficient. Two AZs for EFS's standard multi-AZ
+    // redundancy (owner-confirmed 2026-07-23 over the cheaper-but-
+    // single-AZ "One Zone" storage class — the cost delta at this
+    // snapshot's size is cents/month either way).
+    const usdaVpc = new ec2.Vpc(this, "UsdaSnapshotVpc", {
+      maxAzs: 2,
+      natGateways: 0,
+      subnetConfiguration: [
+        { name: "isolated", subnetType: ec2.SubnetType.PRIVATE_ISOLATED, cidrMask: 24 },
+      ],
+    });
+    // Free — lets the isolated (no-NAT, no-IGW) subnets reach S3 for the
+    // `sync` operation without any internet path at all.
+    usdaVpc.addGatewayEndpoint("UsdaSnapshotS3Endpoint", {
+      service: ec2.GatewayVpcEndpointAwsService.S3,
+    });
+
+    // NFS ingress (2049) from the reader Lambda's security group onto this
+    // one is wired automatically by NodejsFunction's `filesystem` prop
+    // below (CDK calls `connections.allowDefaultPortFrom` under the hood)
+    // — no manual ingress/egress rule needed here.
+    const usdaSnapshotEfsSecurityGroup = new ec2.SecurityGroup(this, "UsdaSnapshotEfsSecurityGroup", {
+      vpc: usdaVpc,
+      description: "Allows NFS (2049) from the USDA snapshot-reader Lambda only.",
+      allowAllOutbound: false,
+    });
+    // `allowAllOutbound` (rather than a locked-down egress list) is safe
+    // here specifically because this SG only ever attaches to a Lambda in
+    // an isolated subnet with no NAT Gateway and no internet gateway route
+    // — the subnet's route table (not this SG) is what actually bounds
+    // reachability to EFS + the S3 gateway endpoint below; there is
+    // nowhere else outbound traffic could go regardless of SG rules.
+    const usdaSnapshotReaderSecurityGroup = new ec2.SecurityGroup(this, "UsdaSnapshotReaderSecurityGroup", {
+      vpc: usdaVpc,
+      description: "USDA snapshot-reader Lambda - isolated subnet has no route to anywhere but EFS/S3 regardless.",
+      allowAllOutbound: true,
+    });
+
+    // Regional (multi-AZ) EFS — RETAIN for the same reason as the S3
+    // bucket above (rebuilding means re-running the multi-hour ingest).
+    const usdaSnapshotEfs = new efs.FileSystem(this, "UsdaSnapshotEfs", {
+      vpc: usdaVpc,
+      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
+      securityGroup: usdaSnapshotEfsSecurityGroup,
+      encrypted: true,
+      throughputMode: efs.ThroughputMode.BURSTING,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+    const usdaSnapshotAccessPoint = usdaSnapshotEfs.addAccessPoint("UsdaSnapshotAccessPoint", {
+      path: "/usda-snapshot",
+      createAcl: { ownerUid: "1001", ownerGid: "1001", permissions: "750" },
+      posixUser: { uid: "1001", gid: "1001" },
+    });
 
     this.apiHandler = new NodejsFunction(this, "ApiHandler", {
       functionName: "diet-app-api-handler",
@@ -94,21 +164,56 @@ export class BackendStack extends cdk.Stack {
         // DRAFT until the guardrail is deliberately published/pinned to a
         // numbered version — see infra/README.md if that becomes necessary.
         GUARDRAIL_VERSION: "DRAFT",
-        // usdaClient.ts/usdaSnapshotStore.ts: when the object at this
-        // bucket/key exists, USDA lookups are served from it instead of
-        // calling FoodData Central live. Harmless to set before the first
-        // snapshot upload — a missing object just means the live-API
-        // fallback keeps being used.
-        USDA_SNAPSHOT_S3_BUCKET: this.usdaSnapshotBucket.bucketName,
-        USDA_SNAPSHOT_S3_KEY: usdaSnapshotKey,
+        // Phase 13: USDA_SNAPSHOT_READER_FUNCTION_NAME is added below via
+        // addEnvironment once usdaSnapshotReaderFn exists (its name isn't
+        // known yet at this point in the constructor). usdaClient.ts
+        // invokes that Lambda for every USDA lookup when it's set, falling
+        // back to the live API on any failure. apiHandler itself no longer
+        // reads USDA_SNAPSHOT_S3_BUCKET/KEY directly (that was the
+        // proven-slow path this phase replaces) — those env vars stay
+        // unset here.
       },
     });
 
     // Least-privilege: read access scoped to exactly this secret.
     props.apiKeysSecret.grantRead(this.apiHandler);
 
-    // Least-privilege: read-only, scoped to exactly this bucket.
-    this.usdaSnapshotBucket.grantRead(this.apiHandler);
+    // Phase 13: VPC+EFS-attached, no internet egress — see the VPC/EFS
+    // setup above for the NAT-Gateway-avoidance reasoning.
+    this.usdaSnapshotReaderFn = new NodejsFunction(this, "UsdaSnapshotReaderFn", {
+      functionName: "diet-app-usda-snapshot-reader",
+      entry: path.join(__dirname, "../../backend/src/handlers/usdaSnapshotReader.ts"),
+      handler: "handler",
+      runtime: lambda.Runtime.NODEJS_24_X,
+      vpc: usdaVpc,
+      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
+      securityGroups: [usdaSnapshotReaderSecurityGroup],
+      filesystem: lambda.FileSystem.fromEfsAccessPoint(usdaSnapshotAccessPoint, "/mnt/usda-snapshot"),
+      // Sized for the rare `sync` operation (streaming the ~1.0GB snapshot
+      // from S3 onto EFS over NFS), not the common `search`/`detail` path —
+      // Lambda bills by GB-seconds actually consumed, so this costs
+      // nothing extra on the fast path. Tune based on real `sync` timings
+      // (see infra/README.md's runbook) if 5 minutes proves too tight.
+      memorySize: 1769,
+      timeout: cdk.Duration.minutes(5),
+      bundling: {
+        minify: true,
+        sourceMap: true,
+      },
+      environment: {
+        USDA_SNAPSHOT_LOCAL_PATH: usdaSnapshotEfsPath,
+        USDA_SNAPSHOT_S3_BUCKET: this.usdaSnapshotBucket.bucketName,
+        USDA_SNAPSHOT_S3_KEY: usdaSnapshotKey,
+      },
+    });
+    // Least-privilege: read-only, scoped to exactly this bucket — only
+    // used by the `sync` operation.
+    this.usdaSnapshotBucket.grantRead(this.usdaSnapshotReaderFn);
+    // Least-privilege: apiHandler may invoke exactly this function (for
+    // `search`/`detail`) — the `sync` operation is only ever triggered by
+    // a developer's own AWS CLI credentials, never by apiHandler's code.
+    this.usdaSnapshotReaderFn.grantInvoke(this.apiHandler);
+    this.apiHandler.addEnvironment("USDA_SNAPSHOT_READER_FUNCTION_NAME", this.usdaSnapshotReaderFn.functionName);
 
     // Least-privilege: invoke access scoped to the Anthropic model family
     // only (not all Bedrock providers). The specific model is pinned in
@@ -207,7 +312,12 @@ export class BackendStack extends cdk.Stack {
 
     new cdk.CfnOutput(this, "UsdaSnapshotUploadCommand", {
       value: `aws s3 cp usda-branded-foods.sqlite s3://${this.usdaSnapshotBucket.bucketName}/${usdaSnapshotKey}`,
-      description: "Run after backend/scripts/ingestUsdaBrandedFoods.ts to publish/refresh the USDA snapshot",
+      description: "Step 1/2 after npm run ingest:usda: upload the fresh snapshot to S3",
+    });
+
+    new cdk.CfnOutput(this, "UsdaSnapshotSyncCommand", {
+      value: `aws lambda invoke --function-name ${this.usdaSnapshotReaderFn.functionName} --payload '{"operation":"sync"}' --cli-binary-format raw-in-base64-out /tmp/usda-snapshot-sync-result.json && cat /tmp/usda-snapshot-sync-result.json`,
+      description: "Step 2/2: copy the just-uploaded S3 snapshot onto the EFS mount the reader Lambda serves from",
     });
   }
 }

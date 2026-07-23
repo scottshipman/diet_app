@@ -15,20 +15,16 @@ npm run backend:typecheck   # tsc --noEmit, from repo root
 
 ## USDA snapshot ingestion
 
-**Current status (2026-07-23): parked — the live API is the actual
-implementation.** The snapshot pipeline below is fully built and tested,
-but the real ~1.0GB snapshot file can't be downloaded+opened within
-Lambda's request timeout on a cold start (confirmed even at Lambda's
-10240MB memory maximum — see "Phase 13" at the bottom of this section,
-now scoped with a chosen fix — EFS — but not yet built).
-Rather than keep chasing that fix, the owner chose to keep
-`searchUsdaFoods`/`getUsdaFoodDetail` running on the live FoodData Central
-API for now — genuinely fine at current (pre-launch, single-developer)
-usage, well under FDC's 1,000 req/hr cap. The S3 bucket/IAM
-grant/env vars stay deployed but the bucket is deliberately kept empty;
-`usdaClient.ts`'s snapshot-then-live-fallback logic means this is safe to
-leave exactly as-is — nothing needs to change to keep the current
-(working) behavior. Read on for how the pipeline works when it's revived.
+**Current status (2026-07-23): live, served from EFS.** `searchUsdaFoods`/
+`getUsdaFoodDetail` invoke a second, EFS-attached Lambda
+(`diet-app-usda-snapshot-reader`) that reads the ~1.0GB snapshot straight
+off its EFS mount — no per-request download, which is what fixed the
+cold-start timeout that had this parked on the live API for about a day
+(see "Phase 13" below for the incident and the architecture decision).
+Any failure invoking that Lambda falls back to the live FoodData Central
+API exactly as before — same "never a broken search" posture, just with
+a real snapshot behind it now instead of an empty bucket. Read on for how
+the pipeline works.
 
 `src/services/usdaClient.ts`'s `searchUsdaFoods`/`getUsdaFoodDetail` used
 to call `api.nal.usda.gov` live on every request, with no caching
@@ -116,24 +112,36 @@ reintroduce the bug.
    command, with the real bucket name, is printed as a CloudFormation
    output (`UsdaSnapshotUploadCommand`) after `npm run infra:deploy`.
 
-3. `src/services/usdaSnapshotStore.ts`'s `getUsdaSnapshotDb()` downloads
-   that object into `/tmp` on a cold Lambda start (cached at module scope
-   across warm invocations within the same container — one S3 fetch per
-   container, not per request) and opens it read-only via `node:sqlite`
-   (built into Node 22+, avoiding the native-module Lambda-bundling
-   headache a package like `better-sqlite3` would introduce). `usdaClient
-   .ts` queries it directly — an FTS5 `MATCH` for search, a keyed lookup
-   for detail — and falls back to the live API both when no snapshot is
-   configured at all (`USDA_SNAPSHOT_S3_BUCKET`/`KEY` unset) *and* when
-   the S3 object isn't there yet (a real incident, 2026-07-22: infra was
-   deployed with the env vars set before any snapshot had been uploaded,
-   and an unhandled S3 `NoSuchKey` was 502ing every `/usda/*` request
-   until this fallback was added) — both cases degrade gracefully rather
-   than failing the request, which is also why this deploys safely before
-   the first snapshot upload.
+3. Sync it onto EFS — `aws lambda invoke --function-name
+   diet-app-usda-snapshot-reader --payload '{"operation":"sync"}' ...`
+   (exact command printed as the `UsdaSnapshotSyncCommand` CloudFormation
+   output). This is Phase 13's addition — see below.
 
-   `USDA_SNAPSHOT_LOCAL_PATH` bypasses S3 entirely and points straight at
-   a file on disk — the primary hook for local dev/testing (see the
+4. `diet-app-usda-snapshot-reader`'s handler
+   (`src/handlers/usdaSnapshotReader.ts`) opens the EFS-mounted file via
+   `src/services/usdaSnapshotStore.ts`'s `getUsdaSnapshotDb()`
+   (`USDA_SNAPSHOT_LOCAL_PATH` set to the EFS mount path — no S3 download
+   involved at request time at all) and calls the same
+   `searchUsdaFoodsFromSnapshot`/`getUsdaFoodDetailFromSnapshot` functions
+   `usdaClient.ts` always used — an FTS5 `MATCH` for search, a keyed
+   lookup for detail. `diet-app-api-handler`'s `searchUsdaFoods`/
+   `getUsdaFoodDetail` invoke that Lambda synchronously
+   (`usdaSnapshotReaderClient.ts`) and fall back to the live API on any
+   failure — a cold-start hiccup, a Lambda-level error, the reader being
+   unreachable — the same "never a broken search" posture as always.
+
+   `getUsdaSnapshotDb()`'s older `USDA_SNAPSHOT_S3_BUCKET`/`KEY`
+   download-into-`/tmp` branch (what 502'd in the original 2026-07-22
+   incident) is no longer reachable in production — `apiHandler` doesn't
+   set those env vars anymore, only the reader Lambda does, and the reader
+   Lambda always has `USDA_SNAPSHOT_LOCAL_PATH` set instead, which takes
+   priority. That branch stays in the code (and its regression test
+   stays, in `usdaSnapshotStore.test.ts`) purely as a documented,
+   still-correct fallback for anyone testing an S3-backed configuration
+   locally — it's just not what the deployed app uses anymore.
+
+   `USDA_SNAPSHOT_LOCAL_PATH` is also the primary hook for local
+   dev/testing generally — point it straight at a file on disk (see the
    `usdaSnapshotStore.test.ts`/`usdaClient.test.ts` "local snapshot
    configured" cases, which build a tiny fixture snapshot from
    `src/services/__tests__/fixtures/usda-{branded,foundation,sr-legacy}-sample/`
@@ -152,7 +160,7 @@ No scheduled/automated refresh — a manual re-run is the right cadence at
 this app's current scale, matching how the app owner already re-runs
 other one-off scripts in this repo.
 
-### Phase 13 (scoped in `plans/diet-app-implementation-plan.md`, not yet built): fix the snapshot cold-start timeout via EFS
+### Phase 13 (built 2026-07-23): fixed the snapshot cold-start timeout via EFS
 
 The real, fully-ingested snapshot (Branded + Foundation + SR Legacy,
 2,008,178 foods) is **~1.0GB**. Downloading that from S3 into `/tmp` and
@@ -176,14 +184,35 @@ invocation before hitting the request timeout — confirmed live
 **Decision (owner-confirmed 2026-07-23): mount the snapshot via EFS,
 served from a second, EFS-attached Lambda** — see
 `plans/diet-app-implementation-plan.md`'s "Phase 13" for the full spec
-(what to build, acceptance criteria). Short version: a new VPC+EFS-
-attached Lambda with no internet egress reads the mounted snapshot file
-directly (no per-request S3 transfer at all); the existing
-`diet-app-api-handler` keeps its current non-VPC setup unchanged and
-synchronously invokes the new Lambda when it wants a snapshot lookup,
-falling back to the live API on any failure exactly as it does today.
-Two Lambdas, not one VPC-attached Lambda, specifically to avoid a NAT
-Gateway (see the cost note below).
+(what to build, acceptance criteria — now checked off). Built as:
+`diet-app-usda-snapshot-reader` (`src/handlers/usdaSnapshotReader.ts`,
+`infra/lib/backend-stack.ts`), a VPC-attached Lambda with an EFS access
+point mounted at `/mnt/usda-snapshot` and no internet egress — it only
+ever reads that mount and (for its `sync` operation) talks to S3 through
+a free Gateway VPC Endpoint, no NAT Gateway involved. `usdaClient.ts`'s
+`searchUsdaFoods`/`getUsdaFoodDetail` invoke it synchronously via
+`usdaSnapshotReaderClient.ts` (`@aws-sdk/client-lambda`'s `InvokeCommand`)
+and fall back to the live API on any failure — `diet-app-api-handler`
+itself needed zero VPC/infra changes, only a new env var
+(`USDA_SNAPSHOT_READER_FUNCTION_NAME`) and an `lambda:InvokeFunction`
+grant scoped to the reader function.
+
+One design choice not fully spec'd upfront: rather than a third Lambda
+dedicated to the S3→EFS sync step, the reader Lambda handles both
+`search`/`detail` (invoked by `apiHandler`) and `sync` (invoked manually
+via `aws lambda invoke` after a re-ingest, gated by IAM — the same
+AWS-credential trust already required for the `aws s3 cp` upload step,
+not by anything in the request payload). One function/role/VPC
+attachment to maintain instead of two, since the sync operation only
+runs a couple times a year — sized (1769MB/5min) for that occasional
+bulk-streaming workload, which costs nothing extra on the fast, common
+search/detail path since Lambda bills by GB-seconds actually consumed.
+The `sync` operation streams the S3 object onto a temp file on the EFS
+mount, then atomically renames it into place, so a concurrent
+search/detail request never observes a half-written file — a container
+that already has the old file open keeps serving it until recycled, the
+same "next cold start picks up the refresh" behavior this app has always
+had for snapshot updates.
 
 This was picked over four other options, all evaluated against a
 **$3/month-per-user cost ceiling at daily-use volume** and a target of
@@ -228,8 +257,32 @@ entirely regardless of which half of that time was transfer vs. open, so
 this stays "useful context to gather during the build," not "must-do
 before picking a fix."
 
-Whichever exact implementation lands, re-verify with the same method
-used to find this bug: a real upload to the real S3 bucket + real signed
-cold-start requests against the deployed API (not just unit tests, which
-mock the snapshot as a small fixture file and would never have caught
-this).
+**Verified live (2026-07-23), same method used to find the original bug:**
+a real 2,008,178-food snapshot (~1.03GB) built via `npm run ingest:usda`,
+uploaded to S3, synced onto EFS via `diet-app-usda-snapshot-reader`'s
+`sync` operation (~33s to stream the full file over NFS), then both
+Lambdas forced cold (`aws lambda update-function-configuration` with a
+no-op description change, to guarantee a fresh execution environment) and
+hit with real Cognito-signed requests against the deployed API — not unit
+tests, which mock the snapshot as a small fixture file and would never
+have caught the original bug:
+
+- Fully cold end-to-end (`apiHandler` cold → invokes `usdaSnapshotReaderFn`
+  cold → EFS mount + `node:sqlite` open + FTS5 query): **2730ms** wall
+  time for `GET /usda/search?query=milk`, vs. the old S3-download design's
+  28+ second timeout at *any* memory size. Per-function CloudWatch
+  breakdown for that request: `apiHandler` Init 492ms + Duration 1827ms
+  (which includes the full cross-service invoke of the reader Lambda and
+  waiting on its response); `usdaSnapshotReaderFn` Init 346ms + Duration
+  299ms, `Max Memory Used: 124MB` (vs. up to 1330MB during the `sync`
+  operation's file streaming — confirms `search`/`detail` itself is
+  cheap; the 1769MB sizing is for `sync`'s benefit, not this path's).
+- Warm requests: 143-587ms end-to-end.
+- Real Foundation Foods results confirmed reachable and richer than a
+  same-named Branded item (e.g. "chicken breast raw" surfacing generic
+  USDA reference entries alongside branded ones, each `(Generic)`-suffixed
+  per `applyGenericSuffix()`).
+
+All comfortably under the 5-second acceptance target, and `cdk diff`
+before this deploy confirmed zero `AWS::EC2::NatGateway` (or any other
+always-on fixed-cost resource) in the change set.

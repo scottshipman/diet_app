@@ -377,7 +377,7 @@ A "Plan my week" rapid-fire mode that fills all remaining empty slots quickly (a
 
 ---
 
-## [ ] Phase 13: USDA Snapshot Serving via EFS (fix the cold-start timeout)
+## [x] Phase 13: USDA Snapshot Serving via EFS (fix the cold-start timeout)
 
 **User stories**: none directly — this is backend infrastructure work with no dedicated PRD story, same status as Phase 11/12's design-guide-only basis.
 
@@ -390,7 +390,9 @@ Serve the snapshot from an EFS-mounted file instead of downloading it from S3 in
 - A new **snapshot-reader Lambda**: VPC-attached with an EFS mount, no internet egress of any kind (it only ever reads the local mounted file) — so it needs no NAT Gateway.
 - The existing **`diet-app-api-handler`** stays exactly as it is today (no VPC, normal internet access) for the live-USDA-API fallback, Bedrock, everything else — when it wants a snapshot lookup, it synchronously invokes the snapshot-reader Lambda instead of reading a local file itself, catching any failure and falling back to the live API exactly as `usdaClient.ts` does today.
 
-Infra additions (`infra/lib/backend-stack.ts`): a minimal VPC (this app has none today), an EFS filesystem + mount target + access point, the second Lambda function + its own execution role (EFS read permissions, no Bedrock/Secrets Manager access it doesn't need), and an IAM grant so the api-handler can invoke it. The existing local-ingestion-then-upload-to-S3 script (`ingestUsdaFoodSnapshot.ts`) stays unchanged; add one new occasional step to the runbook (`infra/README.md`) to sync a freshly-built snapshot from S3 onto the EFS filesystem after each re-ingest — not a per-request operation, only needed when the snapshot itself is rebuilt.
+Infra additions (`infra/lib/backend-stack.ts`): a minimal VPC (this app has none today), a Regional (multi-AZ) EFS filesystem + mount targets + access point, the second Lambda function + its own execution role, and an IAM grant so the api-handler can invoke it. The existing local-ingestion-then-upload-to-S3 script (`ingestUsdaFoodSnapshot.ts`) stays unchanged; add one new occasional step to the runbook (`infra/README.md`) to sync a freshly-built snapshot from S3 onto the EFS filesystem after each re-ingest — not a per-request operation, only needed when the snapshot itself is rebuilt.
+
+**Build-time decisions confirmed (owner asked directly, 2026-07-23):** (1) the snapshot-reader Lambda handles both `search`/`detail` *and* the S3→EFS `sync` operation itself, rather than a third dedicated sync Lambda — less infrastructure to maintain for an operation that runs a couple times a year, sized (1769MB/5min) for `sync`'s needs without costing anything extra on the fast, common search/detail path (Lambda bills by GB-seconds consumed, not allocated). (2) Regional/multi-AZ EFS over the cheaper-but-single-AZ "One Zone" storage class — the cost delta at this snapshot's size is cents/month either way, so multi-AZ redundancy is free to keep.
 
 ### Decisions confirmed (owner asked directly, since this was a genuine architectural fork)
 
@@ -402,7 +404,7 @@ Infra additions (`infra/lib/backend-stack.ts`): a minimal VPC (this app has none
 - **The pre-existing "time the S3 download vs. the SQLite open" diagnostic was never run** and is no longer a blocking prerequisite (EFS sidesteps the S3-transfer question entirely, whichever half of the 28 seconds it turns out to have been), but doing it during this phase's build-out is still worthwhile context for confirming how much of a win this actually is.
 
 ### Acceptance criteria
-- [ ] A cold search request against the real ~1.0GB snapshot (all three data sources) completes in under 5 seconds, verified live against the real deployed API and real S3/EFS data — not simulated, not just unit tests (which mock the snapshot as a small fixture file and wouldn't catch this class of bug, same lesson as the original incident).
-- [ ] The live-USDA-API fallback path (`usdaClient.ts`'s existing snapshot-then-live-fallback logic) still works unchanged when the snapshot-reader Lambda is unreachable or errors — same "never a broken search" posture as every other failure-handling decision in this app.
-- [ ] No NAT Gateway (or other always-on fixed-cost resource) is provisioned — verified by reviewing the `cdk diff` output before deploy, not just assumed from the design.
-- [ ] The ingestion runbook (`backend/README.md`/`infra/README.md`) documents the new "sync snapshot from S3 to EFS" step alongside the existing build-and-upload steps.
+- [x] A cold search request against the real ~1.0GB snapshot (all three data sources) completes in under 5 seconds, verified live against the real deployed API and real S3/EFS data — not simulated, not just unit tests (which mock the snapshot as a small fixture file and wouldn't catch this class of bug, same lesson as the original incident). **Verified 2026-07-23: 2730ms fully cold end-to-end** (both Lambdas forced cold) against the real 2,008,178-food snapshot — see `backend/README.md`'s "Phase 13" section for the full CloudWatch breakdown.
+- [x] The live-USDA-API fallback path (`usdaClient.ts`'s existing snapshot-then-live-fallback logic) still works unchanged when the snapshot-reader Lambda is unreachable or errors — same "never a broken search" posture as every other failure-handling decision in this app. **Verified live 2026-07-23**: temporarily pointed `apiHandler`'s `USDA_SNAPSHOT_READER_FUNCTION_NAME` at a nonexistent function and confirmed search still returned real (visibly different, sparser-nutrient) results straight from FoodData Central, then restored the correct value and confirmed snapshot results returned again.
+- [x] No NAT Gateway (or other always-on fixed-cost resource) is provisioned — verified by reviewing the `cdk diff` output before deploy, not just assumed from the design. **Confirmed**: zero `AWS::EC2::NatGateway` in the change set; only a free S3 Gateway VPC Endpoint.
+- [x] The ingestion runbook (`backend/README.md`/`infra/README.md`) documents the new "sync snapshot from S3 to EFS" step alongside the existing build-and-upload steps.

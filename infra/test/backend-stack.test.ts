@@ -17,10 +17,10 @@ function buildBackendTemplate() {
   return Template.fromStack(backend);
 }
 
-test("creates exactly one Lambda function and one REST API", () => {
+test("creates exactly two Lambda functions (api-handler + Phase 13 snapshot-reader) and one REST API", () => {
   const template = buildBackendTemplate();
 
-  template.resourceCountIs("AWS::Lambda::Function", 1);
+  template.resourceCountIs("AWS::Lambda::Function", 2);
   template.resourceCountIs("AWS::ApiGateway::RestApi", 1);
 });
 
@@ -107,5 +107,72 @@ test("Lambda has the model/guardrail configuration it needs for /explain", () =>
         GUARDRAIL_VERSION: "DRAFT",
       }),
     },
+  });
+});
+
+describe("Phase 13: USDA snapshot serving via EFS", () => {
+  test("provisions no NAT Gateway (or any other always-on fixed-cost resource)", () => {
+    const template = buildBackendTemplate();
+
+    template.resourceCountIs("AWS::EC2::NatGateway", 0);
+  });
+
+  test("provisions exactly one VPC, one EFS filesystem, and one EFS access point", () => {
+    const template = buildBackendTemplate();
+
+    template.resourceCountIs("AWS::EC2::VPC", 1);
+    template.resourceCountIs("AWS::EFS::FileSystem", 1);
+    template.resourceCountIs("AWS::EFS::AccessPoint", 1);
+  });
+
+  test("provisions a gateway VPC endpoint for S3 (lets the isolated subnet reach S3 without a NAT Gateway)", () => {
+    const template = buildBackendTemplate();
+
+    template.hasResourceProperties("AWS::EC2::VPCEndpoint", {
+      ServiceName: Match.objectLike({ "Fn::Join": Match.anyValue() }),
+      VpcEndpointType: "Gateway",
+    });
+  });
+
+  test("the snapshot-reader Lambda is VPC-attached with the EFS filesystem mounted", () => {
+    const template = buildBackendTemplate();
+
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "diet-app-usda-snapshot-reader",
+      FileSystemConfigs: Match.arrayWith([
+        Match.objectLike({
+          LocalMountPath: "/mnt/usda-snapshot",
+        }),
+      ]),
+      VpcConfig: Match.anyValue(),
+    });
+  });
+
+  test("api-handler is granted lambda:InvokeFunction on the snapshot-reader Lambda", () => {
+    const template = buildBackendTemplate();
+
+    template.hasResourceProperties("AWS::IAM::Policy", {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: "lambda:InvokeFunction",
+            Resource: Match.anyValue(),
+          }),
+        ]),
+      },
+    });
+  });
+
+  test("api-handler carries the reader function's name as an env var", () => {
+    const template = buildBackendTemplate();
+
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "diet-app-api-handler",
+      Environment: {
+        Variables: Match.objectLike({
+          USDA_SNAPSHOT_READER_FUNCTION_NAME: Match.anyValue(),
+        }),
+      },
+    });
   });
 });

@@ -223,39 +223,45 @@ recipes — deterministic, no LLM parsing, matching this app's existing
 for the full build trail and `plans/diet-app-implementation-plan.md`
 "Phase 12" for the original spec.
 
-**USDA nutrient data: `RealNutrientDataProvider` live on the live API
-(2026-07-22); local-snapshot caching built but parked as Phase 13.**
-`AddLogEntryScreen` now uses `RealNutrientDataProvider` as its default
-(was the 12-food mock) — confirmed safe to flip via a live signed-request
-test against the deployed backend before switching, not just assumed.
-Two real bugs found and fixed via that live usage: Branded Foods'
-`description` is often an identical generic string shared by dozens of
-real distinct products (now disambiguated with the brand —
-`combineDescriptionAndBrand()`), and Branded-Foods-only search left the
-vitamins/minerals grid nearly inert for everyday groceries (most
-micronutrients are voluntary label declarations most products skip) — the
-live search now also queries Foundation Foods and SR Legacy (lab-tested,
-far more complete generic-food panels), an owner-confirmed tradeoff since
-those two data types lack Branded's added-sugar/ingredients fields.
-Separately, a full local-caching pipeline was built (`backend/scripts/
-ingestUsdaFoodSnapshot.ts` → SQLite/FTS5 → S3 → Lambda `/tmp`) to avoid
-FDC's 1,000 req/hr live rate limit at real scale, but the real ingested
-snapshot came out to ~1.0GB and can't be downloaded+opened within a cold
-Lambda invocation's timeout (confirmed even at Lambda's memory maximum —
-compute isn't the bottleneck) — parked rather than keep chasing the fix
-in the moment, since live API calls are well within FDC's rate limit at
-the app's current pre-launch scale. **Phase 13 is now scoped** (2026-07-23):
-serve the snapshot via an EFS-mounted file read by a second, EFS-attached
-Lambda with no internet egress (avoiding the NAT Gateway a single
-VPC-attached Lambda would otherwise need), chosen over DynamoDB, RDS/
-Aurora, OpenSearch, S3 HTTP-range-reads, and Provisioned Concurrency
-against a $3/month-per-user cost ceiling — not yet built. Recipe screens
+**USDA nutrient data: `RealNutrientDataProvider` live, served from an
+EFS-mounted snapshot as of Phase 13 (2026-07-23).** `AddLogEntryScreen`
+uses `RealNutrientDataProvider` as its default (was the 12-food mock) —
+confirmed safe to flip via a live signed-request test against the
+deployed backend before switching, not just assumed. Two real bugs found
+and fixed via that live usage: Branded Foods' `description` is often an
+identical generic string shared by dozens of real distinct products (now
+disambiguated with the brand — `combineDescriptionAndBrand()`), and
+Branded-Foods-only search left the vitamins/minerals grid nearly inert
+for everyday groceries (most micronutrients are voluntary label
+declarations most products skip) — search now also queries Foundation
+Foods and SR Legacy (lab-tested, far more complete generic-food panels),
+an owner-confirmed tradeoff since those two data types lack Branded's
+added-sugar/ingredients fields.
+
+A full local-caching pipeline (`backend/scripts/ingestUsdaFoodSnapshot.ts`
+→ SQLite/FTS5 → S3) avoids FDC's 1,000 req/hr live rate limit at real
+scale, but the real ingested snapshot (2,008,178 foods, ~1.0GB) couldn't
+be downloaded+opened within a cold Lambda invocation's timeout when
+served the original way (confirmed even at Lambda's memory maximum —
+compute wasn't the bottleneck) — briefly parked on the live API while
+the fix was scoped. **Phase 13 (built 2026-07-23):** the snapshot is now
+served from a second, EFS-attached Lambda
+(`diet-app-usda-snapshot-reader`) with no internet egress, invoked
+synchronously by the existing api-handler and falling back to the live
+API on any failure — chosen over DynamoDB, RDS/Aurora, OpenSearch, S3
+HTTP-range-reads, and Provisioned Concurrency against a $3/month-per-user
+cost ceiling. Verified live against the real 1.03GB/2,008,178-food
+snapshot: a fully cold end-to-end request completed in 2730ms (vs. the
+old design's 28+ second timeout), the live-API fallback was confirmed
+working by deliberately breaking the reader Lambda invocation and
+restoring it, and `cdk diff` confirmed zero NAT Gateway (or other
+always-on fixed-cost resource) in the deployed change set. Recipe screens
 are unaffected — see the recipe-corpus paragraph below for that separate
 pipeline. See `plans/diet-app-implementation-plan.md` "Phase 13" for the
 full spec, `backend/README.md` "USDA snapshot ingestion" (including its
-own "Phase 13" section) for the incident writeup and decision rationale,
-and `infra/README.md` "USDA snapshot ingestion" for the deploy-time
-operational steps.
+own "Phase 13" section) for the incident writeup, decision rationale, and
+verification numbers, and `infra/README.md` "USDA snapshot ingestion" for
+the deploy-time operational steps.
 
 **Recipe corpus: MyPlate Kitchen ingestion (code complete, real ingestion
 run done — 1,072 recipes live in the app).** Closes the PRD §4 "MyPlate
