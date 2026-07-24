@@ -52,6 +52,10 @@ export default function SettingsScreen({ navigation }: Props) {
           <Text style={styles.linkText}>HSA/FSA letter</Text>
         </Pressable>
 
+        <Pressable style={styles.link} onPress={() => navigation.navigate('Faq')}>
+          <Text style={styles.linkText}>Help & FAQ</Text>
+        </Pressable>
+
         <Pressable style={styles.link} onPress={handleExport} disabled={exportState === 'exporting'}>
           <Text style={styles.linkText}>
             {exportState === 'exporting' ? 'Exporting…' : 'Export my data'}

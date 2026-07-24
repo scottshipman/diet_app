@@ -25,7 +25,7 @@ describe('SettingsScreen', () => {
     mockNavigate.mockReset();
   });
 
-  it('renders links to Conditions, Symptoms, Food preferences, Notifications, and HSA/FSA letter', async () => {
+  it('renders links to Conditions, Symptoms, Food preferences, Notifications, HSA/FSA letter, and Help & FAQ', async () => {
     await renderScreen();
 
     expect(screen.getByText('Conditions')).toBeOnTheScreen();
@@ -33,6 +33,7 @@ describe('SettingsScreen', () => {
     expect(screen.getByText('Food preferences')).toBeOnTheScreen();
     expect(screen.getByText('Notifications')).toBeOnTheScreen();
     expect(screen.getByText('HSA/FSA letter')).toBeOnTheScreen();
+    expect(screen.getByText('Help & FAQ')).toBeOnTheScreen();
   });
 
   it('navigates to the HSA/FSA letter screen', async () => {
@@ -41,6 +42,14 @@ describe('SettingsScreen', () => {
     await fireEvent.press(screen.getByText('HSA/FSA letter'));
 
     expect(mockNavigate).toHaveBeenCalledWith('HsaFsaLetter');
+  });
+
+  it('navigates to the Help & FAQ screen', async () => {
+    await renderScreen();
+
+    await fireEvent.press(screen.getByText('Help & FAQ'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('Faq');
   });
 
   it('exports data and shows an "Exporting…" state while in flight', async () => {

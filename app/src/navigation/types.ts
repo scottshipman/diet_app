@@ -126,6 +126,7 @@ export type SettingsStackParamList = {
   FoodPreferences: undefined;
   NotificationPreferences: undefined;
   HsaFsaLetter: undefined;
+  Faq: undefined;
 };
 
 export type RootStackScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<

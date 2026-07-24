@@ -2,6 +2,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import SettingsScreen from '../domains/settings/screens/SettingsScreen';
 import HsaFsaLetterScreen from '../domains/settings/screens/HsaFsaLetterScreen';
+import FaqScreen from '../domains/settings/screens/FaqScreen';
 import ConditionPicker from '../domains/onboarding/components/ConditionPicker';
 import SymptomChecklist from '../domains/onboarding/components/SymptomChecklist';
 import FoodPreferencesForm from '../domains/onboarding/components/FoodPreferencesForm';
@@ -40,6 +41,7 @@ export default function SettingsStack() {
         component={HsaFsaLetterScreen}
         options={{ title: 'HSA/FSA Letter' }}
       />
+      <Stack.Screen name="Faq" component={FaqScreen} options={{ title: 'Help & FAQ' }} />
     </Stack.Navigator>
   );
 }
