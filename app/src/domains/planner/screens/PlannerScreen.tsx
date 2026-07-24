@@ -7,19 +7,24 @@ import { getActiveConditionIds } from '../../../data/activeConditions';
 import { getFoodLogEntriesInRange, getTodayRange } from '../../../data/foodLog';
 import { clearPlannedMeal, getPlannedMealsForDates, getPlannerWeekDates } from '../../../data/plannedMeals';
 import type { PlannedMealEntry } from '../../../data/plannedMeals';
+import { sumNutrientProfiles } from '../../../engine/aggregate';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
+import { buildMicronutrientGrid } from '../../../engine/micronutrients';
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
 import type { ConditionId, FitStatus } from '../../../engine/types';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
 import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { MealType, Recipe } from '../../../providers/RecipeProvider';
 import type { MainTabScreenProps } from '../../../navigation/types';
+import { conditions as conditionCatalog } from '../../../content';
+import PlannerDayForecast from '../components/PlannerDayForecast';
 
 type Props = MainTabScreenProps<'Planner'>;
 
 const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
 const MEAL_SLOTS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 const WEEKDAY_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
 
 function slotKey(dateKey: string, mealSlot: MealType): string {
   return `${dateKey}:${mealSlot}`;
@@ -119,6 +124,21 @@ export default function PlannerScreen({ navigation }: Props) {
       </View>
     );
   }
+
+  // Deterministic day forecast (owner request, 2026-07-24) — same
+  // sum/evaluate/grid pipeline Tracker and the notification scheduler
+  // already use, applied to the selected day's *planned* slots instead of
+  // logged food. No network/LLM call; hidden entirely on an empty day
+  // rather than showing an all-zero panel.
+  const selectedDayProfiles = MEAL_SLOTS.map((slot) => {
+    const entry = entriesByKey.get(slotKey(selectedDate, slot));
+    return entry ? recipesById.get(entry.recipeId) : undefined;
+  })
+    .filter((recipe): recipe is Recipe => !!recipe)
+    .map((recipe) => recipe.profile);
+  const dayTotalProfile = selectedDayProfiles.length > 0 ? sumNutrientProfiles(selectedDayProfiles) : null;
+  const dayEvaluation = dayTotalProfile ? evaluateNutrientProfile(dayTotalProfile, activeConditionIds) : null;
+  const dayMicronutrientGrid = dayTotalProfile ? buildMicronutrientGrid(dayTotalProfile, activeConditionIds) : null;
 
   return (
     <ImageBackground
@@ -227,6 +247,15 @@ export default function PlannerScreen({ navigation }: Props) {
             </View>
           );
         })}
+
+        {dayTotalProfile && dayEvaluation && dayMicronutrientGrid && (
+          <PlannerDayForecast
+            totalProfile={dayTotalProfile}
+            evaluation={dayEvaluation}
+            micronutrientGrid={dayMicronutrientGrid}
+            conditionNameById={conditionNameById}
+          />
+        )}
       </ScrollView>
     </ImageBackground>
   );

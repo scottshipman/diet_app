@@ -213,4 +213,43 @@ describe('PlannerScreen', () => {
 
     expect(mockNavigate).toHaveBeenCalledWith('ShoppingList');
   });
+
+  it('does not show the nutrition forecast panel when the selected day has no planned slots', async () => {
+    await renderScreen();
+
+    expect(await screen.findByText('+ Add breakfast')).toBeOnTheScreen();
+    expect(screen.queryByText('Nutrition forecast')).toBeNull();
+  });
+
+  it('shows the nutrition forecast panel, with a condition-fit pill, once the day has a planned slot', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'grilled-salmon-quinoa-bowl' },
+    ]);
+
+    await renderScreen();
+    await screen.findByText('Grilled Salmon & Quinoa Bowl');
+
+    expect(screen.getByText('Nutrition forecast')).toBeOnTheScreen();
+    expect(screen.getByText('Vitamins & minerals')).toBeOnTheScreen();
+    expect(screen.getByText(/Hypertension \(High Blood Pressure\): Fits/)).toBeOnTheScreen();
+  });
+
+  it('drops the forecast panel again after switching to an empty day', async () => {
+    const weekDates = getPlannerWeekDates();
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'turkey-chili' },
+    ]);
+
+    await renderScreen();
+    await screen.findByText('Turkey Chili');
+    expect(screen.getByText('Nutrition forecast')).toBeOnTheScreen();
+
+    const tomorrow = new Date(weekDates[1] + 'T00:00:00');
+    const label = `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][tomorrow.getDay()]} ${tomorrow.getDate()}`;
+    await fireEvent.press(screen.getByLabelText(label));
+
+    expect(await screen.findByText('+ Add lunch')).toBeOnTheScreen();
+    expect(screen.queryByText('Nutrition forecast')).toBeNull();
+  });
 });
