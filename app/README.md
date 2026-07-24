@@ -608,13 +608,9 @@ output appears with no code changes on that end.
   schema's two separate fields (`severity: number`, `frequency: string`);
   and whether `RootNavigator` should gain a real "skip onboarding if
   already completed" check, since Phase 1 always showed Onboarding first
-  regardless of prior state.
-- **Severity/frequency is one combined 3-level control** (Occasional /
-  Frequent / Persistent), per the design guide. `frequency` stores the
-  label; `severity` stores its rank (1/2/3,
-  `SYMPTOM_FREQUENCY_SEVERITY` in `src/data/userSymptoms.ts`) so the
-  schema's numeric field stays meaningful rather than going unused — no
-  schema change was needed.
+  regardless of prior state. **Superseded 2026-07-24 — see "Symptom
+  simplification notes" below: severity/frequency (and free-text notes)
+  were removed entirely once confirmed unused by anything downstream.**
 - **`RootNavigator` now gates on `hasCompletedOnboarding` before mounting
   the navigator at all.** `initialRouteName` on `Stack.Navigator` isn't
   reactive after first mount, so the whole tree waits behind this
@@ -825,13 +821,14 @@ Two Jest projects (`jest.config.js`):
   `src/data/__tests__/userConditions.test.ts`, `userSymptoms.test.ts`,
   and `onboardingStatus.test.ts` (`data` project) are real WatermelonDB
   round-trips covering save/read, the wipe-and-rewrite replace semantics,
-  severity/frequency sync, and the onboarding-complete check.
+  and the onboarding-complete check (`userSymptoms.test.ts`'s original
+  severity/frequency-sync case was removed 2026-07-24 along with the
+  feature itself — see "Symptom simplification notes" below).
   `src/domains/onboarding/components/__tests__/ConditionPicker.test.tsx`
   and `SymptomChecklist.test.tsx` (`app`/jest-expo project) cover
   pre-populating existing selections, selecting up to the cap, the
   deprioritize prompt on a 6th selection (swap-in and cancel paths),
-  removing a selection, revealing/hiding the frequency control on
-  select/deselect, and saving. `src/navigation/__tests__/RootNavigator.test.tsx`
+  and removing a selection. `src/navigation/__tests__/RootNavigator.test.tsx`
   gained the onboarding-wizard-to-Main integration test and the
   skip-if-already-onboarded test, and now mocks all data modules the full
   tree can reach (see the file's own header comment).
@@ -1286,6 +1283,24 @@ A real bug the owner caught by reading the app, not by reading code: selecting "
 **Nothing was lost — the engineering rationale already had a proper home.** The "why a representative default was chosen" reasoning this cleanup removed from the JSON is the same reasoning already narrated in prose, for developers, in "Engine notes" above (`obesity_calorie_ceiling` and `adhd_protein_floor`'s representative-default choices) and "Symptom correlation notes"/"Nutrient caption notes" (the general-reference-vs-condition-rule distinction). Git history preserves the original JSON text too, for anyone doing archaeology on a specific number's provenance.
 
 **Guardrail against recurrence:** both files' top-level `_disclaimer` now says explicitly that `source`/`note` on a displayable rule is rendered verbatim to end users and must never reference this repo, another rule, or another condition by name — full engineering rationale belongs in app/README.md, not the JSON. Backed by a regression test in both `conditionEducation.test.ts` and `symptomEducation.test.ts` that scans every condition/symptom's real disclosed `source`/`note` for `condition-rules.json`/`nutrient-reference-values.json`/`symptom-nutrient-mapping.json` and fails if any of those filenames ever reappear.
+
+## Symptom simplification notes
+
+The owner asked a direct question after reviewing the app: "are the frequency and notes ever used in calculations or analysis for symptom selection?" A full-repo trace (Explore agent, not assumed from memory) found the answer was no, for either field, anywhere:
+
+- `evaluateSymptomCorrelations` (`engine/symptomCorrelation.ts`) takes only `loggedSymptomIds: string[]` — no frequency parameter exists in its signature at all. `TrackerScreen.tsx` stripped both fields before calling it (`symptomEntries.map((e) => e.symptomId)`).
+- Red-flag banner routing keys only on `symptomId` against `symptom-nutrient-mapping.json`'s `isRedFlag` — frequency never gated it.
+- No LLM prompt ever included either field — `backend/src/services/bedrockExplain.ts` documents that symptoms are excluded from Bedrock prompts entirely (see "Nutrient caption notes" above).
+- No gamification/badge/streak logic references either field.
+- `severity` (a 1–3 int mechanically derived from `frequency` on every save, per the original "Onboarding notes" decision above) was inert twice over — derived and written, but never read back by anything either.
+
+Both fields were collected, stored, and faithfully redisplayed in the UI and the local data export — genuinely dead weight, not a UI bug. Per the owner's follow-up ("let's remove them"), removed outright rather than left as unused-but-harmless:
+
+- **Schema v10** (`schema.ts`/`migrations.ts`): drops `user_symptoms.severity`/`frequency`/`notes` via three `ALTER TABLE ... DROP COLUMN` statements in the v9→v10 migration step. Modern SQLite (3.35+) supports `DROP COLUMN` directly — no table-rebuild dance needed, matching this migration file's existing `DROP TABLE IF EXISTS` precedent (v5→v6) for the "confirmed dead, remove outright" pattern. `UserSymptom.ts` (the model) and `UserSymptomEntry` (the app-facing type in `data/userSymptoms.ts`) now carry only `symptomId` (plus `loggedAt`, kept — it's a legitimate timestamp, not part of what was investigated or found dead).
+- **`SymptomChecklist.tsx`**: the segmented control (Occasional/Frequent/Persistent) and the free-text note input are gone from the "Selected" card, which now shows just the symptom name and a Remove link — the same shape `ConditionPicker`'s selected rows use, minus the (still-present, still-legitimate, not investigated here) per-condition notes field that feature has of its own.
+- **Docs**: PRD Story 6's AC and its §3 local-database bullet, and the design guide's §1.1 step 3 and §2.5 form-controls list, all described severity/frequency/notes as a requirement — updated to reflect the simplified checklist, with a dated correction rather than silently rewriting history.
+
+Covered by a rewritten `userSymptoms.test.ts` (save/read round-trip and wipe-and-rewrite semantics, minus the now-deleted severity-sync case) and a rewritten `SymptomChecklist.test.tsx` (selecting/deselecting adds to and removes from the "Selected" list; saving persists symptom ids only) — the FDA SaMD educational-transparency modal's own describe block was untouched, since that feature never depended on frequency/notes in the first place.
 
 ## Notifications notes
 

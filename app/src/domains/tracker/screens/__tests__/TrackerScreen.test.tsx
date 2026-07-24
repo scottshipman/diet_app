@@ -328,7 +328,7 @@ describe('TrackerScreen', () => {
   describe('Phase 9 — symptom correlation', () => {
     it('shows the red-flag banner (never a nutrient note) when a red-flag symptom is logged', async () => {
       mockedGetUserSymptomEntries.mockResolvedValue([
-        { symptomId: 'excessive-thirst-frequent-urination', frequency: 'persistent' },
+        { symptomId: 'excessive-thirst-frequent-urination' },
       ]);
       await renderScreen();
 
@@ -337,7 +337,7 @@ describe('TrackerScreen', () => {
     });
 
     it('does not show the red-flag banner when no red-flag symptom is logged', async () => {
-      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue', frequency: 'occasional' }]);
+      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue' }]);
       await renderScreen();
 
       await screen.findByText('Nothing logged yet today.');
@@ -354,7 +354,7 @@ describe('TrackerScreen', () => {
       // it just no longer attaches the symptom's name to any of them (see
       // app/README.md "Nutrient caption notes").
       mockedGetFoodLogEntriesInRange.mockResolvedValue([entry({ profile: profile({ ironMg: 2 }) })]);
-      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue', frequency: 'occasional' }]);
+      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue' }]);
       await renderScreen();
 
       await screen.findByText('Vitamins & minerals');
@@ -367,7 +367,7 @@ describe('TrackerScreen', () => {
 
     it('never renders a "Symptom notes" box — removed entirely, not just reworded', async () => {
       mockedGetFoodLogEntriesInRange.mockResolvedValue([entry({ profile: profile({ ironMg: 2 }) })]);
-      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue', frequency: 'occasional' }]);
+      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue' }]);
       await renderScreen();
 
       await screen.findByText('Vitamins & minerals');

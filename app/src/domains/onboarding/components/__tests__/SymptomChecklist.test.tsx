@@ -28,57 +28,52 @@ describe('SymptomChecklist', () => {
     mockedSave.mockResolvedValue(undefined);
   });
 
-  it('loads existing entries and shows their frequency control pre-selected', async () => {
-    mockedGet.mockResolvedValue([{ symptomId: 'persistent-fatigue', frequency: 'persistent', notes: 'worse PM' }]);
+  it('loads existing entries and shows them pre-selected', async () => {
+    mockedGet.mockResolvedValue([{ symptomId: 'persistent-fatigue' }]);
     await render(<SymptomChecklist onComplete={jest.fn()} submitLabel="Next" />);
 
+    expect(await screen.findByText('Selected (1)')).toBeOnTheScreen();
     expect((await screen.findAllByText('Persistent fatigue')).length).toBeGreaterThan(0);
-    expect(screen.getByDisplayValue('worse PM')).toBeOnTheScreen();
     // Entries restored from a prior save are not a fresh interactive
     // selection — no education modal on load.
     expect(screen.queryByText('Got it')).toBeNull();
   });
 
-  it('selecting a symptom reveals its severity/frequency control, defaulting to Occasional', async () => {
+  it('selecting a symptom adds it to the Selected list', async () => {
     mockedGet.mockResolvedValue([]);
     await render(<SymptomChecklist onComplete={jest.fn()} submitLabel="Next" />);
     await screen.findByText('Symptoms');
 
-    await fireEvent.press(screen.getByText('Chronic constipation'));
+    await selectAndDismiss('Chronic constipation');
 
-    expect(await screen.findByText('Occasional')).toBeOnTheScreen();
-    expect(screen.getByText('Frequent')).toBeOnTheScreen();
-    expect(screen.getByText('Persistent')).toBeOnTheScreen();
+    expect(await screen.findByText('Selected (1)')).toBeOnTheScreen();
   });
 
-  it('deselecting a symptom hides its control again, without reopening the education modal', async () => {
+  it('deselecting a symptom removes it from the Selected list, without reopening the education modal', async () => {
     mockedGet.mockResolvedValue([]);
     await render(<SymptomChecklist onComplete={jest.fn()} submitLabel="Next" />);
     await screen.findByText('Symptoms');
 
-    await fireEvent.press(screen.getByTestId('symptom-chip-chronic-constipation'));
-    await screen.findByText('Occasional');
-    await fireEvent.press(await screen.findByText('Got it'));
+    await selectAndDismiss('Chronic constipation');
+    expect(await screen.findByText('Selected (1)')).toBeOnTheScreen();
 
+    // Once selected, the name appears twice (the "Selected" summary row
+    // and the grid chip); the grid chip is the one wired to toggleSymptom.
     await fireEvent.press(screen.getByTestId('symptom-chip-chronic-constipation'));
-    await waitFor(() => expect(screen.queryByText('Occasional')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Selected (1)')).toBeNull());
     expect(screen.queryByText('Got it')).toBeNull();
   });
 
-  it('saves selections with the chosen frequency and calls onComplete', async () => {
+  it('saves the selected symptom ids and calls onComplete', async () => {
     mockedGet.mockResolvedValue([]);
     const onComplete = jest.fn();
     await render(<SymptomChecklist onComplete={onComplete} submitLabel="Next" />);
     await screen.findByText('Symptoms');
 
     await selectAndDismiss('Chronic constipation');
-    await fireEvent.press(screen.getByText('Persistent'));
-
     await fireEvent.press(screen.getByText('Next'));
 
-    await waitFor(() =>
-      expect(mockedSave).toHaveBeenCalledWith({}, [{ symptomId: 'chronic-constipation', frequency: 'persistent' }])
-    );
+    await waitFor(() => expect(mockedSave).toHaveBeenCalledWith({}, [{ symptomId: 'chronic-constipation' }]));
     expect(onComplete).toHaveBeenCalled();
   });
 

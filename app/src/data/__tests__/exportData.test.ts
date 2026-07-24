@@ -63,7 +63,7 @@ describe('buildLocalDataExport', () => {
     const database = createDatabase();
 
     await saveUserConditionSelections(database, [{ conditionId: 'hypertension' }, { conditionId: 'ckd' }]);
-    await saveUserSymptomEntries(database, [{ symptomId: 'persistent-fatigue', frequency: 'occasional' }]);
+    await saveUserSymptomEntries(database, [{ symptomId: 'persistent-fatigue' }]);
     await saveFoodPreferences(database, {
       dietaryPattern: 'vegetarian',
       allergies: ['milk'],
@@ -88,7 +88,7 @@ describe('buildLocalDataExport', () => {
     const result = await buildLocalDataExport(database);
 
     expect(result.conditions).toEqual([{ conditionId: 'hypertension', notes: undefined }, { conditionId: 'ckd', notes: undefined }]);
-    expect(result.symptoms).toEqual([{ symptomId: 'persistent-fatigue', frequency: 'occasional', notes: undefined }]);
+    expect(result.symptoms).toEqual([{ symptomId: 'persistent-fatigue' }]);
     expect(result.foodPreferences?.dietaryPattern).toBe('vegetarian');
     expect(result.notificationPreferences?.weeklyReminderDay).toBe('monday');
     expect(result.foodLog).toHaveLength(1);

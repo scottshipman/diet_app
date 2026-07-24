@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { database } from '../../../data';
 import { getUserSymptomEntries, saveUserSymptomEntries } from '../../../data/userSymptoms';
-import type { SymptomFrequency, UserSymptomEntry } from '../../../data/userSymptoms';
+import type { UserSymptomEntry } from '../../../data/userSymptoms';
 import { symptomLibrary } from '../../../content';
 import type { SymptomBodySystem } from '../../../content';
 import SymptomEducationModal from './SymptomEducationModal';
@@ -19,12 +19,6 @@ const BODY_SYSTEM_ORDER: { system: SymptomBodySystem; label: string }[] = [
   { system: 'cardiovascular', label: 'Cardiovascular' },
   { system: 'immune', label: 'Immune' },
   { system: 'metabolic', label: 'Metabolic' },
-];
-
-const FREQUENCY_OPTIONS: { value: SymptomFrequency; label: string }[] = [
-  { value: 'occasional', label: 'Occasional' },
-  { value: 'frequent', label: 'Frequent' },
-  { value: 'persistent', label: 'Persistent' },
 ];
 
 const symptomNameById = new Map(symptomLibrary.map((s) => [s.id, s.name]));
@@ -68,19 +62,11 @@ export default function SymptomChecklist({ onComplete, submitLabel, helperText }
       if (alreadySelected) {
         return prev.filter((e) => e.symptomId !== symptomId);
       }
-      return [...prev, { symptomId, frequency: 'occasional' }];
+      return [...prev, { symptomId }];
     });
     if (!alreadySelected) {
       setEducatingSymptomId(symptomId);
     }
-  }
-
-  function setFrequency(symptomId: string, frequency: SymptomFrequency) {
-    setEntries((prev) => prev.map((e) => (e.symptomId === symptomId ? { ...e, frequency } : e)));
-  }
-
-  function setNotes(symptomId: string, notes: string) {
-    setEntries((prev) => prev.map((e) => (e.symptomId === symptomId ? { ...e, notes } : e)));
   }
 
   async function handleSave() {
@@ -115,26 +101,6 @@ export default function SymptomChecklist({ onComplete, submitLabel, helperText }
                     <Text style={styles.removeLink}>Remove</Text>
                   </Pressable>
                 </View>
-                <View style={styles.segmentedControl}>
-                  {FREQUENCY_OPTIONS.map((option) => {
-                    const active = entry.frequency === option.value;
-                    return (
-                      <Pressable
-                        key={option.value}
-                        style={[styles.segmentButton, active && styles.segmentButtonActive]}
-                        onPress={() => setFrequency(entry.symptomId, option.value)}
-                      >
-                        <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{option.label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <TextInput
-                  style={styles.notesInput}
-                  placeholder="Add a note (optional)"
-                  value={entry.notes ?? ''}
-                  onChangeText={(text) => setNotes(entry.symptomId, text)}
-                />
               </View>
             ))}
           </View>
@@ -193,7 +159,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 12,
     marginBottom: 10,
-    gap: 8,
   },
   selectedRowHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   selectedName: { fontSize: 15, fontWeight: '600', color: '#1B8A5A' },
@@ -212,28 +177,6 @@ const styles = StyleSheet.create({
   chipSelected: { backgroundColor: '#1B8A5A', borderColor: '#1B8A5A' },
   chipText: { fontSize: 14, color: '#1F2937' },
   chipTextSelected: { color: '#FFFFFF', fontWeight: '600' },
-  segmentedControl: { flexDirection: 'row', gap: 6 },
-  segmentButton: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#1B8A5A',
-    backgroundColor: '#FFFFFF',
-  },
-  segmentButtonActive: { backgroundColor: '#1B8A5A' },
-  segmentText: { fontSize: 12, color: '#1B8A5A', fontWeight: '600' },
-  segmentTextActive: { color: '#FFFFFF' },
-  notesInput: {
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 13,
-    backgroundColor: '#FFFFFF',
-    color: '#1F2937',
-  },
   submitButton: {
     marginTop: 12,
     paddingVertical: 14,

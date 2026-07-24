@@ -17,6 +17,16 @@ import { createTable, schemaMigrations, unsafeExecuteSql } from '@nozbe/watermel
  * v7 -> v8 (2026-07-24): adds notification_log.
  * v8 -> v9 (2026-07-24): adds health_data_consent (Health Data Collection
  * Consent, MHMDA/SB 370).
+ * v9 -> v10 (2026-07-24): drops user_symptoms.severity/frequency/notes —
+ * confirmed dead by a full-repo trace (owner-requested check) before
+ * removal: evaluateSymptomCorrelations only ever took a symptomId list,
+ * red-flag routing keys on symptomId alone, no LLM prompt ever included
+ * either field (symptoms are excluded from Bedrock prompts entirely, see
+ * backend/src/services/bedrockExplain.ts), and no gamification/badge
+ * logic references either. `severity` was itself dead twice over — a
+ * value mechanically derived from `frequency` and written on every save,
+ * but never read back by anything. See app/README.md "Symptom
+ * simplification notes".
  * See schema.ts for all table shapes. Add further migration entries
  * here — not a schema.ts edit in place — for any future released
  * table-shape change.
@@ -136,6 +146,14 @@ export const migrations = schemaMigrations({
             { name: 'updated_at', type: 'number' },
           ],
         }),
+      ],
+    },
+    {
+      toVersion: 10,
+      steps: [
+        unsafeExecuteSql('ALTER TABLE user_symptoms DROP COLUMN severity;'),
+        unsafeExecuteSql('ALTER TABLE user_symptoms DROP COLUMN frequency;'),
+        unsafeExecuteSql('ALTER TABLE user_symptoms DROP COLUMN notes;'),
       ],
     },
   ],

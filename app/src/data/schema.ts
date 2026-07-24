@@ -8,7 +8,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
  * src/data/migrations.ts) instead of editing existing table shapes in place.
  */
 export const schema = appSchema({
-  version: 9,
+  version: 10,
   tables: [
     // Reference/catalog tables mirroring the bundled condition-rules and
     // symptom-nutrient JSON (src/content) into queryable local rows.
@@ -40,13 +40,14 @@ export const schema = appSchema({
         { name: 'updated_at', type: 'number' },
       ],
     }),
+    // severity/frequency/notes dropped in schema v10 (2026-07-24) —
+    // confirmed dead, never read by evaluateSymptomCorrelations, red-flag
+    // routing, any LLM prompt, or gamification. See migrations.ts's v10
+    // entry and app/README.md "Symptom simplification notes".
     tableSchema({
       name: 'user_symptoms',
       columns: [
         { name: 'symptom_id', type: 'string', isIndexed: true },
-        { name: 'severity', type: 'number' },
-        { name: 'frequency', type: 'string' },
-        { name: 'notes', type: 'string', isOptional: true },
         { name: 'logged_at', type: 'number' },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },

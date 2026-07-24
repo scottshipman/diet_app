@@ -53,6 +53,9 @@ flow, with no changes needed on that end. See `app/README.md` —
 with the owner (including a mid-build correction on notification
 granularity timing, and where the food-preference option lists came
 from, since neither the PRD nor the design guide enumerates them).
+**Superseded 2026-07-24** — the symptom checklist's severity/frequency
+control and free-text notes, described above, were removed; see
+`app/README.md` "Symptom simplification notes."
 
 **Phase 3 (Nutrient Engine Foundation): code complete and verified via
 Jest.** Deterministic condition-rules evaluator (`app/src/engine`) plus a

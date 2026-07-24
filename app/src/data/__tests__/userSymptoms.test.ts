@@ -1,6 +1,5 @@
 import { createDatabase } from '../database';
-import { getUserSymptomEntries, saveUserSymptomEntries, SYMPTOM_FREQUENCY_SEVERITY } from '../userSymptoms';
-import type UserSymptom from '../models/UserSymptom';
+import { getUserSymptomEntries, saveUserSymptomEntries } from '../userSymptoms';
 
 describe('userSymptoms', () => {
   it('returns an empty array when nothing is logged', async () => {
@@ -8,37 +7,25 @@ describe('userSymptoms', () => {
     expect(await getUserSymptomEntries(database)).toEqual([]);
   });
 
-  it('saves entries and reads them back with severity derived from frequency', async () => {
+  it('saves entries and reads them back', async () => {
     const database = createDatabase();
 
     await saveUserSymptomEntries(database, [
-      { symptomId: 'persistent-fatigue', frequency: 'persistent', notes: 'worse in the afternoon' },
-      { symptomId: 'restless-legs', frequency: 'occasional' },
+      { symptomId: 'persistent-fatigue' },
+      { symptomId: 'restless-legs' },
     ]);
 
     const entries = await getUserSymptomEntries(database);
-    expect(entries).toEqual([
-      { symptomId: 'persistent-fatigue', frequency: 'persistent', notes: 'worse in the afternoon' },
-      { symptomId: 'restless-legs', frequency: 'occasional', notes: undefined },
-    ]);
+    expect(entries).toEqual([{ symptomId: 'persistent-fatigue' }, { symptomId: 'restless-legs' }]);
   });
 
   it('replaces the previous entry set entirely on a second save (wipe-and-rewrite)', async () => {
     const database = createDatabase();
 
-    await saveUserSymptomEntries(database, [{ symptomId: 'persistent-fatigue', frequency: 'frequent' }]);
-    await saveUserSymptomEntries(database, [{ symptomId: 'chronic-constipation', frequency: 'occasional' }]);
+    await saveUserSymptomEntries(database, [{ symptomId: 'persistent-fatigue' }]);
+    await saveUserSymptomEntries(database, [{ symptomId: 'chronic-constipation' }]);
 
     const entries = await getUserSymptomEntries(database);
-    expect(entries).toEqual([{ symptomId: 'chronic-constipation', frequency: 'occasional', notes: undefined }]);
-  });
-
-  it('keeps the schema-level severity field in sync with the frequency label', async () => {
-    const database = createDatabase();
-    await saveUserSymptomEntries(database, [{ symptomId: 'joint-pain-stiffness', frequency: 'frequent' }]);
-
-    const [row] = await database.get<UserSymptom>('user_symptoms').query().fetch();
-    expect(row.severity).toBe(SYMPTOM_FREQUENCY_SEVERITY.frequent);
-    expect(row.severity).toBe(2);
+    expect(entries).toEqual([{ symptomId: 'chronic-constipation' }]);
   });
 });
