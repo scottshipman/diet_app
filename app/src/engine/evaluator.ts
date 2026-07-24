@@ -26,6 +26,18 @@ function formatPct(fraction: number): string {
   return `${Math.round(fraction * 100)}%`;
 }
 
+/**
+ * A summed profile value (e.g. a day/week total) is a running float sum
+ * and routinely lands on something like `56.31999999999999` — round to 1
+ * decimal place for any user- or LLM-facing text. The underlying `value`
+ * field on `RuleEvaluation` stays full precision; only this formatted
+ * copy, used inside `fact`, is rounded.
+ */
+function formatValue(n: number): string {
+  const rounded = Math.round(n * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
 function evaluateCeiling(rule: CeilingRule, profile: NutrientProfile): RuleEvaluation {
   const value = profile[rule.nutrient];
   const percentOfLimit = value / rule.dailyLimit;
@@ -34,8 +46,8 @@ function evaluateCeiling(rule: CeilingRule, profile: NutrientProfile): RuleEvalu
 
   const fact =
     status === 'conflict'
-      ? `${rule.label}: ${value} exceeds the daily ${rule.dailyLimit} limit (${formatPct(percentOfLimit)} of limit)`
-      : `${rule.label}: ${value} is ${formatPct(percentOfLimit)} of the daily ${rule.dailyLimit} limit`;
+      ? `${rule.label}: ${formatValue(value)} exceeds the daily ${rule.dailyLimit} limit (${formatPct(percentOfLimit)} of limit)`
+      : `${rule.label}: ${formatValue(value)} is ${formatPct(percentOfLimit)} of the daily ${rule.dailyLimit} limit`;
 
   return {
     ruleId: rule.id,
@@ -58,7 +70,7 @@ function evaluateFloor(rule: FloorRule, profile: NutrientProfile): RuleEvaluatio
   // way exceeding a ceiling is).
   const status: FitStatus = percentOfTarget >= rule.meaningfulContributionPct ? 'fits' : 'caution';
 
-  const fact = `${rule.label}: ${value} is ${formatPct(percentOfTarget)} of the daily ${rule.dailyTarget} target`;
+  const fact = `${rule.label}: ${formatValue(value)} is ${formatPct(percentOfTarget)} of the daily ${rule.dailyTarget} target`;
 
   return {
     ruleId: rule.id,

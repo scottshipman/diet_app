@@ -117,6 +117,23 @@ describe('evaluateSymptomCorrelations', () => {
     expect(iron.fact).toMatch(/17%/);
   });
 
+  it('rounds a floating-point-imprecise summed value to 1 decimal place in the fact string', () => {
+    const summedIron = Array(7).fill(1.0347).reduce((a, b) => a + b, 0);
+    expect(Number.isInteger(summedIron * 10)).toBe(false); // sanity: this really is float-imprecise
+
+    const result = evaluateSymptomCorrelations(
+      profile({ ironMg: summedIron }),
+      ['persistent-fatigue'],
+      SYMPTOM_NAMES,
+      MAPPINGS,
+      REFERENCE_VALUES,
+    );
+
+    const [iron] = result.nutrientCorrelations;
+    expect(iron.value).toBe(summedIron); // full precision preserved for real math
+    expect(iron.fact).toContain('7.2 of'); // display rounded to 1 decimal
+  });
+
   it('computes "fits" when intake is at/above the adequacy threshold', () => {
     const result = evaluateSymptomCorrelations(
       profile({ ironMg: 16 }), // 16/18 = 88.9%, above 75%

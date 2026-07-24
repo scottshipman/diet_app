@@ -30,11 +30,19 @@ interface Props {
 export default function NutrientGauge({ label, value, limit, percentOfLimit, status, unit, relatedSymptoms }: Props) {
   const pct = Math.round(percentOfLimit * 100);
   const color = STATUS_COLOR[status];
+  // `value`/`limit` are running float sums and routinely land on
+  // something like `56.31999999999999` — round to 1 decimal for the
+  // screen-reader label (the only place this component surfaces them as
+  // text at all; the bar itself only ever renders `pct`).
+  const formatValue = (n: number) => {
+    const rounded = Math.round(n * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  };
 
   return (
     <View
       style={styles.container}
-      accessibilityLabel={`${label}: ${value}${unit ?? ''} of ${limit}${unit ?? ''} target, ${pct}%`}
+      accessibilityLabel={`${label}: ${formatValue(value)}${unit ?? ''} of ${formatValue(limit)}${unit ?? ''} target, ${pct}%`}
     >
       <View style={styles.row}>
         <Text style={styles.label}>{label}</Text>

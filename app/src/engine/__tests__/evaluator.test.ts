@@ -158,4 +158,21 @@ describe('evaluateNutrientProfile', () => {
     expect(proteinRule?.status).toBe('not_evaluated');
     expect(ckd.status).toBe('fits');
   });
+
+  it('rounds a floating-point-imprecise summed value to 1 decimal place in the fact string, without touching the raw `value` field', () => {
+    // 7 additions of 8.0457 (a plausible repeated-day protein sum) lands
+    // on a classic binary-float artifact — assert it directly rather than
+    // hardcoding the exact garbage digits, so this test still means
+    // something if JS's float behavior ever differs.
+    const summedProtein = Array(7).fill(8.0457).reduce((a, b) => a + b, 0);
+    expect(Number.isInteger(summedProtein * 10)).toBe(false); // sanity: this really is float-imprecise
+
+    const result = evaluateNutrientProfile(profile({ proteinG: summedProtein }), ['adhd']);
+    const adhd = result.perCondition[0];
+    const proteinRule = adhd.ruleEvaluations.find((r) => r.ruleId === 'adhd_protein_floor');
+
+    expect(proteinRule?.value).toBe(summedProtein); // full precision preserved for real math
+    expect(proteinRule?.fact).toContain('56.3 is'); // display rounded to 1 decimal
+    expect(proteinRule?.fact).not.toContain('56.31999999999999');
+  });
 });

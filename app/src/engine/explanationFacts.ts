@@ -38,6 +38,14 @@ export function buildConditionFacts(
  * — target protein/omega-3, neither of which is in this grid). Revisit if
  * a future weak-evidence rule ever targets one of these four.
  */
+/** A summed profile value is a running float sum and routinely lands on
+ * something like `56.31999999999999` — round to 1 decimal for the fact
+ * string the LLM is grounded against (and could cite verbatim). */
+function formatValue(n: number): string {
+  const rounded = Math.round(n * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
 export function buildMicronutrientFacts(grid: MicronutrientGridItem[]): GroundedFact[] {
   return grid.map((item) => {
     const pct = Math.round(item.percentOfLimit * 100);
@@ -45,7 +53,7 @@ export function buildMicronutrientFacts(grid: MicronutrientGridItem[]): Grounded
     return {
       label: item.label,
       status: item.status,
-      detail: `${pct}% of ${referenceKind} (${item.value} of ${item.limit})`,
+      detail: `${pct}% of ${referenceKind} (${formatValue(item.value)} of ${formatValue(item.limit)})`,
       evidenceStrength: 'strong',
     };
   });

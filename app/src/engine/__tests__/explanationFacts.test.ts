@@ -117,6 +117,28 @@ describe('buildMicronutrientFacts', () => {
     ]);
   });
 
+  it('rounds a floating-point-imprecise value to 1 decimal place in the detail string', () => {
+    const impreciseValue = Array(7).fill(1.0347).reduce((a, b) => a + b, 0);
+    expect(Number.isInteger(impreciseValue * 10)).toBe(false); // sanity: this really is float-imprecise
+
+    const grid: MicronutrientGridItem[] = [
+      {
+        nutrient: 'ironMg',
+        label: 'Iron',
+        value: impreciseValue,
+        limit: 18,
+        percentOfLimit: impreciseValue / 18,
+        status: 'caution',
+        source: 'NIH ODS Iron Fact Sheet',
+        fromConditionRule: false,
+      },
+    ];
+
+    const facts = buildMicronutrientFacts(grid);
+
+    expect(facts[0].detail).toContain('(7.2 of 18)');
+  });
+
   it('labels condition-rule-derived items as condition-specific', () => {
     const grid: MicronutrientGridItem[] = [
       {

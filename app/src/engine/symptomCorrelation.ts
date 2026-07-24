@@ -17,6 +17,14 @@ function formatPct(fraction: number): string {
   return `${Math.round(fraction * 100)}%`;
 }
 
+/** Same rounding as evaluator.ts's own `formatValue` — a summed profile
+ * value is a running float sum and routinely lands on something like
+ * `56.31999999999999`; round to 1 decimal for the fact string only. */
+function formatValue(n: number): string {
+  const rounded = Math.round(n * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
 /**
  * The PRD's own worked example is a floor: "your iron intake has averaged
  * 40% of the typical adequate range this week." The one ceiling-direction
@@ -45,8 +53,8 @@ function evaluateNutrientRule(
   const label = NUTRIENT_LABELS[rule.nutrient];
   const fact =
     rule.direction === 'floor'
-      ? `${label} intake has averaged ${formatPct(percentOfLimit)} of the typical adequate range (${value} of ${reference.dailyTarget})`
-      : `${label} intake has averaged ${formatPct(percentOfLimit)} of the general ${reference.dailyTarget} limit (${value} of ${reference.dailyTarget})`;
+      ? `${label} intake has averaged ${formatPct(percentOfLimit)} of the typical adequate range (${formatValue(value)} of ${reference.dailyTarget})`
+      : `${label} intake has averaged ${formatPct(percentOfLimit)} of the general ${reference.dailyTarget} limit (${formatValue(value)} of ${reference.dailyTarget})`;
 
   return {
     symptomId,
