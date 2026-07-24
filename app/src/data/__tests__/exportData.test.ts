@@ -5,6 +5,7 @@ import { saveUserSymptomEntries } from '../userSymptoms';
 import { saveFoodPreferences } from '../foodPreferences';
 import { saveNotificationPreferences } from '../notificationPreferences';
 import { logManualFoodEntry } from '../foodLog';
+import { grantHealthDataConsent } from '../healthDataConsent';
 import type { NutrientProfile } from '../../engine/types';
 
 function profile(overrides: Partial<NutrientProfile> = {}): NutrientProfile {
@@ -55,6 +56,7 @@ describe('buildLocalDataExport', () => {
     expect(result.foodPreferences).toBeNull();
     expect(result.notificationPreferences).toBeNull();
     expect(result.foodLog).toEqual([]);
+    expect(result.healthDataConsent).toEqual({ granted: false, consentVersion: null, grantedAt: null });
   });
 
   it('includes real conditions, symptoms, preferences, and tracker history', async () => {
@@ -81,6 +83,7 @@ describe('buildLocalDataExport', () => {
       portionScale: 1,
       perServingProfile: profile(),
     });
+    await grantHealthDataConsent(database);
 
     const result = await buildLocalDataExport(database);
 
@@ -90,6 +93,8 @@ describe('buildLocalDataExport', () => {
     expect(result.notificationPreferences?.weeklyReminderDay).toBe('monday');
     expect(result.foodLog).toHaveLength(1);
     expect(result.foodLog[0].description).toBe('Banana, 1 medium');
+    expect(result.healthDataConsent.granted).toBe(true);
+    expect(typeof result.healthDataConsent.grantedAt).toBe('string');
   });
 
   it('produces valid JSON with no circular references or unserializable values', async () => {

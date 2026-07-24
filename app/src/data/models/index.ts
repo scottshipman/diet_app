@@ -10,3 +10,4 @@ export { default as FavoriteRecipe } from './FavoriteRecipe';
 export { default as ShoppingListCheck } from './ShoppingListCheck';
 export { default as EarnedBadge } from './EarnedBadge';
 export { default as NotificationLog } from './NotificationLog';
+export { default as HealthDataConsent } from './HealthDataConsent';

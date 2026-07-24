@@ -1,5 +1,5 @@
-import { buildSymptomCorrelationNote, evaluateSymptomCorrelations } from '../symptomCorrelation';
-import type { GroupedSymptomNutrientCorrelation, NutrientProfile, SymptomMapping } from '../types';
+import { evaluateSymptomCorrelations } from '../symptomCorrelation';
+import type { NutrientProfile, SymptomMapping } from '../types';
 import type { NutrientReferenceValue } from '../../content';
 
 function profile(overrides: Partial<NutrientProfile> = {}): NutrientProfile {
@@ -222,63 +222,5 @@ describe('evaluateSymptomCorrelations', () => {
     const result = evaluateSymptomCorrelations(profile(), [], SYMPTOM_NAMES, MAPPINGS, REFERENCE_VALUES);
 
     expect(result).toEqual({ redFlags: [], nutrientCorrelations: [], notEvaluated: [] });
-  });
-});
-
-describe('buildSymptomCorrelationNote', () => {
-  function correlation(overrides: Partial<GroupedSymptomNutrientCorrelation> = {}): GroupedSymptomNutrientCorrelation {
-    return {
-      nutrient: 'ironMg',
-      label: 'Iron',
-      direction: 'floor',
-      value: 7.2,
-      limit: 18,
-      percentOfLimit: 0.4,
-      status: 'caution',
-      evidenceStrength: 'strong',
-      fact: 'Iron intake has averaged 40% of the typical adequate range (7.2 of 18)',
-      relatedSymptomNames: ['Persistent fatigue'],
-      ...overrides,
-    };
-  }
-
-  it('returns null when there are no noteworthy ("caution") correlations', () => {
-    expect(buildSymptomCorrelationNote([correlation({ status: 'fits' })])).toBeNull();
-    expect(buildSymptomCorrelationNote([])).toBeNull();
-  });
-
-  it('builds a sentence naming the fact and the related symptom, plus the mandatory clinician-referral line', () => {
-    const note = buildSymptomCorrelationNote([correlation()]);
-
-    expect(note).toBe(
-      'Iron intake has averaged 40% of the typical adequate range (7.2 of 18), which may relate to your logged Persistent fatigue. Persistent or severe symptoms are worth discussing with a healthcare provider.',
-    );
-  });
-
-  it('hedges weak-evidence correlations with "Some evidence suggests"', () => {
-    const note = buildSymptomCorrelationNote([correlation({ evidenceStrength: 'weak' })]);
-
-    expect(note).toBe(
-      'Some evidence suggests iron intake has averaged 40% of the typical adequate range (7.2 of 18), which may relate to your logged Persistent fatigue. Persistent or severe symptoms are worth discussing with a healthcare provider.',
-    );
-  });
-
-  it('combines multiple noteworthy correlations into multiple sentences with a single closing referral line', () => {
-    const note = buildSymptomCorrelationNote([
-      correlation({ nutrient: 'ironMg', label: 'Iron', fact: 'Iron fact A' }),
-      correlation({ nutrient: 'fiberG', label: 'Fiber', fact: 'Fiber fact B', relatedSymptomNames: ['Chronic constipation'] }),
-    ]);
-
-    expect(note).toBe(
-      'Iron fact A, which may relate to your logged Persistent fatigue. Fiber fact B, which may relate to your logged Chronic constipation. Persistent or severe symptoms are worth discussing with a healthcare provider.',
-    );
-  });
-
-  it('names every related symptom when several map to the same nutrient', () => {
-    const note = buildSymptomCorrelationNote([
-      correlation({ relatedSymptomNames: ['Persistent fatigue', 'Restless legs'] }),
-    ]);
-
-    expect(note).toContain('your logged Persistent fatigue, Restless legs');
   });
 });

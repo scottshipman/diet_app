@@ -6,6 +6,7 @@ import { getUserConditionSelections, saveUserConditionSelections } from '../../.
 import type { UserConditionSelection } from '../../../data/userConditions';
 import { conditions as conditionCatalog } from '../../../content';
 import type { ConditionCategory, ConditionId } from '../../../engine/types';
+import ConditionEducationModal from './ConditionEducationModal';
 
 const MAX_CONDITIONS = 5;
 
@@ -30,6 +31,7 @@ export default function ConditionPicker({ onComplete, submitLabel }: ConditionPi
   const [saving, setSaving] = useState(false);
   const [selections, setSelections] = useState<UserConditionSelection[]>([]);
   const [pendingConditionId, setPendingConditionId] = useState<ConditionId | null>(null);
+  const [educatingConditionId, setEducatingConditionId] = useState<ConditionId | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,13 +55,20 @@ export default function ConditionPicker({ onComplete, submitLabel }: ConditionPi
     }
   }
 
+  /** Both call sites below (a direct under-cap select, and a cap-of-5
+   * swap-in) are the only two places a condition actually becomes newly
+   * selected — `setEducatingConditionId` here, and nowhere on the
+   * deselect/remove path, is what makes the FDA SaMD educational-
+   * transparency modal fire only on selection, never on deselection. */
   function addCondition(id: ConditionId) {
     setSelections((prev) => [...prev, { conditionId: id }]);
+    setEducatingConditionId(id);
   }
 
   function swapIn(targetId: ConditionId, incomingId: ConditionId) {
     setSelections((prev) => [...prev.filter((s) => s.conditionId !== targetId), { conditionId: incomingId }]);
     setPendingConditionId(null);
+    setEducatingConditionId(incomingId);
   }
 
   function updateNotes(id: ConditionId, notes: string) {
@@ -105,79 +114,89 @@ export default function ConditionPicker({ onComplete, submitLabel }: ConditionPi
   const pendingConditionName = pendingConditionId ? conditionNameById.get(pendingConditionId) : null;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.heading}>Conditions</Text>
-      <Text style={styles.subheading}>Select up to {MAX_CONDITIONS} conditions.</Text>
+    <View style={styles.root}>
+      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        <Text style={styles.heading}>Conditions</Text>
+        <Text style={styles.subheading}>Select up to {MAX_CONDITIONS} conditions.</Text>
 
-      {pendingConditionId && (
-        <View style={styles.promptBanner}>
-          <Text style={styles.promptText}>
-            You have {MAX_CONDITIONS} conditions selected. Tap one below to replace it with {pendingConditionName}.
-          </Text>
-          <Pressable onPress={() => setPendingConditionId(null)}>
-            <Text style={styles.promptCancel}>Cancel</Text>
-          </Pressable>
-        </View>
-      )}
-
-      {selections.length > 0 && (
-        <View style={styles.selectedSection}>
-          <Text style={styles.selectedHeading}>
-            Selected ({selections.length}/{MAX_CONDITIONS})
-          </Text>
-          {selections.map((selection) => (
-            <View key={selection.conditionId} style={styles.selectedRow}>
-              <View style={styles.selectedRowHeader}>
-                <Text style={styles.selectedName}>{conditionNameById.get(selection.conditionId)}</Text>
-                <Pressable onPress={() => removeCondition(selection.conditionId)}>
-                  <Text style={styles.removeLink}>Remove</Text>
-                </Pressable>
-              </View>
-              <TextInput
-                style={styles.notesInput}
-                placeholder="Add a note (optional)"
-                value={selection.notes ?? ''}
-                onChangeText={(text) => updateNotes(selection.conditionId, text)}
-              />
-            </View>
-          ))}
-        </View>
-      )}
-
-      {DISPLAY_GROUPS.map((group) => {
-        const groupConditions = conditionCatalog.filter((c) => group.categories.includes(c.category));
-        if (groupConditions.length === 0) {
-          return null;
-        }
-        return (
-          <View key={group.label} style={styles.group}>
-            <Text style={styles.groupHeading}>{group.label}</Text>
-            <View style={styles.chipRow}>
-              {groupConditions.map((condition) => {
-                const selected = isSelected(condition.id as ConditionId);
-                return (
-                  <Pressable
-                    key={condition.id}
-                    style={[styles.chip, selected && styles.chipSelected]}
-                    onPress={() => handleChipPress(condition.id as ConditionId)}
-                  >
-                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{condition.name}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+        {pendingConditionId && (
+          <View style={styles.promptBanner}>
+            <Text style={styles.promptText}>
+              You have {MAX_CONDITIONS} conditions selected. Tap one below to replace it with {pendingConditionName}.
+            </Text>
+            <Pressable onPress={() => setPendingConditionId(null)}>
+              <Text style={styles.promptCancel}>Cancel</Text>
+            </Pressable>
           </View>
-        );
-      })}
+        )}
 
-      <Pressable style={styles.submitButton} onPress={handleSave} disabled={saving}>
-        <Text style={styles.submitButtonText}>{saving ? 'Saving…' : submitLabel}</Text>
-      </Pressable>
-    </ScrollView>
+        {selections.length > 0 && (
+          <View style={styles.selectedSection}>
+            <Text style={styles.selectedHeading}>
+              Selected ({selections.length}/{MAX_CONDITIONS})
+            </Text>
+            {selections.map((selection) => (
+              <View key={selection.conditionId} style={styles.selectedRow}>
+                <View style={styles.selectedRowHeader}>
+                  <Text style={styles.selectedName}>{conditionNameById.get(selection.conditionId)}</Text>
+                  <Pressable onPress={() => removeCondition(selection.conditionId)}>
+                    <Text style={styles.removeLink}>Remove</Text>
+                  </Pressable>
+                </View>
+                <TextInput
+                  style={styles.notesInput}
+                  placeholder="Add a note (optional)"
+                  value={selection.notes ?? ''}
+                  onChangeText={(text) => updateNotes(selection.conditionId, text)}
+                />
+              </View>
+            ))}
+          </View>
+        )}
+
+        {DISPLAY_GROUPS.map((group) => {
+          const groupConditions = conditionCatalog.filter((c) => group.categories.includes(c.category));
+          if (groupConditions.length === 0) {
+            return null;
+          }
+          return (
+            <View key={group.label} style={styles.group}>
+              <Text style={styles.groupHeading}>{group.label}</Text>
+              <View style={styles.chipRow}>
+                {groupConditions.map((condition) => {
+                  const selected = isSelected(condition.id as ConditionId);
+                  return (
+                    <Pressable
+                      key={condition.id}
+                      style={[styles.chip, selected && styles.chipSelected]}
+                      onPress={() => handleChipPress(condition.id as ConditionId)}
+                    >
+                      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{condition.name}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          );
+        })}
+
+        <Pressable style={styles.submitButton} onPress={handleSave} disabled={saving}>
+          <Text style={styles.submitButtonText}>{saving ? 'Saving…' : submitLabel}</Text>
+        </Pressable>
+      </ScrollView>
+
+      {educatingConditionId && (
+        <ConditionEducationModal
+          conditionId={educatingConditionId}
+          onDismiss={() => setEducatingConditionId(null)}
+        />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 20 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FEFBE8' },

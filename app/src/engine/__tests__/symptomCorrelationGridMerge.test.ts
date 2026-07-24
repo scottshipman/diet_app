@@ -32,18 +32,21 @@ function correlation(overrides: Partial<GroupedSymptomNutrientCorrelation> = {})
 }
 
 describe('mergeSymptomCorrelationsIntoGrid', () => {
-  it('tags an existing grid row with relatedSymptoms without changing its value/limit/status', () => {
+  it('leaves an existing grid row\'s value/limit/status untouched — the grid\'s own reference always wins', () => {
     const grid = [gridItem({ nutrient: 'ironMg', value: 10, limit: 18, status: 'caution' })];
     const merged = mergeSymptomCorrelationsIntoGrid(
       grid,
-      [correlation({ nutrient: 'ironMg', value: 999, limit: 999, status: 'caution', relatedSymptomNames: ['Persistent fatigue'] })],
+      [correlation({ nutrient: 'ironMg', value: 999, limit: 999, status: 'caution' })],
     );
 
     expect(merged).toHaveLength(1);
-    expect(merged[0].value).toBe(10); // unchanged — the grid's own (possibly condition-rule) value wins
+    expect(merged[0].value).toBe(10);
     expect(merged[0].limit).toBe(18);
     expect(merged[0].status).toBe('caution');
-    expect(merged[0].relatedSymptoms).toEqual(['Persistent fatigue']);
+    // No symptom-naming field on the item at all (removed 2026-07-24 —
+    // see app/README.md "Nutrient caption notes") — this function only
+    // ever decides which rows appear, never attaches symptom text.
+    expect(merged[0]).not.toHaveProperty('relatedSymptoms');
   });
 
   it('appends a new row for a correlation nutrient not already in the grid', () => {
@@ -54,7 +57,7 @@ describe('mergeSymptomCorrelationsIntoGrid', () => {
     const zincRow = merged.find((r) => r.nutrient === 'zincMg');
     expect(zincRow).toBeDefined();
     expect(zincRow?.fromConditionRule).toBe(false);
-    expect(zincRow?.relatedSymptoms).toEqual(['Hair thinning / hair loss']);
+    expect(zincRow).not.toHaveProperty('relatedSymptoms');
   });
 
   it('does not merge a "fits" correlation — only noteworthy ("caution") ones are shown', () => {
@@ -70,11 +73,11 @@ describe('mergeSymptomCorrelationsIntoGrid', () => {
     expect(mergeSymptomCorrelationsIntoGrid(grid, [])).toEqual(grid);
   });
 
-  it('leaves other grid rows without relatedSymptoms untouched', () => {
+  it('leaves other grid rows untouched', () => {
     const grid = [gridItem({ nutrient: 'ironMg' }), gridItem({ nutrient: 'calciumMg', label: 'Calcium' })];
     const merged = mergeSymptomCorrelationsIntoGrid(grid, [correlation({ nutrient: 'ironMg' })]);
 
     const calciumRow = merged.find((r) => r.nutrient === 'calciumMg');
-    expect(calciumRow?.relatedSymptoms).toBeUndefined();
+    expect(calciumRow).toEqual(gridItem({ nutrient: 'calciumMg', label: 'Calcium' }));
   });
 });

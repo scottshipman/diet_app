@@ -1,0 +1,71 @@
+import { getConditionEducationContent } from '../conditionEducation';
+import { conditionRules } from '../../content';
+
+describe('getConditionEducationContent', () => {
+  it('returns null for an unknown condition id', () => {
+    expect(getConditionEducationContent('not_a_real_condition' as never)).toBeNull();
+  });
+
+  it('uses the real condition name and the real, already-cited source — never fabricated copy', () => {
+    const content = getConditionEducationContent('hypertension');
+    expect(content?.conditionName).toBe('Hypertension (High Blood Pressure)');
+    expect(content?.thresholds).toHaveLength(1);
+
+    const [sodium] = content!.thresholds;
+    const actualRule = conditionRules.find((r) => r.id === 'hypertension_sodium_ceiling');
+    expect(sodium.ruleId).toBe('hypertension_sodium_ceiling');
+    expect(sodium.label).toBe('Sodium');
+    expect(sodium.kind).toBe('limit');
+    expect(sodium.value).toBe((actualRule as { dailyLimit: number }).dailyLimit);
+    expect(sodium.unit).toBe('mg');
+    // The disclosed source must be exactly the source the evaluator's own
+    // rule carries — this is the entire point of sourcing this content
+    // live from condition-rules.json rather than separately-authored copy.
+    expect(sodium.source).toBe(actualRule?.source);
+    expect(sodium.source).toMatch(/American Heart Association/);
+  });
+
+  it('reports every ceiling/floor rule for a multi-rule condition (CKD: sodium, potassium, phosphorus)', () => {
+    const content = getConditionEducationContent('ckd');
+    const labels = content?.thresholds.map((t) => t.label).sort();
+    expect(labels).toEqual(['Phosphorus', 'Potassium', 'Sodium']);
+    expect(content?.thresholds.every((t) => t.kind === 'limit')).toBe(true);
+    expect(content?.thresholds.every((t) => t.source.length > 0)).toBe(true);
+  });
+
+  it('includes a floor rule as "target", not "limit" (hyperlipidemia fiber)', () => {
+    const content = getConditionEducationContent('hyperlipidemia');
+    const fiber = content?.thresholds.find((t) => t.label === 'Fiber');
+    expect(fiber?.kind).toBe('target');
+    expect(fiber?.unit).toBe('g');
+  });
+
+  it('carries the rule\'s note through verbatim when present, and omits it when absent', () => {
+    const ckd = getConditionEducationContent('ckd');
+    const potassium = ckd?.thresholds.find((t) => t.label === 'Potassium');
+    expect(potassium?.note).toMatch(/representative default/);
+
+    const hypertension = getConditionEducationContent('hypertension');
+    expect(hypertension?.thresholds[0].note).toBeUndefined();
+  });
+
+  it('excludes flag and requires_data rules — only numeric ceiling/floor rules have a dashboard number to disclose', () => {
+    const nafld = getConditionEducationContent('nafld');
+    // nafld has 2 ceiling rules (sat fat, added sugar) + 1 flag rule
+    // (alcohol) in condition-rules.json — the flag must not appear here.
+    expect(nafld?.thresholds).toHaveLength(2);
+    expect(nafld?.thresholds.some((t) => t.label === 'Alcohol content')).toBe(false);
+
+    const diabetes = getConditionEducationContent('type2_diabetes');
+    // 1 ceiling rule (added sugar) + 1 requires_data rule (carb
+    // consistency) — the requires_data rule must not appear here.
+    expect(diabetes?.thresholds).toHaveLength(1);
+    expect(diabetes?.thresholds[0].label).toBe('Added sugar');
+  });
+
+  it('infers kcal for calories (the one nutrient with no unit suffix)', () => {
+    const obesity = getConditionEducationContent('obesity_weight_management');
+    const calorieThreshold = obesity?.thresholds.find((t) => t.label === 'Calories');
+    expect(calorieThreshold?.unit).toBe('kcal');
+  });
+});

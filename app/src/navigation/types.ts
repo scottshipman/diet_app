@@ -28,6 +28,7 @@ import type { MealType } from '../providers/RecipeProvider';
  *             - Symptoms
  *             - FoodPreferences
  *             - NotificationPreferences
+ *             - HealthDataConsent
  *     - RecipeDetail (root-level so it overlays the tab bar, per design
  *       guide — recipe detail is reachable from Planner and Cookbook)
  *     - AddLogEntry (root-level, same reasoning as RecipeDetail — added
@@ -127,6 +128,7 @@ export type SettingsStackParamList = {
   NotificationPreferences: undefined;
   HsaFsaLetter: undefined;
   Faq: undefined;
+  HealthDataConsent: undefined;
 };
 
 export type RootStackScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<

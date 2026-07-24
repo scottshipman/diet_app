@@ -6,6 +6,7 @@ import { getUserSymptomEntries, saveUserSymptomEntries } from '../../../data/use
 import type { SymptomFrequency, UserSymptomEntry } from '../../../data/userSymptoms';
 import { symptomLibrary } from '../../../content';
 import type { SymptomBodySystem } from '../../../content';
+import SymptomEducationModal from './SymptomEducationModal';
 
 const BODY_SYSTEM_ORDER: { system: SymptomBodySystem; label: string }[] = [
   { system: 'hair_skin_nails', label: 'Hair, Skin & Nails' },
@@ -38,6 +39,7 @@ export default function SymptomChecklist({ onComplete, submitLabel, helperText }
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [entries, setEntries] = useState<UserSymptomEntry[]>([]);
+  const [educatingSymptomId, setEducatingSymptomId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,13 +56,23 @@ export default function SymptomChecklist({ onComplete, submitLabel, helperText }
 
   const entryFor = (symptomId: string) => entries.find((e) => e.symptomId === symptomId);
 
+  /** FDA SaMD educational-transparency (PRD Story 6): logging a symptom —
+   * never un-logging one — opens SymptomEducationModal for it, so
+   * `alreadySelected` is checked before the state update, and the modal
+   * trigger only fires down the "add" branch. Mirrors ConditionPicker's
+   * addCondition/removeCondition split, just within one toggle function
+   * since symptoms (unlike conditions) have no selection cap. */
   function toggleSymptom(symptomId: string) {
+    const alreadySelected = entries.some((e) => e.symptomId === symptomId);
     setEntries((prev) => {
-      if (prev.some((e) => e.symptomId === symptomId)) {
+      if (alreadySelected) {
         return prev.filter((e) => e.symptomId !== symptomId);
       }
       return [...prev, { symptomId, frequency: 'occasional' }];
     });
+    if (!alreadySelected) {
+      setEducatingSymptomId(symptomId);
+    }
   }
 
   function setFrequency(symptomId: string, frequency: SymptomFrequency) {
@@ -87,81 +99,88 @@ export default function SymptomChecklist({ onComplete, submitLabel, helperText }
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.heading}>Symptoms</Text>
-      <Text style={styles.subheading}>{helperText ?? 'Log any symptoms you’re currently experiencing.'}</Text>
+    <View style={styles.root}>
+      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        <Text style={styles.heading}>Symptoms</Text>
+        <Text style={styles.subheading}>{helperText ?? 'Log any symptoms you’re currently experiencing.'}</Text>
 
-      {entries.length > 0 && (
-        <View style={styles.selectedSection}>
-          <Text style={styles.selectedHeading}>Selected ({entries.length})</Text>
-          {entries.map((entry) => (
-            <View key={entry.symptomId} style={styles.selectedCard}>
-              <View style={styles.selectedRowHeader}>
-                <Text style={styles.selectedName}>{symptomNameById.get(entry.symptomId)}</Text>
-                <Pressable onPress={() => toggleSymptom(entry.symptomId)}>
-                  <Text style={styles.removeLink}>Remove</Text>
-                </Pressable>
+        {entries.length > 0 && (
+          <View style={styles.selectedSection}>
+            <Text style={styles.selectedHeading}>Selected ({entries.length})</Text>
+            {entries.map((entry) => (
+              <View key={entry.symptomId} style={styles.selectedCard}>
+                <View style={styles.selectedRowHeader}>
+                  <Text style={styles.selectedName}>{symptomNameById.get(entry.symptomId)}</Text>
+                  <Pressable onPress={() => toggleSymptom(entry.symptomId)}>
+                    <Text style={styles.removeLink}>Remove</Text>
+                  </Pressable>
+                </View>
+                <View style={styles.segmentedControl}>
+                  {FREQUENCY_OPTIONS.map((option) => {
+                    const active = entry.frequency === option.value;
+                    return (
+                      <Pressable
+                        key={option.value}
+                        style={[styles.segmentButton, active && styles.segmentButtonActive]}
+                        onPress={() => setFrequency(entry.symptomId, option.value)}
+                      >
+                        <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{option.label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <TextInput
+                  style={styles.notesInput}
+                  placeholder="Add a note (optional)"
+                  value={entry.notes ?? ''}
+                  onChangeText={(text) => setNotes(entry.symptomId, text)}
+                />
               </View>
-              <View style={styles.segmentedControl}>
-                {FREQUENCY_OPTIONS.map((option) => {
-                  const active = entry.frequency === option.value;
+            ))}
+          </View>
+        )}
+
+        {BODY_SYSTEM_ORDER.map(({ system, label }) => {
+          const symptoms = symptomLibrary.filter((s) => s.bodySystem === system);
+          if (symptoms.length === 0) {
+            return null;
+          }
+          return (
+            <View key={system} style={styles.group}>
+              <Text style={styles.groupHeading}>{label}</Text>
+              <View style={styles.chipRow}>
+                {symptoms.map((symptom) => {
+                  const selected = !!entryFor(symptom.id);
                   return (
                     <Pressable
-                      key={option.value}
-                      style={[styles.segmentButton, active && styles.segmentButtonActive]}
-                      onPress={() => setFrequency(entry.symptomId, option.value)}
+                      key={symptom.id}
+                      testID={`symptom-chip-${symptom.id}`}
+                      style={[styles.chip, selected && styles.chipSelected]}
+                      onPress={() => toggleSymptom(symptom.id)}
                     >
-                      <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{option.label}</Text>
+                      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{symptom.name}</Text>
                     </Pressable>
                   );
                 })}
               </View>
-              <TextInput
-                style={styles.notesInput}
-                placeholder="Add a note (optional)"
-                value={entry.notes ?? ''}
-                onChangeText={(text) => setNotes(entry.symptomId, text)}
-              />
             </View>
-          ))}
-        </View>
+          );
+        })}
+
+        <Pressable style={styles.submitButton} onPress={handleSave} disabled={saving}>
+          <Text style={styles.submitButtonText}>{saving ? 'Saving…' : submitLabel}</Text>
+        </Pressable>
+      </ScrollView>
+
+      {educatingSymptomId && (
+        <SymptomEducationModal symptomId={educatingSymptomId} onDismiss={() => setEducatingSymptomId(null)} />
       )}
-
-      {BODY_SYSTEM_ORDER.map(({ system, label }) => {
-        const symptoms = symptomLibrary.filter((s) => s.bodySystem === system);
-        if (symptoms.length === 0) {
-          return null;
-        }
-        return (
-          <View key={system} style={styles.group}>
-            <Text style={styles.groupHeading}>{label}</Text>
-            <View style={styles.chipRow}>
-              {symptoms.map((symptom) => {
-                const selected = !!entryFor(symptom.id);
-                return (
-                  <Pressable
-                    key={symptom.id}
-                    testID={`symptom-chip-${symptom.id}`}
-                    style={[styles.chip, selected && styles.chipSelected]}
-                    onPress={() => toggleSymptom(symptom.id)}
-                  >
-                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{symptom.name}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        );
-      })}
-
-      <Pressable style={styles.submitButton} onPress={handleSave} disabled={saving}>
-        <Text style={styles.submitButtonText}>{saving ? 'Saving…' : submitLabel}</Text>
-      </Pressable>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   container: { flex: 1, backgroundColor: '#FEFBE8' },
   content: { padding: 20 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FEFBE8' },

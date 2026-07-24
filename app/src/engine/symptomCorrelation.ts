@@ -165,40 +165,27 @@ export function evaluateSymptomCorrelations(
   };
 }
 
-function decapitalize(text: string): string {
-  return text.charAt(0).toLowerCase() + text.slice(1);
-}
-
 /**
- * Deterministic replacement for the real-LLM narration this phase
- * originally shipped with. Live Guardrail testing (2026-07-21) found the
- * block was structural, not a wording problem: any output mentioning a
- * symptom and its correlated nutrient together got blocked by the
- * SymptomToConditionOrNutrientCausalClaim topic on topical proximity
- * alone (~80% of realistic outputs), regardless of definition/example
- * rewording or even removing the examples entirely — completely
- * independent of whether the sentence made a causal claim. Given the
- * grid's highlighted rows already carry every safety-relevant fact
- * regardless of whether narration succeeds, the LLM call was paying for
- * (and mostly failing to produce) phrasing polish, not new information —
- * not a good value trade for a Guardrail-billed call at an ~80% failure
- * rate. This template guarantees the same correlation-only,
- * clinician-referral-including wording every time, at zero AWS cost, with
- * no possibility of the classifier intervening on it (there's nothing to
- * intervene on — it never leaves the device).
+ * REMOVED (2026-07-24): this file used to export `buildSymptomCorrelationNote`,
+ * a deterministic replacement for real-LLM narration (added 2026-07-21
+ * after live Guardrail testing found the LLM version structurally
+ * blocked ~80% of the time — any output mentioning a symptom and its
+ * correlated nutrient together tripped the SymptomToConditionOrNutrientCausalClaim
+ * topic on topical proximity alone, regardless of wording). That
+ * deterministic template produced sentences like "..., which may relate
+ * to your logged persistent fatigue" — paired with the Tracker's live,
+ * personalized nutrient percentage, this is exactly the FDA/FTC
+ * disease/symptom-mitigation claim pattern Guardrails' own instinct to
+ * block was (correctly) protecting against; the template just happened
+ * to bypass Guardrails entirely by never calling Bedrock. Removed rather
+ * than reworded — see domains/tracker/components/NutrientGauge.tsx and
+ * engine/nutrientStructureFunctionCaptions.ts for the replacement
+ * (non-personalized, symptom-free structure/function captions shown on
+ * every nutrient row unconditionally) and app/README.md "Nutrient
+ * caption notes" for the full writeup. `evaluateSymptomCorrelations`
+ * above and `groupByNutrient` are unaffected — the underlying
+ * correlation computation is still used by
+ * engine/micronutrients.ts's `mergeSymptomCorrelationsIntoGrid` to decide
+ * which nutrient rows appear, just no longer to generate symptom-naming
+ * text.
  */
-export function buildSymptomCorrelationNote(correlations: GroupedSymptomNutrientCorrelation[]): string | null {
-  const noteworthy = correlations.filter((c) => c.status === 'caution');
-  if (noteworthy.length === 0) {
-    return null;
-  }
-
-  const sentences = noteworthy.map((c) => {
-    const symptoms = c.relatedSymptomNames.join(', ');
-    return c.evidenceStrength === 'weak'
-      ? `Some evidence suggests ${decapitalize(c.fact)}, which may relate to your logged ${symptoms}.`
-      : `${c.fact}, which may relate to your logged ${symptoms}.`;
-  });
-
-  return `${sentences.join(' ')} Persistent or severe symptoms are worth discussing with a healthcare provider.`;
-}

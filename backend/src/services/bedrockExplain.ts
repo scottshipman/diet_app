@@ -47,12 +47,30 @@ export interface ExplanationRequest {
  * nutrient together got blocked (~80% of realistic outputs) purely on
  * topical proximity, regardless of phrasing — confirmed by testing 6
  * different rewordings and even removing the topic's own examples
- * entirely, with zero change in behavior. Since the Tracker's highlighted
- * grid rows already carry every safety-relevant fact independent of
- * narration, that kind was removed in favor of a deterministic template
- * (`app/src/engine/symptomCorrelation.ts`'s `buildSymptomCorrelationNote`)
- * — zero Guardrail/model cost, and no possibility of the classifier
- * intervening on text that never leaves the device.
+ * entirely, with zero change in behavior. That kind was removed in favor
+ * of a deterministic client-side template
+ * (`app/src/engine/symptomCorrelation.ts`'s then-`buildSymptomCorrelationNote`,
+ * since removed) — reasoned at the time as "zero Guardrail/model cost,
+ * and no possibility of the classifier intervening on text that never
+ * leaves the device."
+ *
+ * **2026-07-24 correction:** that reasoning missed the actual point of
+ * the Guardrail's block. FDA/FTC structure-function-claim guidance
+ * treats pairing a *live, personalized* computed value with a *named
+ * symptom* as an impermissible disease/symptom-mitigation claim,
+ * regardless of hedging language ("...may relate to your logged
+ * fatigue"). The Guardrail's ~80% block rate wasn't a false positive to
+ * engineer around — it was (imprecisely, on topical proximity rather
+ * than the real distinguishing factor) catching a real compliance
+ * problem. Routing that content through a path Guardrails don't cover
+ * didn't fix the problem, it just removed the safety net. The actual fix
+ * (`app/src/domains/tracker/components/NutrientGauge.tsx` +
+ * `app/src/engine/nutrientStructureFunctionCaptions.ts`) replaces the
+ * symptom-naming text with fixed, non-personalized structure/function
+ * captions and never reintroduces symptom-linked narration here — this
+ * prompt's continued silence on symptom correlation (above) is still the
+ * right call, now for a clearer reason: there's nothing left to narrate.
+ * See app/README.md "Nutrient caption notes" for the full writeup.
  */
 const SYSTEM_PROMPT = `You are a plain-language nutrition narrator for a lifestyle-support app. Stay strictly in that lifestyle-support register at all times.
 Rules:

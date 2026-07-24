@@ -1,0 +1,54 @@
+import { render, screen, fireEvent } from '@testing-library/react-native';
+import HealthDataConsentForm from '../HealthDataConsentForm';
+
+describe('HealthDataConsentForm', () => {
+  it('shows both "I Consent" and "I Do Not Consent" with neither pre-selected', async () => {
+    await render(<HealthDataConsentForm onGrant={jest.fn()} />);
+
+    expect(screen.getByText('I Consent')).toBeOnTheScreen();
+    expect(screen.getByText('I Do Not Consent')).toBeOnTheScreen();
+    // No declined notice and no autoGrant call before any interaction —
+    // neither option starts in a "chosen" state.
+    expect(screen.queryByText(/Health data collection is required/)).toBeNull();
+  });
+
+  it('calls onGrant only when "I Consent" is tapped', async () => {
+    const onGrant = jest.fn();
+    await render(<HealthDataConsentForm onGrant={onGrant} />);
+
+    await fireEvent.press(screen.getByText('I Consent'));
+    expect(onGrant).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call onGrant when "I Do Not Consent" is tapped, and shows an acknowledgement instead', async () => {
+    const onGrant = jest.fn();
+    await render(<HealthDataConsentForm onGrant={onGrant} />);
+
+    await fireEvent.press(screen.getByText('I Do Not Consent'));
+
+    expect(onGrant).not.toHaveBeenCalled();
+    expect(screen.getByText(/Health data collection is required/)).toBeOnTheScreen();
+  });
+
+  it('can still consent after initially declining', async () => {
+    const onGrant = jest.fn();
+    await render(<HealthDataConsentForm onGrant={onGrant} />);
+
+    await fireEvent.press(screen.getByText('I Do Not Consent'));
+    expect(await screen.findByText(/Health data collection is required/)).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByText('I Consent'));
+    expect(onGrant).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the owner-specified privacy copy: title, collection/storage/sharing bullets, and the authorization line', async () => {
+    await render(<HealthDataConsentForm onGrant={jest.fn()} />);
+
+    expect(screen.getByText('Health Information Privacy')).toBeOnTheScreen();
+    expect(screen.getByText(/select specific health profiles on the next screen/)).toBeOnTheScreen();
+    expect(screen.getByText(/Your selected profile names\./)).toBeOnTheScreen();
+    expect(screen.getByText(/Locked strictly on this device\./)).toBeOnTheScreen();
+    expect(screen.getByText(/No one\. We never transmit or sell it\./)).toBeOnTheScreen();
+    expect(screen.getByText(/authorize Convita to locally process this health data/)).toBeOnTheScreen();
+  });
+});

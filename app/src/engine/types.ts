@@ -236,16 +236,6 @@ export interface MicronutrientGridItem {
   status: FitStatus;
   source: string;
   fromConditionRule: boolean;
-  /**
-   * Symptom names (Phase 9) currently logged that name this nutrient in
-   * content/symptom-nutrient-mapping.json — populated only when merging
-   * in `engine/symptomCorrelation.ts`'s output (see
-   * `mergeSymptomCorrelationIntoGrid`). Undefined/empty for a plain
-   * condition- or DRI-sourced row with no symptom link, per the design
-   * guide's "highlighted row in this same micronutrient list" instruction
-   * rather than a separate screen.
-   */
-  relatedSymptoms?: string[];
 }
 
 /**

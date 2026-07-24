@@ -15,6 +15,8 @@ import { createTable, schemaMigrations, unsafeExecuteSql } from '@nozbe/watermel
  * case), only for a device upgrading from an existing v1-v5 database.
  * v6 -> v7 (Phase 14): adds earned_badges.
  * v7 -> v8 (2026-07-24): adds notification_log.
+ * v8 -> v9 (2026-07-24): adds health_data_consent (Health Data Collection
+ * Consent, MHMDA/SB 370).
  * See schema.ts for all table shapes. Add further migration entries
  * here — not a schema.ts edit in place — for any future released
  * table-shape change.
@@ -117,6 +119,21 @@ export const migrations = schemaMigrations({
             { name: 'notification_type', type: 'string', isIndexed: true },
             { name: 'dedupe_key', type: 'string', isIndexed: true },
             { name: 'sent_at', type: 'number' },
+          ],
+        }),
+      ],
+    },
+    {
+      toVersion: 9,
+      steps: [
+        createTable({
+          name: 'health_data_consent',
+          columns: [
+            { name: 'granted', type: 'boolean' },
+            { name: 'consent_version', type: 'string' },
+            { name: 'granted_at', type: 'number', isOptional: true },
+            { name: 'created_at', type: 'number' },
+            { name: 'updated_at', type: 'number' },
           ],
         }),
       ],

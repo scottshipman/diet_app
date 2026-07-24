@@ -1,9 +1,11 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { STATUS_COLOR } from '../../../engine/statusPresentation';
-import type { FitStatus } from '../../../engine/types';
+import { NUTRIENT_STRUCTURE_FUNCTION_CAPTIONS } from '../../../engine/nutrientStructureFunctionCaptions';
+import type { FitStatus, NutrientKey } from '../../../engine/types';
 
 interface Props {
+  nutrient: NutrientKey;
   label: string;
   value: number;
   limit: number;
@@ -11,25 +13,30 @@ interface Props {
   status: FitStatus;
   /** e.g. "mg", "mcg" — appended to value/limit in the accessibility label only, keeps the visual row terse. */
   unit?: string;
-  /** Phase 9 — "may relate to your logged X" caption, shown for a row a
-   * currently-logged symptom names (engine/micronutrients.ts's
-   * `mergeSymptomCorrelationsIntoGrid`). The design guide's own
-   * "highlighted row" instruction — this caption plus the caution color
-   * already applied via `status` together are the "highlight", no
-   * separate visual treatment needed. */
-  relatedSymptoms?: string[];
 }
 
 /**
  * "Nutrient threshold gauge" (design guide §2.5) — a horizontal progress
  * bar per nutrient, current intake vs. ceiling/floor, color-shifting
  * through the fit-state palette. Reused for both the Tracker's
- * vitamins/minerals grid (engine/micronutrients.ts output) and could be
- * reused for a future per-rule ceiling/floor display elsewhere.
+ * vitamins/minerals grid (engine/micronutrients.ts output) and the
+ * Planner's day forecast (PlannerDayForecast.tsx).
+ *
+ * The caption under every row is a fixed, non-personalized structure/
+ * function statement (engine/nutrientStructureFunctionCaptions.ts) —
+ * shown unconditionally for every nutrient, not just ones a logged
+ * symptom happens to flag. This replaced a per-row "May relate to logged
+ * {symptom}" caption (2026-07-24) that paired this row's own live,
+ * personalized percentage with a named symptom — exactly the FDA/FTC
+ * disease-claim pattern this app must avoid (a structure/function claim
+ * describes the nutrient's normal biological role in general, never the
+ * user's own data or a named ailment). See app/README.md "Nutrient
+ * caption notes" for the full incident writeup.
  */
-export default function NutrientGauge({ label, value, limit, percentOfLimit, status, unit, relatedSymptoms }: Props) {
+export default function NutrientGauge({ nutrient, label, value, limit, percentOfLimit, status, unit }: Props) {
   const pct = Math.round(percentOfLimit * 100);
   const color = STATUS_COLOR[status];
+  const caption = NUTRIENT_STRUCTURE_FUNCTION_CAPTIONS[nutrient];
   // `value`/`limit` are running float sums and routinely land on
   // something like `56.31999999999999` — round to 1 decimal for the
   // screen-reader label (the only place this component surfaces them as
@@ -51,9 +58,7 @@ export default function NutrientGauge({ label, value, limit, percentOfLimit, sta
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${Math.min(100, Math.max(0, pct))}%`, backgroundColor: color }]} />
       </View>
-      {relatedSymptoms && relatedSymptoms.length > 0 && (
-        <Text style={styles.symptomCaption}>May relate to logged {relatedSymptoms.join(', ')}</Text>
-      )}
+      {caption && <Text style={styles.captionText}>{caption}</Text>}
     </View>
   );
 }
@@ -65,5 +70,5 @@ const styles = StyleSheet.create({
   percent: { fontSize: 12, fontWeight: '600' },
   track: { height: 6, borderRadius: 999, backgroundColor: '#F1EFE8', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 999 },
-  symptomCaption: { fontSize: 10, color: '#6B7280', marginTop: 3 },
+  captionText: { fontSize: 10, color: '#6B7280', marginTop: 3 },
 });

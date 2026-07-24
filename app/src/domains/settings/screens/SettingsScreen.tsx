@@ -56,6 +56,10 @@ export default function SettingsScreen({ navigation }: Props) {
           <Text style={styles.linkText}>Help & FAQ</Text>
         </Pressable>
 
+        <Pressable style={styles.link} onPress={() => navigation.navigate('HealthDataConsent')}>
+          <Text style={styles.linkText}>Health data consent</Text>
+        </Pressable>
+
         <Pressable style={styles.link} onPress={handleExport} disabled={exportState === 'exporting'}>
           <Text style={styles.linkText}>
             {exportState === 'exporting' ? 'Exporting…' : 'Export my data'}

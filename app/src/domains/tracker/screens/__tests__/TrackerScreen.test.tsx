@@ -344,40 +344,45 @@ describe('TrackerScreen', () => {
       expect(screen.queryByText('Please see a healthcare provider')).toBeNull();
     });
 
-    it('highlights the affected gauges with the logged symptom name when their nutrients are trending low', async () => {
+    it('still surfaces the affected nutrient in the grid, but never names the logged symptom (FDA/FTC structure-function fix, 2026-07-24)', async () => {
       // Default profile() ironMg (2) is well under the general 18mg DRI
       // reference at any active-condition state, since none of the 7 MVP
       // conditions define an iron rule — always the general reference.
-      // Persistent fatigue names 4 nutrients (iron/B12/vitaminD/folate),
-      // all trending low with the default test profile's placeholder
-      // values — so several gauges get the caption, not just one.
+      // Persistent fatigue names iron among its correlated nutrients, so
+      // the Iron row is still present — engine/micronutrients.ts's
+      // mergeSymptomCorrelationsIntoGrid still decides *which* rows show,
+      // it just no longer attaches the symptom's name to any of them (see
+      // app/README.md "Nutrient caption notes").
       mockedGetFoodLogEntriesInRange.mockResolvedValue([entry({ profile: profile({ ironMg: 2 }) })]);
       mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue', frequency: 'occasional' }]);
       await renderScreen();
 
       await screen.findByText('Vitamins & minerals');
-      expect(screen.getAllByText(/May relate to logged Persistent fatigue/).length).toBeGreaterThan(0);
+      // A real, non-personalized structure/function caption instead.
+      expect(screen.getByText('Iron supports normal red blood cell formation and oxygen transport.')).toBeOnTheScreen();
+      // The symptom name must not appear anywhere paired with nutrient data.
+      expect(screen.queryByText(/May relate to logged/)).toBeNull();
+      expect(screen.queryByText(/Persistent fatigue/)).toBeNull();
     });
 
-    it('shows a deterministic (non-LLM) symptom-correlation note in its own "Symptom notes" box', async () => {
-      // Not an LLM call (Phase 9, revised) — engine/symptomCorrelation.ts's
-      // buildSymptomCorrelationNote, so no explain()/mockExplain wiring is
-      // needed here at all; the note appears synchronously with the grid.
+    it('never renders a "Symptom notes" box — removed entirely, not just reworded', async () => {
       mockedGetFoodLogEntriesInRange.mockResolvedValue([entry({ profile: profile({ ironMg: 2 }) })]);
       mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue', frequency: 'occasional' }]);
       await renderScreen();
 
-      await screen.findByText('Symptom notes');
-      expect(screen.getByText(/Iron intake has averaged/)).toBeOnTheScreen();
-      expect(screen.getByText(/healthcare provider/)).toBeOnTheScreen();
+      await screen.findByText('Vitamins & minerals');
+      expect(screen.queryByText('Symptom notes')).toBeNull();
+      expect(screen.queryByText(/Iron intake has averaged/)).toBeNull();
     });
 
-    it('shows no "Symptom notes" box when nothing is noteworthy', async () => {
+    it('shows the mandatory educational-tracking-only disclaimer under the micronutrient grid regardless of logged symptoms', async () => {
       mockedGetUserSymptomEntries.mockResolvedValue([]);
       await renderScreen();
 
       await screen.findByText('Nothing logged yet today.');
-      expect(screen.queryByText('Symptom notes')).toBeNull();
+      expect(
+        screen.getByText(/Nutrient estimates are for educational tracking only.*does not evaluate symptoms or diagnose medical conditions/)
+      ).toBeOnTheScreen();
     });
   });
 

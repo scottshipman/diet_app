@@ -45,6 +45,7 @@ jest.mock('../../data/activeConditions');
 jest.mock('../../data/onboardingStatus');
 jest.mock('../../data/userConditions');
 jest.mock('../../data/userSymptoms');
+jest.mock('../../data/healthDataConsent');
 jest.mock('../../data/foodPreferences');
 jest.mock('../../data/notificationPreferences');
 jest.mock('../../data/favoriteRecipes');
@@ -111,6 +112,7 @@ import { getActiveConditionIds } from '../../data/activeConditions';
 import { hasCompletedOnboarding } from '../../data/onboardingStatus';
 import { getUserConditionSelections, saveUserConditionSelections } from '../../data/userConditions';
 import { getUserSymptomEntries, saveUserSymptomEntries } from '../../data/userSymptoms';
+import { getHealthDataConsentStatus, grantHealthDataConsent } from '../../data/healthDataConsent';
 import { getFoodPreferences, saveFoodPreferences } from '../../data/foodPreferences';
 import { getNotificationPreferences, saveNotificationPreferences } from '../../data/notificationPreferences';
 import { getFoodLogEntriesInRange, getAllFoodLogEntries, logManualFoodEntry } from '../../data/foodLog';
@@ -131,6 +133,8 @@ const mockedGetUserConditionSelections = getUserConditionSelections as jest.Mock
 const mockedSaveUserConditionSelections = saveUserConditionSelections as jest.Mock;
 const mockedGetUserSymptomEntries = getUserSymptomEntries as jest.Mock;
 const mockedSaveUserSymptomEntries = saveUserSymptomEntries as jest.Mock;
+const mockedGetHealthDataConsentStatus = getHealthDataConsentStatus as jest.Mock;
+const mockedGrantHealthDataConsent = grantHealthDataConsent as jest.Mock;
 const mockedGetFoodPreferences = getFoodPreferences as jest.Mock;
 const mockedSaveFoodPreferences = saveFoodPreferences as jest.Mock;
 const mockedGetNotificationPreferences = getNotificationPreferences as jest.Mock;
@@ -159,6 +163,18 @@ beforeEach(() => {
   mockedSaveUserConditionSelections.mockResolvedValue(undefined);
   mockedGetUserSymptomEntries.mockResolvedValue([]);
   mockedSaveUserSymptomEntries.mockResolvedValue(undefined);
+  // Health Data Collection Consent (MHMDA/SB 370) defaults to already
+  // granted here, same reasoning as hasCompletedOnboarding above — this
+  // file proves navigation wiring, not the consent gate's own behavior
+  // (see HealthDataConsentGate.test.tsx/HealthDataConsentForm.test.tsx/
+  // HealthDataConsentScreen.test.tsx), except for the one dedicated test
+  // below that overrides this to prove the gate is actually wired in.
+  mockedGetHealthDataConsentStatus.mockResolvedValue({
+    granted: true,
+    consentVersion: '1',
+    grantedAt: new Date('2026-07-24T00:00:00Z'),
+  });
+  mockedGrantHealthDataConsent.mockResolvedValue(undefined);
   mockedGetFoodPreferences.mockResolvedValue(null);
   mockedSaveFoodPreferences.mockResolvedValue(undefined);
   mockedGetNotificationPreferences.mockResolvedValue(null);
@@ -275,6 +291,30 @@ describe('RootNavigator', () => {
 
     await fireEvent.press(await screen.findByText('Notifications'));
     expect(await screen.findByText('Pick a day and time for the weekly reminder to continue.')).toBeOnTheScreen();
+  });
+
+  it('gates Settings -> Conditions behind Health Data Collection Consent until explicitly granted', async () => {
+    mockedGetUserConditionSelections.mockResolvedValue([{ conditionId: 'ckd' }]);
+    mockedGetHealthDataConsentStatus.mockResolvedValueOnce({ granted: false, consentVersion: null, grantedAt: null });
+    await render(<RootNavigator />);
+    await screen.findByText(/Ready to plan the week ahead/);
+
+    await fireEvent.press(screen.getByText('Settings'));
+    await fireEvent.press(await screen.findByText('Conditions'));
+
+    // Gated — the real ConditionPicker content must not appear yet.
+    expect(await screen.findByText('Health Information Privacy')).toBeOnTheScreen();
+    expect(screen.queryByText('Selected (1/5)')).toBeNull();
+
+    mockedGetHealthDataConsentStatus.mockResolvedValue({
+      granted: true,
+      consentVersion: '1',
+      grantedAt: new Date(),
+    });
+    await fireEvent.press(screen.getByText('I Consent'));
+
+    expect(mockedGrantHealthDataConsent).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Selected (1/5)')).toBeOnTheScreen();
   });
 
   it('navigates Settings tab -> HSA/FSA letter (Phase 10), showing the real template with active conditions', async () => {

@@ -8,7 +8,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
  * src/data/migrations.ts) instead of editing existing table shapes in place.
  */
 export const schema = appSchema({
-  version: 8,
+  version: 9,
   tables: [
     // Reference/catalog tables mirroring the bundled condition-rules and
     // symptom-nutrient JSON (src/content) into queryable local rows.
@@ -181,6 +181,26 @@ export const schema = appSchema({
         { name: 'notification_type', type: 'string', isIndexed: true },
         { name: 'dedupe_key', type: 'string', isIndexed: true },
         { name: 'sent_at', type: 'number' },
+      ],
+    }),
+
+    // Health Data Collection Consent (v9). Singleton — at most one row.
+    // Washington's My Health My Data Act and Nevada SB 370 require
+    // explicit, separate consent before collecting consumer health data
+    // (condition/symptom selections both qualify); a bundled Terms/
+    // Privacy checkbox doesn't satisfy that. `granted` toggles false on
+    // revoke rather than deleting the row, so `granted_at` survives as a
+    // true "last granted" record even across a revoke/re-grant cycle —
+    // `updated_at` (from WatermelonDB's own bookkeeping) already covers
+    // "when did this row last change" for either direction.
+    tableSchema({
+      name: 'health_data_consent',
+      columns: [
+        { name: 'granted', type: 'boolean' },
+        { name: 'consent_version', type: 'string' },
+        { name: 'granted_at', type: 'number', isOptional: true },
+        { name: 'created_at', type: 'number' },
+        { name: 'updated_at', type: 'number' },
       ],
     }),
   ],

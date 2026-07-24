@@ -25,10 +25,13 @@ interface Props {
  * engine code.
  *
  * Deliberately omits, unlike `TrackerSummaryPanel`: consistency/streak
- * stats and the symptom-correlation note (both derived from actual logged
- * history, meaningless for a not-yet-eaten planned day), and the LLM
- * recap text (the explicitly-deferred, Bedrock-costed half of this
- * feature — see the Planner-forecast discussion, 2026-07-24).
+ * stats (derived from actual logged history, meaningless for a
+ * not-yet-eaten planned day), and the LLM recap text (the
+ * explicitly-deferred, Bedrock-costed half of this feature — see the
+ * Planner-forecast discussion, 2026-07-24). Also never merges in
+ * symptom-correlation extra rows the way TrackerSummaryPanel's grid can
+ * (`micronutrientGrid` here is always the plain fixed-4 grid) — a
+ * planned-but-not-yet-eaten day has nothing to correlate against.
  */
 export default function PlannerDayForecast({ totalProfile, evaluation, micronutrientGrid, conditionNameById }: Props) {
   const breakdown = computeMacroBreakdown(totalProfile);
@@ -68,15 +71,19 @@ export default function PlannerDayForecast({ totalProfile, evaluation, micronutr
         {micronutrientGrid.map((item) => (
           <NutrientGauge
             key={item.nutrient}
+            nutrient={item.nutrient}
             label={item.label}
             value={item.value}
             limit={item.limit}
             percentOfLimit={item.percentOfLimit}
             status={item.status}
-            relatedSymptoms={item.relatedSymptoms}
           />
         ))}
       </View>
+      <Text style={styles.dashboardDisclaimer}>
+        Nutrient estimates are for educational tracking only, based on USDA FoodData Central data. This tool does
+        not evaluate symptoms or diagnose medical conditions.
+      </Text>
     </View>
   );
 }
@@ -93,4 +100,5 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 0.5, borderTopColor: '#E5E7EB', marginVertical: 14 },
   sectionHeading: { fontSize: 12, fontWeight: '600', color: '#6B7280', marginBottom: 8 },
   gaugeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  dashboardDisclaimer: { fontSize: 10, lineHeight: 14, color: '#9CA3AF', marginTop: 8 },
 });

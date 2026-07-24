@@ -164,7 +164,40 @@ with a deterministic template that guarantees the same correlation-only,
 clinician-referral-including wording every time at zero AWS cost. The two
 red-flag symptoms bypass all of this by construction, showing a
 persistent clinician-referral banner instead. See `app/README.md` "Phase 9
-notes" for the full testing trail.
+notes" for the full testing trail. **Superseded 2026-07-24** — the
+"Symptom notes" box described above was removed entirely for FDA/FTC
+structure/function-claim compliance; see "Nutrient caption notes" below
+for what replaced it.
+
+**Nutrient caption notes (2026-07-24): code complete and verified via
+Jest.** A real compliance gap in the Phase 9 feature above: the Tracker's
+per-nutrient gauges and its "Symptom notes" box both paired a live,
+personalized computed value with a named symptom ("May relate to logged
+Persistent fatigue," "Iron intake has averaged 40%... which may relate to
+your logged fatigue") — exactly the pattern FDA/FTC guidance treats as an
+impermissible disease/symptom-mitigation claim rather than a permitted
+structure/function claim, regardless of the hedging language. Notably,
+this content was 100% client-side deterministic text that never touched
+Bedrock — the ~80% Guardrail block rate Phase 9 measured and engineered
+around was, in hindsight, the Guardrail correctly catching a real
+compliance problem; routing around it with an unprotected client-side
+template removed the safety net rather than fixing the underlying issue
+(see `backend/src/services/bedrockExplain.ts`'s updated doc comment for
+the full correction). Fix: `NutrientGauge` now shows a fixed,
+non-personalized structure/function caption on every row unconditionally
+(`engine/nutrientStructureFunctionCaptions.ts`, e.g. "Iron supports normal
+red blood cell formation and oxygen transport") instead of any
+symptom-derived text; the "Symptom notes" box and
+`buildSymptomCorrelationNote` were deleted outright rather than reworded;
+and a standing disclaimer ("Nutrient estimates are for educational
+tracking only, based on USDA FoodData Central data. This tool does not
+evaluate symptoms or diagnose medical conditions.") now sits under every
+micronutrient grid (Tracker and Planner's day forecast, both of which
+reuse the same `NutrientGauge` component). The underlying
+symptom-correlation computation is untouched and still decides which
+nutrient rows appear in the grid — only the symptom-naming text was
+removed, not the feature's real nutritional value. See `app/README.md`
+"Nutrient caption notes" for the full incident writeup.
 
 **Phase 10 (Settings, Data Export, HSA/FSA Doc, Local Backup): code
 complete and verified via Jest.** Settings' condition/symptom/preference
@@ -287,6 +320,92 @@ from `providers/mock/allRecipes.ts`'s `ALL_RECIPES` (hand-authored +
 ingested, concatenated) instead of `SEED_RECIPES` alone. See
 `app/README.md` "MyPlate ingestion notes" for the full field-mapping
 table and known heuristic limitations.
+
+**Health Data Collection Consent (2026-07-24): code complete and verified
+via Jest.** Closes a real regulatory gap the PRD's §4 "Security & Privacy"
+section had already flagged in principle (Washington's My Health My Data
+Act) but never turned into a product requirement: MHMDA and Nevada SB 370
+both require explicit, separate consent — not a bundled Terms/Privacy
+checkbox — before collecting consumer health data, and this app's
+Conditions/Symptoms screens had none. `HealthDataConsentGate`
+(`app/src/domains/onboarding/components`) wraps `ConditionPicker` and
+`SymptomChecklist` everywhere either is mounted — `OnboardingStack`'s
+first visit and `SettingsStack`'s post-onboarding edit screens both reuse
+the exact same two components, so one gate component covers every entry
+point rather than a separate onboarding wizard step that `SettingsStack`
+would need to duplicate. Per the owner's explicit decisions: declining
+blocks outright (no bypass, no "limited mode"), consent is a single
+shared grant covering both Conditions and Symptoms (not two separate
+prompts), and a new Settings screen (`HealthDataConsentScreen`) lets the
+user view grant status and revoke it — revoking re-locks both screens
+behind the gate again but does **not** delete the already-collected
+`user_conditions`/`user_symptoms` rows, since that data was lawfully
+collected under a consent valid at the time, and condition-aware features
+elsewhere keep reading it until the user re-consents. New singleton table
+`health_data_consent` (schema v9) records `granted`, a `consent_version`
+string (so a past grant can be told apart from consent to future,
+materially different copy), and `granted_at` (left untouched by a
+revoke, so it survives as a true "last granted" timestamp independent of
+WatermelonDB's own `updated_at`). Also folded into the Phase 10 local
+data export for a complete backup. See `app/README.md` "Health Data
+Consent notes" for the full decision trail.
+
+**FDA SaMD Educational Transparency (2026-07-24): code complete and
+verified via Jest.** A second, distinct regulatory requirement from Health
+Data Consent above (that one gates *collecting* condition/symptom data;
+this one governs *disclosing* what a condition selection actually changes
+once collection is allowed): the app's non-device-exemption FDA framing
+(§4 of the PRD) requires that any dashboard number the app computes for a
+user be explainable, not opaque. `ConditionEducationModal`
+(`app/src/domains/onboarding/components`) now opens the moment a
+condition is newly selected — never on deselection — showing the real
+condition name, exactly which dashboard target(s) that selection sets
+(e.g., "Target Daily Sodium limit: 2,300 mg"), the real government/
+clinical source behind each, and a standing "educational baseline, not a
+substitute for a physician's prescription" disclaimer. Every number and
+citation is read live from `content/condition-rules.json` — the same data
+the deterministic engine (`engine/evaluator.ts`) actually evaluates
+against — via a new pure function, `engine/conditionEducation.ts`, so this
+disclosure can never drift from real app behavior the way separately
+hand-authored copy could. Wired into `ConditionPicker`, which
+`OnboardingStack` and `SettingsStack` both already mount identically, so
+onboarding's first pass and Settings' post-onboarding editing get the same
+behavior automatically. See `app/README.md` "Condition Education notes"
+for the full decision trail, including why flag/`requires_data` rules are
+deliberately excluded (no numeric dashboard target to disclose) and how
+multi-rule conditions (e.g., CKD's sodium/potassium/phosphorus) are
+handled.
+
+**FDA SaMD Educational Transparency, extended to Symptoms (2026-07-24):
+code complete and verified via Jest.** The owner's follow-up request: "do
+the same for each of the symptoms, since they fall under the same
+guidelines." `SymptomEducationModal` opens the moment a symptom is newly
+logged — never on un-logging — via the same `getSymptomEducationContent`
+data-derivation pattern as conditions, but reading
+`content/nutrient-reference-values.json` (the general-population DRI
+reference `engine/symptomCorrelation.ts` actually checks tracked intake
+against) rather than condition-rules.json, since logging a symptom never
+changes a dashboard number itself — engine/symptomCorrelation.ts always
+uses the general reference regardless of active conditions. Copy is
+deliberately framed as a correlation the app will watch for ("General
+Daily Fiber target: 28 g," "Fiber is commonly associated with this
+symptom") rather than a target being set, with evidence-strength hedging
+per rule (weak evidence: "Some evidence associates...") and a standing
+"educational correlation, not a diagnosis" disclaimer — both required by
+the PRD's own Story 6 constraint that symptom correlation never claims
+causation. Red-flag symptoms (excessive thirst/frequent urination,
+unexplained rapid weight loss) show no modal at all, since they carry no
+nutrient rule by construction. Wired into `SymptomChecklist`, reused
+identically by `OnboardingStack` and `SettingsStack` the same way
+`ConditionPicker` is. A shared `engine/nutrientUnits.ts` helper (unit
+inferred from each nutrient key's own naming suffix) now backs both this
+and the condition modal, replacing conditionEducation.ts's own
+previously-duplicated unit table. See `app/README.md` "Condition
+Education notes" for the full decision trail, including a documented
+correction: the owner's original mockup illustrated hypertension's sodium
+threshold as 1,500mg, but the app's actual configured rule is 2,300mg —
+this feature deliberately discloses the real configured value, never the
+mockup's illustrative one.
 
 ## Repo layout
 

@@ -21,10 +21,6 @@ interface Props {
    * number relevant to a tracking session. */
   dailyTrackingStreak: number;
   recap: string;
-  /** Phase 9 — a short note about currently-logged (non-red-flag)
-   * symptoms whose associated nutrient is trending low/high, shown only
-   * when at least one such correlation exists. */
-  symptomCorrelationNote?: string | null;
   /** Phase 12 follow-up — renders a "Revise your plan" link under the
    * recap when provided; the caller (TrackerScreen) only passes this when
    * its deterministic evaluation actually flags a concern, so omitting it
@@ -41,6 +37,17 @@ interface Props {
  * instruction — the caller (TrackerScreen) supplies a different
  * `totalProfile`/`evaluation`/`micronutrientGrid` for each period, nothing
  * about this component itself is period-specific.
+ *
+ * No longer renders a "Symptom notes" box (removed 2026-07-24) — it used
+ * to pair a live, personalized nutrient fact with a named symptom ("...,
+ * which may relate to your logged fatigue"), which FDA/FTC guidance
+ * treats as an impermissible disease/symptom-mitigation claim rather than
+ * a permitted structure/function claim, regardless of the hedging
+ * language. See app/README.md "Nutrient caption notes" for the full
+ * writeup. The vitamins/minerals grid below still gets an extra row when
+ * a logged symptom's correlated nutrient trends low
+ * (engine/micronutrients.ts's `mergeSymptomCorrelationsIntoGrid`) — that
+ * mechanism stayed, only the symptom-naming text was removed.
  */
 export default function TrackerSummaryPanel({
   totalProfile,
@@ -51,7 +58,6 @@ export default function TrackerSummaryPanel({
   consistencyWindowDays,
   dailyTrackingStreak,
   recap,
-  symptomCorrelationNote,
   onRevisePlan,
 }: Props) {
   const breakdown = computeMacroBreakdown(totalProfile);
@@ -109,22 +115,19 @@ export default function TrackerSummaryPanel({
         {micronutrientGrid.map((item) => (
           <NutrientGauge
             key={item.nutrient}
+            nutrient={item.nutrient}
             label={item.label}
             value={item.value}
             limit={item.limit}
             percentOfLimit={item.percentOfLimit}
             status={item.status}
-            relatedSymptoms={item.relatedSymptoms}
           />
         ))}
       </View>
-
-      {symptomCorrelationNote && (
-        <View style={styles.symptomNoteBox}>
-          <Text style={styles.symptomNoteHeading}>Symptom notes</Text>
-          <Text style={styles.recapText}>{symptomCorrelationNote}</Text>
-        </View>
-      )}
+      <Text style={styles.dashboardDisclaimer}>
+        Nutrient estimates are for educational tracking only, based on USDA FoodData Central data. This tool does
+        not evaluate symptoms or diagnose medical conditions.
+      </Text>
 
       <View style={styles.recapBox}>
         <Text style={styles.recapText}>{recap}</Text>
@@ -157,10 +160,9 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 0.5, borderTopColor: '#E5E7EB', marginVertical: 14 },
   sectionHeading: { fontSize: 12, fontWeight: '600', color: '#6B7280', marginBottom: 8 },
   gaugeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  dashboardDisclaimer: { fontSize: 10, lineHeight: 14, color: '#9CA3AF', marginTop: 8 },
   recapBox: { marginTop: 14, backgroundColor: '#FEFBE8', borderRadius: 12, padding: 10 },
   recapText: { fontSize: 13, color: '#1F2937', lineHeight: 18 },
   revisePlanLink: { marginTop: 8 },
   revisePlanLinkText: { fontSize: 13, fontWeight: '600', color: '#1B8A5A' },
-  symptomNoteBox: { marginTop: 14, backgroundColor: '#FDF6EC', borderRadius: 12, padding: 10 },
-  symptomNoteHeading: { fontSize: 11, fontWeight: '700', color: '#9A6B1E', marginBottom: 4 },
 });

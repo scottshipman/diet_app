@@ -25,7 +25,7 @@ describe('SettingsScreen', () => {
     mockNavigate.mockReset();
   });
 
-  it('renders links to Conditions, Symptoms, Food preferences, Notifications, HSA/FSA letter, and Help & FAQ', async () => {
+  it('renders links to Conditions, Symptoms, Food preferences, Notifications, HSA/FSA letter, Help & FAQ, and Health data consent', async () => {
     await renderScreen();
 
     expect(screen.getByText('Conditions')).toBeOnTheScreen();
@@ -34,6 +34,15 @@ describe('SettingsScreen', () => {
     expect(screen.getByText('Notifications')).toBeOnTheScreen();
     expect(screen.getByText('HSA/FSA letter')).toBeOnTheScreen();
     expect(screen.getByText('Help & FAQ')).toBeOnTheScreen();
+    expect(screen.getByText('Health data consent')).toBeOnTheScreen();
+  });
+
+  it('navigates to the Health data consent screen', async () => {
+    await renderScreen();
+
+    await fireEvent.press(screen.getByText('Health data consent'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('HealthDataConsent');
   });
 
   it('navigates to the HSA/FSA letter screen', async () => {

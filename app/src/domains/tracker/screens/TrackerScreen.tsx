@@ -25,7 +25,7 @@ import { evaluateNutrientProfile } from '../../../engine/evaluator';
 import { buildConditionFacts, buildMicronutrientFacts } from '../../../engine/explanationFacts';
 import { buildMicronutrientGrid, mergeSymptomCorrelationsIntoGrid } from '../../../engine/micronutrients';
 import { buildTrackerRecap, findNotableNutritionConcern } from '../../../engine/recap';
-import { buildSymptomCorrelationNote, evaluateSymptomCorrelations } from '../../../engine/symptomCorrelation';
+import { evaluateSymptomCorrelations } from '../../../engine/symptomCorrelation';
 import type { ConditionId } from '../../../engine/types';
 import { conditions as conditionCatalog, symptomLibrary } from '../../../content';
 import type { MainTabScreenProps } from '../../../navigation/types';
@@ -174,15 +174,6 @@ export default function TrackerScreen({ navigation }: Props) {
 
   const facts = [...buildConditionFacts(evaluation, conditionNameById), ...buildMicronutrientFacts(baseMicronutrientGrid)];
   const explanationRequestKey = JSON.stringify({ kind: 'tracker_recap', periodLabel, facts });
-
-  // Deterministic, not an LLM call (Phase 9, revised 2026-07-21) — live
-  // Guardrail testing found the block on this narration kind was
-  // structural (~80% of realistic outputs blocked on topical proximity
-  // alone, unrelated to actual causal-claim wording), so every Bedrock/
-  // Guardrail-billed call was mostly paying for phrasing polish on
-  // information the highlighted grid rows already show in full. See
-  // engine/symptomCorrelation.ts's own doc comment for the full finding.
-  const symptomCorrelationNote = buildSymptomCorrelationNote(symptomCorrelation.nutrientCorrelations);
 
   // Automatic-on-view, cached-per-input, silent-fallback-on-failure — same
   // Phase 7 decisions as Recipe Detail. The fallback here is the Phase 5
@@ -371,7 +362,6 @@ export default function TrackerScreen({ navigation }: Props) {
           consistencyWindowDays={7}
           dailyTrackingStreak={dailyTrackingStreak}
           recap={recap}
-          symptomCorrelationNote={symptomCorrelationNote}
           onRevisePlan={
             nutritionConcern
               ? () => navigation.navigate('MealSuggestionChat', { initialQuery: nutritionConcern.label })
