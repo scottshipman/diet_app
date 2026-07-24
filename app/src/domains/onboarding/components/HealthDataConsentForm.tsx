@@ -5,33 +5,46 @@ export interface HealthDataConsentFormProps {
   onGrant: () => void | Promise<void>;
 }
 
+type Choice = 'consent' | 'decline' | null;
+
 /**
  * The explicit, separate consent Washington's My Health My Data Act and
  * Nevada SB 370 require before collecting consumer health data — a
  * bundled Terms of Service / Privacy Policy checkbox doesn't satisfy
  * either statute, regardless of what the surrounding screen discloses.
  * Two equally-weighted buttons (owner-specified copy/layout, 2026-07-24),
- * not a checkbox-then-submit pattern — neither option is pre-selected or
- * visually favored, so choosing is always a deliberate tap, never a
- * pre-checked default. "I Do Not Consent" is a local, non-persisted
- * acknowledgement only (there's no "declined" state in the schema — MHMDA
- * requires not collecting data without consent, not logging refusals);
- * the user can still tap "I Consent" afterward if they change their mind.
- * Purely presentational — HealthDataConsentGate owns persisting the grant
- * and re-checking status, and the Settings consent screen reuses this
- * same form when re-granting after a revoke, so the copy and the
- * affirmative-action requirement stay identical everywhere consent is
- * collected.
+ * not a checkbox-then-submit pattern. Both buttons render **identically**
+ * until tapped (owner correction, 2026-07-24 — the initial build had "I
+ * Consent" pre-styled green/filled while "I Do Not Consent" stayed a
+ * neutral outline, which itself visually favored one choice, defeating
+ * the "neither option is pre-selected or visually favored" requirement).
+ * Only the tapped button — whichever one it is — switches to the green
+ * "chosen" style, as feedback that a deliberate action was taken; it is
+ * never a signal that green specifically means "yes."
+ *
+ * "I Do Not Consent" is a local, non-persisted acknowledgement only
+ * (there's no "declined" state in the schema — MHMDA requires not
+ * collecting data without consent, not logging refusals); the user can
+ * still tap "I Consent" afterward if they change their mind, which
+ * re-styles that button instead. Purely presentational —
+ * HealthDataConsentGate owns persisting the grant and re-checking
+ * status, and the Settings consent screen reuses this same form when
+ * re-granting after a revoke, so the copy and the affirmative-action
+ * requirement stay identical everywhere consent is collected.
  */
 export default function HealthDataConsentForm({ onGrant }: HealthDataConsentFormProps) {
-  const [declined, setDeclined] = useState(false);
+  const [choice, setChoice] = useState<Choice>(null);
   const [saving, setSaving] = useState(false);
 
   async function handleConsent() {
-    setDeclined(false);
+    setChoice('consent');
     setSaving(true);
     await onGrant();
     setSaving(false);
+  }
+
+  function handleDecline() {
+    setChoice('decline');
   }
 
   return (
@@ -62,7 +75,7 @@ export default function HealthDataConsentForm({ onGrant }: HealthDataConsentForm
         nutrition goals.
       </Text>
 
-      {declined && (
+      {choice === 'decline' && (
         <Text style={styles.declinedNotice}>
           Health data collection is required to select conditions or log symptoms. You can tap "I Consent" above
           any time you change your mind.
@@ -70,11 +83,23 @@ export default function HealthDataConsentForm({ onGrant }: HealthDataConsentForm
       )}
 
       <View style={styles.buttonRow}>
-        <Pressable style={styles.declineButton} disabled={saving} onPress={() => setDeclined(true)}>
-          <Text style={styles.declineButtonText}>I Do Not Consent</Text>
+        <Pressable
+          style={[styles.button, choice === 'decline' && styles.buttonChosen]}
+          disabled={saving}
+          onPress={handleDecline}
+        >
+          <Text style={[styles.buttonText, choice === 'decline' && styles.buttonTextChosen]}>
+            I Do Not Consent
+          </Text>
         </Pressable>
-        <Pressable style={styles.consentButton} disabled={saving} onPress={handleConsent}>
-          <Text style={styles.consentButtonText}>{saving ? 'Saving…' : 'I Consent'}</Text>
+        <Pressable
+          style={[styles.button, choice === 'consent' && styles.buttonChosen]}
+          disabled={saving}
+          onPress={handleConsent}
+        >
+          <Text style={[styles.buttonText, choice === 'consent' && styles.buttonTextChosen]}>
+            {saving ? 'Saving…' : 'I Consent'}
+          </Text>
         </Pressable>
       </View>
     </ScrollView>
@@ -98,7 +123,9 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   buttonRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
-  declineButton: {
+  // Both buttons share this exact base style — neither is visually
+  // favored until the user actually taps one (see doc comment above).
+  button: {
     flex: 1,
     paddingVertical: 14,
     borderRadius: 12,
@@ -107,13 +134,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
   },
-  declineButtonText: { color: '#4B5563', fontSize: 15, fontWeight: '700' },
-  consentButton: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: 12,
-    backgroundColor: '#1B8A5A',
-    alignItems: 'center',
-  },
-  consentButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  buttonText: { color: '#4B5563', fontSize: 15, fontWeight: '700' },
+  // Applied to whichever button was actually tapped, regardless of which
+  // one that is — a feedback state, not a "green = yes" affordance.
+  buttonChosen: { backgroundColor: '#1B8A5A', borderColor: '#1B8A5A' },
+  buttonTextChosen: { color: '#FFFFFF' },
 });
