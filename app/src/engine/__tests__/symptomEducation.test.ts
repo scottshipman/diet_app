@@ -1,5 +1,5 @@
 import { getSymptomEducationContent } from '../symptomEducation';
-import { nutrientReferenceValues } from '../../content';
+import { nutrientReferenceValues, symptomLibrary } from '../../content';
 
 describe('getSymptomEducationContent', () => {
   it('returns null for an unknown symptom id', () => {
@@ -65,5 +65,22 @@ describe('getSymptomEducationContent', () => {
     // is requiresData-only from silently rendering an empty modal.
     const content = getSymptomEducationContent('mood-changes-irritability');
     expect(content).not.toBeNull();
+  });
+
+  it('never leaks an internal filename or a cross-reference to another rule/symptom into a displayed source (regression, 2026-07-24)', () => {
+    // A real incident: ironMg's source in nutrient-reference-values.json
+    // used to read "...same reasoning as condition-rules.json's ADHD
+    // protein floor" — a raw internal cross-file reference, rendered
+    // verbatim by SymptomEducationModal to anyone who logged a
+    // fatigue-adjacent symptom. Every non-red-flag symptom in the library
+    // is checked here, not just the one that leaked.
+    const forbidden = /condition-rules\.json|nutrient-reference-values\.json|symptom-nutrient-mapping\.json/i;
+
+    for (const symptom of symptomLibrary) {
+      const content = getSymptomEducationContent(symptom.id);
+      for (const threshold of content?.thresholds ?? []) {
+        expect(threshold.source).not.toMatch(forbidden);
+      }
+    }
   });
 });

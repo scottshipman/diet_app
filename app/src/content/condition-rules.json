@@ -1,6 +1,6 @@
 {
   "contentVersion": 1,
-  "_disclaimer": "Numeric thresholds are sourced from published, publicly available clinical guidelines (AHA, FDA, NKF/KDOQI, NIH ODS) as engineering judgment for MVP development, per an explicit owner decision on 2026-07-19 (no PRD-supplied numeric values, no contracted RD yet). Per PRD §3's own evaluation strategy, the condition-rules table must be reviewed by a contracted Registered Dietitian at launch and at each new condition addition — treat every value here as provisional until that review happens. See app/README.md 'Engine notes' for the full reasoning and citation list.",
+  "_disclaimer": "Numeric thresholds are sourced from published, publicly available clinical guidelines (AHA, FDA, NKF/KDOQI, NIH ODS) as engineering judgment for MVP development, per an explicit owner decision on 2026-07-19 (no PRD-supplied numeric values, no contracted RD yet). Per PRD §3's own evaluation strategy, the condition-rules table must be reviewed by a contracted Registered Dietitian at launch and at each new condition addition — treat every value here as provisional until that review happens. See app/README.md 'Engine notes' for the full reasoning and citation list. IMPORTANT (2026-07-24): every `source`/`note` on a `ceiling`/`floor` rule is rendered verbatim, directly to end users, by ConditionEducationModal.tsx (FDA SaMD educational-transparency). Write both as clean, plain-language citations/caveats a real user should read — never a cross-reference to this file, another rule/condition by name, or internal engineering-status language (\"placeholder pending...\", \"revisit once...\"). Full engineering rationale for any representative-default/scoping choice belongs in app/README.md 'Engine notes', not here.",
   "conditions": [
     { "id": "hypertension", "name": "Hypertension (High Blood Pressure)", "category": "cardiometabolic" },
     { "id": "hyperlipidemia", "name": "Hyperlipidemia (High Cholesterol)", "category": "cardiometabolic" },
@@ -88,8 +88,8 @@
       "dailyLimit": 2000,
       "cautionAbovePct": 0.8,
       "evidenceStrength": "moderate",
-      "source": "FDA general reference diet calorie value (2,000kcal/day), used as a generic default.",
-      "note": "Not personalized — a real calorie target requires the user's height/weight/activity level (TDEE/BMR), which isn't captured anywhere in onboarding yet. This is a placeholder pending that data model addition, not a clinically individualized target."
+      "source": "FDA general reference diet calorie value, 2,000kcal/day.",
+      "note": "This is a general reference value, not personalized to your height, weight, or activity level."
     },
     {
       "id": "obesity_portion_pattern",
@@ -122,7 +122,7 @@
       "cautionAbovePct": 0.8,
       "evidenceStrength": "strong",
       "source": "National Kidney Foundation: CKD potassium restriction commonly 2,000-3,000mg/day depending on CKD stage and serum potassium; 2,500mg used as a representative mid-range default.",
-      "note": "Actual potassium limits vary significantly by CKD stage and lab values — this is a representative default, not a substitute for a nephrologist/RD-set individual limit."
+      "note": "Actual potassium limits vary significantly by CKD stage and lab values — this is a general reference value, not a substitute for a limit set by your kidney doctor or dietitian."
     },
     {
       "id": "ckd_phosphorus_ceiling",
@@ -154,7 +154,7 @@
       "dailyLimit": 13,
       "cautionAbovePct": 0.8,
       "evidenceStrength": "strong",
-      "source": "American Heart Association: saturated fat <6% of daily calories on a 2,000kcal reference diet (~13g/day) — same general cardiometabolic reference used for hyperlipidemia, also applicable to NAFLD dietary guidance."
+      "source": "American Heart Association: saturated fat <6% of daily calories on a 2,000kcal reference diet (~13g/day)."
     },
     {
       "id": "nafld_added_sugar_ceiling",
@@ -165,7 +165,7 @@
       "dailyLimit": 25,
       "cautionAbovePct": 0.8,
       "evidenceStrength": "moderate",
-      "source": "AHA added-sugar limit, lower bound (25g/day) — applied as the stricter NAFLD-relevant reference given fructose-reduction guidance commonly recommended for fatty liver disease, stricter than the general diabetes added-sugar ceiling."
+      "source": "American Heart Association: added-sugar limit, lower bound (25g/day), reflecting fructose-reduction guidance commonly recommended for fatty liver disease."
     },
     {
       "id": "nafld_alcohol_flag",
@@ -188,7 +188,7 @@
       "meaningfulContributionPct": 0.15,
       "evidenceStrength": "moderate",
       "source": "General adult RDA reference, 0.8g protein/kg body weight/day, applied against a representative 75kg reference body weight.",
-      "note": "Uses a generic adult reference body weight (75kg), not personalized to the actual user — same data-model gap as CKD's protein rule, but protein floors (unlike CKD's protein ceiling) are lower-stakes if imprecise, so a representative default is used rather than deferring entirely. Revisit once body-weight capture exists."
+      "note": "This target uses a general reference body weight (75kg), not your own — it's a general guideline, not personalized to you."
     },
     {
       "id": "adhd_omega3_floor",

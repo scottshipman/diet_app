@@ -43,7 +43,7 @@ describe('getConditionEducationContent', () => {
   it('carries the rule\'s note through verbatim when present, and omits it when absent', () => {
     const ckd = getConditionEducationContent('ckd');
     const potassium = ckd?.thresholds.find((t) => t.label === 'Potassium');
-    expect(potassium?.note).toMatch(/representative default/);
+    expect(potassium?.note).toMatch(/general reference value/);
 
     const hypertension = getConditionEducationContent('hypertension');
     expect(hypertension?.thresholds[0].note).toBeUndefined();
@@ -67,5 +67,35 @@ describe('getConditionEducationContent', () => {
     const obesity = getConditionEducationContent('obesity_weight_management');
     const calorieThreshold = obesity?.thresholds.find((t) => t.label === 'Calories');
     expect(calorieThreshold?.unit).toBe('kcal');
+  });
+
+  it('never leaks an internal filename or a cross-reference to another rule/condition into a displayed source/note (regression, 2026-07-24)', () => {
+    // A real incident: nutrient-reference-values.json's ironMg source used
+    // to read "...same reasoning as condition-rules.json's ADHD protein
+    // floor" — a raw internal cross-file reference rendered verbatim in
+    // SymptomEducationModal. condition-rules.json has the same class of
+    // risk (its own file name, or another condition's name, inside a
+    // ceiling/floor rule's source/note). Every ceiling/floor rule across
+    // every condition is checked here, not just the one that leaked.
+    const forbidden = /condition-rules\.json|nutrient-reference-values\.json|symptom-nutrient-mapping\.json/i;
+    const conditionIds = [
+      'hypertension',
+      'hyperlipidemia',
+      'type2_diabetes',
+      'obesity_weight_management',
+      'ckd',
+      'nafld',
+      'adhd',
+    ] as const;
+
+    for (const conditionId of conditionIds) {
+      const content = getConditionEducationContent(conditionId);
+      for (const threshold of content?.thresholds ?? []) {
+        expect(threshold.source).not.toMatch(forbidden);
+        if (threshold.note) {
+          expect(threshold.note).not.toMatch(forbidden);
+        }
+      }
+    }
   });
 });
