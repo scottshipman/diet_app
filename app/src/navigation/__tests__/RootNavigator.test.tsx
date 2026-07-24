@@ -202,7 +202,10 @@ describe('RootNavigator', () => {
     await render(<RootNavigator />);
     await screen.findByLabelText('Convita');
 
-    await fireEvent.press(screen.getByText('Get started'));
+    // WelcomeScreen is a two-step intro (2026-07-24): "Continue" past the
+    // regulatory disclaimer, then "Get started" past the privacy blurb.
+    await fireEvent.press(screen.getByText('Continue'));
+    await fireEvent.press(await screen.findByText('Get started'));
     await screen.findByText('Conditions');
     await fireEvent.press(screen.getByText('Next'));
 

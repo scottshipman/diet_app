@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Image, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { OnboardingStackScreenProps } from '../../../navigation/types';
 
@@ -12,13 +13,41 @@ type Props = OnboardingStackScreenProps<'Welcome'>;
  *
  * Branded as "Convita" (owner-provided/licensed logo, adopted 2026-07-22
  * — see app.json's `name` and the app icon set for the rest of this
- * rebrand). The wordmark image is a white recolor of the source logo's
- * dark-green wordmark (`assets/wordmark-white.png`, generated from
- * `assets/wordmark.png`'s alpha shape) specifically so it reads against
- * this card's existing dark translucent background — the card's own
- * styling is otherwise unchanged by the rebrand.
+ * rebrand). `assets/wordmark.png` and its white recolor
+ * `assets/wordmark-white.png` (2026-07-24: re-extracted from the owner's
+ * original logo mockup with real padding on all sides — the prior export
+ * had ~0px bottom padding, clipping straight through the descenders) are
+ * a matte of the mockup's dark-green wordmark against its cream
+ * background; the white version exists so it reads against this card's
+ * dark translucent background. `assets/logo-mark.png` (the bowl/leaf/
+ * heart graphic, trimmed to its alpha bounding box from
+ * `assets/splash-icon.png`) sits above the wordmark, marked
+ * `accessible={false}` since the wordmark image right below it already
+ * carries the "Convita" label.
+ *
+ * `logo-mark.png`'s bowl/leaf outline is lightened from the source
+ * mockup's near-black green (owner feedback, 2026-07-24 — the original
+ * shade barely registered against this card) via a per-cluster HSL
+ * lightness boost (+0.155 L, classified by nearest-color match against
+ * the mockup's 3 fills: bowl/leaf outline, sage leaves, orange heart) —
+ * only the outline shade moved; the sage leaves and orange heart are
+ * untouched since they already read clearly on dark. Deliberately a
+ * single adjusted palette rather than separate dark/light variants: it
+ * was checked against both this dark card and a plain light/cream
+ * background and reads clearly on either, so one asset covers both cases
+ * without the upkeep of a second file.
+ *
+ * Two-step intro (owner request, 2026-07-24): the regulatory disclaimer
+ * (step 1, "Continue") and a privacy/local-only reassurance (step 2, "Get
+ * started") are two states of this same screen — a local `step` toggle,
+ * not a second navigator route — so the background photo and brand block
+ * stay put and only the card's body copy/button swap. `navigation.navigate`
+ * to the onboarding flow's next screen only fires from step 2's button, as
+ * before.
  */
 export default function WelcomeScreen({ navigation }: Props) {
+  const [step, setStep] = useState<1 | 2>(1);
+
   return (
     <ImageBackground
       source={require('../../../../assets/welcome-background.jpeg')}
@@ -30,6 +59,12 @@ export default function WelcomeScreen({ navigation }: Props) {
         <View style={styles.card}>
           <View style={styles.brandBlock}>
             <Image
+              source={require('../../../../assets/logo-mark.png')}
+              style={styles.logoMark}
+              resizeMode="contain"
+              accessible={false}
+            />
+            <Image
               source={require('../../../../assets/wordmark-white.png')}
               style={styles.wordmark}
               resizeMode="contain"
@@ -38,13 +73,32 @@ export default function WelcomeScreen({ navigation }: Props) {
             />
             <Text style={styles.tagline}>MEAL PLAN. TRACK. THRIVE.</Text>
           </View>
-          <Text style={styles.body}>
-            This app is a lifestyle support tool — it helps you plan and track meals against your conditions and
-            symptoms. It is not a diagnosis or treatment, and it doesn’t replace advice from a healthcare provider.
-          </Text>
-          <Pressable style={styles.button} onPress={() => navigation.navigate('Conditions')}>
-            <Text style={styles.buttonText}>Get started</Text>
-          </Pressable>
+          {step === 1 ? (
+            <>
+              <Text style={styles.body}>
+                This app is a lifestyle support tool designed to align target nutrition with your unique biology,
+                taste preferences, and wellness milestones. While it helps you track meals against your body’s
+                signals, it is not a diagnosis or treatment tool, and it does not replace the personalized advice of
+                a healthcare provider.
+              </Text>
+              <Pressable style={styles.button} onPress={() => setStep(2)}>
+                <Text style={styles.buttonText}>Continue</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Text style={styles.body}>
+                Your privacy is our absolute priority. This app requires no account creation, no email, and no
+                personal details—meaning your health data never leaves your device, is never transmitted, and is
+                never sold. By taking a brief moment to complete the following short forms, you securely unlock a
+                nutrition experience completely tailored to your unique biology and taste preferences, entirely
+                offline.
+              </Text>
+              <Pressable style={styles.button} onPress={() => navigation.navigate('Conditions')}>
+                <Text style={styles.buttonText}>Get started</Text>
+              </Pressable>
+            </>
+          )}
         </View>
       </View>
     </ImageBackground>
@@ -64,8 +118,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
   },
-  brandBlock: { alignItems: 'center', gap: 6 },
-  wordmark: { width: 220, height: 40 },
+  brandBlock: { alignItems: 'center', gap: 8 },
+  logoMark: { width: 56, height: 63 },
+  // New wordmark asset (2026-07-24) is 743x187 with real padding baked in
+  // on all sides (unlike the old 710x130 export, which had ~0px bottom
+  // padding) — width:height kept at that same ~3.97 ratio.
+  wordmark: { width: 220, height: 55 },
   tagline: { fontSize: 12, fontWeight: '700', letterSpacing: 1.5, color: '#FFFFFF', opacity: 0.85 },
   body: { fontSize: 16, textAlign: 'center', color: '#FFFFFF', opacity: 0.95, lineHeight: 24 },
   button: { paddingVertical: 14, paddingHorizontal: 28, borderRadius: 12, backgroundColor: '#1B8A5A', width: '100%' },
