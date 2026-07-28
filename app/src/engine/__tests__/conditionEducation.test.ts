@@ -134,4 +134,21 @@ describe('getRuleSource', () => {
       }
     }
   });
+
+  it('never phrases a source/note as a direct instruction to the user (regression, 2026-07-28 — owner flagged nafld_alcohol_flag\'s source, "NAFLD patients should minimize alcohol use...", as reading too close to a SaMD-flagged clinical directive)', () => {
+    // A citation should state what a source says/found, never tell the
+    // user what to do — "should"/"must" are the tell. This is deliberately
+    // blunt (forbids the word outright, not just certain phrasings of it):
+    // every existing citation in this file already gets by without
+    // "should"/"must" by describing guidance rather than issuing it (e.g.
+    // "commonly recommended for..." not "you should..."), so there's no
+    // legitimate citation this should ever need to reject.
+    const forbidden = /\b(should|must)\b/i;
+    for (const rule of conditionRules) {
+      expect(rule.source).not.toMatch(forbidden);
+      if (rule.note) {
+        expect(rule.note).not.toMatch(forbidden);
+      }
+    }
+  });
 });

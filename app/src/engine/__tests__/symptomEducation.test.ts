@@ -107,4 +107,17 @@ describe('getSymptomEducationContent', () => {
       }
     }
   });
+
+  it('never phrases a symptom note or nutrient source as a direct instruction to the user (regression, 2026-07-28 — same "should"/"must" concern raised for condition-rules.json, checked here too)', () => {
+    const forbidden = /\b(should|must)\b/i;
+
+    for (const symptom of symptomLibrary) {
+      if (symptom.note) {
+        expect(symptom.note).not.toMatch(forbidden);
+      }
+    }
+    for (const reference of Object.values(nutrientReferenceValues)) {
+      expect(reference.source).not.toMatch(forbidden);
+    }
+  });
 });

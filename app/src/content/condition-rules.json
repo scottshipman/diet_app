@@ -1,6 +1,6 @@
 {
   "contentVersion": 1,
-  "_disclaimer": "Numeric thresholds are sourced from published, publicly available clinical guidelines (AHA, FDA, NKF/KDOQI, NIH ODS) as engineering judgment for MVP development, per an explicit owner decision on 2026-07-19 (no PRD-supplied numeric values, no contracted RD yet). Per PRD §3's own evaluation strategy, the condition-rules table must be reviewed by a contracted Registered Dietitian at launch and at each new condition addition — treat every value here as provisional until that review happens. See app/README.md 'Engine notes' for the full reasoning and citation list. IMPORTANT (2026-07-24): every `source`/`note` on a `ceiling`/`floor` rule is rendered verbatim, directly to end users, by ConditionEducationModal.tsx (FDA SaMD educational-transparency). Write both as clean, plain-language citations/caveats a real user should read — never a cross-reference to this file, another rule/condition by name, or internal engineering-status language (\"placeholder pending...\", \"revisit once...\"). Full engineering rationale for any representative-default/scoping choice belongs in app/README.md 'Engine notes', not here.",
+  "_disclaimer": "Numeric thresholds are sourced from published, publicly available clinical guidelines (AHA, ADA, FDA, NKF/KDOQI, NIDDK, NIH ODS, National Academies of Sciences/Engineering/Medicine, Dietary Guidelines for Americans) as engineering judgment for MVP development, per an explicit owner decision on 2026-07-19 (no PRD-supplied numeric values, no contracted RD yet). Per PRD §3's own evaluation strategy, the condition-rules table must be reviewed by a contracted Registered Dietitian at launch and at each new condition addition — treat every value here as provisional until that review happens. See app/README.md 'Engine notes' for the full reasoning and citation list. IMPORTANT (2026-07-24): every `source`/`note` on a `ceiling`/`floor` rule is rendered verbatim, directly to end users, by ConditionEducationModal.tsx (FDA SaMD educational-transparency). Write both as clean, plain-language citations/caveats a real user should read — never a cross-reference to this file, another rule/condition by name, or internal engineering-status language (\"placeholder pending...\", \"revisit once...\"). Full engineering rationale for any representative-default/scoping choice belongs in app/README.md 'Engine notes', not here.",
   "conditions": [
     { "id": "hypertension", "name": "Hypertension (High Blood Pressure)", "category": "cardiometabolic" },
     { "id": "hyperlipidemia", "name": "Hyperlipidemia (High Cholesterol)", "category": "cardiometabolic" },
@@ -175,7 +175,7 @@
       "flag": "containsAlcohol",
       "onPresence": "conflict",
       "evidenceStrength": "strong",
-      "source": "Standard NAFLD/liver-disease dietary guidance: alcohol avoidance."
+      "source": "NIDDK (National Institute of Diabetes and Digestive and Kidney Diseases): alcohol use is identified as a factor that can further damage the liver in people with NAFLD."
     },
 
     {
@@ -187,7 +187,7 @@
       "dailyTarget": 60,
       "meaningfulContributionPct": 0.15,
       "evidenceStrength": "moderate",
-      "source": "General adult RDA reference, 0.8g protein/kg body weight/day, applied against a representative 75kg reference body weight.",
+      "source": "National Academies of Sciences, Engineering, and Medicine Dietary Reference Intakes: RDA for protein, 0.8g/kg body weight/day for adults, applied against a representative 75kg reference body weight.",
       "note": "This target uses a general reference body weight (75kg), not your own — it's a general guideline, not personalized to you."
     },
     {
@@ -218,7 +218,7 @@
       "type": "requires_data",
       "label": "Meal-timing consistency",
       "evidenceStrength": "weak",
-      "source": "Some behavioral-health guidance suggests consistent meal timing may support attention and mood regulation, though evidence specific to ADHD is limited.",
+      "source": "NIH National Library of Medicine (PubMed Central): reviews of regular meal consumption (e.g., breakfast) in children show associations with better attention and behavior generally; evidence specific to meal timing and ADHD is limited.",
       "reason": "This is a multi-meal timing pattern across a full day, not something a single food or recipe can be judged against on its own."
     }
   ]
