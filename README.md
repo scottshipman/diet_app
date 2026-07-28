@@ -55,7 +55,12 @@ granularity timing, and where the food-preference option lists came
 from, since neither the PRD nor the design guide enumerates them).
 **Superseded 2026-07-24** — the symptom checklist's severity/frequency
 control and free-text notes, described above, were removed; see
-`app/README.md` "Symptom simplification notes."
+`app/README.md` "Symptom simplification notes." Also superseded: the
+Health Data Collection Consent gate (added later the same day, see
+below) now lets declining consent skip straight to Food Preferences
+instead of dead-ending the wizard, and `hasCompletedOnboarding` gained
+a second, condition-count-independent signal so that path still reaches
+Main on a return visit; see `app/README.md` "Decline-skip notes."
 
 **Phase 3 (Nutrient Engine Foundation): code complete and verified via
 Jest.** Deterministic condition-rules evaluator (`app/src/engine`) plus a
@@ -336,12 +341,13 @@ Conditions/Symptoms screens had none. `HealthDataConsentGate`
 first visit and `SettingsStack`'s post-onboarding edit screens both reuse
 the exact same two components, so one gate component covers every entry
 point rather than a separate onboarding wizard step that `SettingsStack`
-would need to duplicate. Per the owner's explicit decisions: declining
-blocks outright (no bypass, no "limited mode"), consent is a single
-shared grant covering both Conditions and Symptoms (not two separate
-prompts), and a new Settings screen (`HealthDataConsentScreen`) lets the
-user view grant status and revoke it — revoking re-locks both screens
-behind the gate again but does **not** delete the already-collected
+would need to duplicate. Per the owner's explicit decisions: `children`
+(the real `ConditionPicker`/`SymptomChecklist`) is never revealed
+without a grant, no exceptions; consent is a single shared grant covering
+both Conditions and Symptoms (not two separate prompts); and a new
+Settings screen (`HealthDataConsentScreen`) lets the user view grant
+status and revoke it — revoking re-locks both screens behind the gate
+again but does **not** delete the already-collected
 `user_conditions`/`user_symptoms` rows, since that data was lawfully
 collected under a consent valid at the time, and condition-aware features
 elsewhere keep reading it until the user re-consents. New singleton table
@@ -350,8 +356,13 @@ string (so a past grant can be told apart from consent to future,
 materially different copy), and `granted_at` (left untouched by a
 revoke, so it survives as a true "last granted" timestamp independent of
 WatermelonDB's own `updated_at`). Also folded into the Phase 10 local
-data export for a complete backup. See `app/README.md` "Health Data
-Consent notes" for the full decision trail.
+data export for a complete backup. **Extended the same day** — declining
+consent in the onboarding wizard specifically (not Settings) now skips
+straight to Food Preferences instead of dead-ending, and
+`hasCompletedOnboarding` gained a second signal (new schema v11 table
+`onboarding_completion`) so that path still reaches Main on a return
+visit. See `app/README.md` "Health Data Consent notes" and "Decline-skip
+notes" for the full decision trail.
 
 **FDA SaMD Educational Transparency (2026-07-24): code complete and
 verified via Jest.** A second, distinct regulatory requirement from Health
