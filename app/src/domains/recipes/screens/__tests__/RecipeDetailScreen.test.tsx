@@ -10,15 +10,6 @@ jest.mock('../../../../data', () => ({ database: {} }));
 jest.mock('../../../../data/activeConditions');
 jest.mock('../../../../data/favoriteRecipes');
 
-const mockExplain = jest.fn();
-jest.mock('../../../../providers/real/RealExplanationProvider', () => ({
-  RealExplanationProvider: class {
-    explain(...args: unknown[]) {
-      return mockExplain(...args);
-    }
-  },
-}));
-
 import { getActiveConditionIds } from '../../../../data/activeConditions';
 import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../../data/favoriteRecipes';
 
@@ -40,8 +31,6 @@ describe('RecipeDetailScreen', () => {
     mockedGetFavoriteRecipeIds.mockResolvedValue(new Set());
     mockedSetRecipeFavorited.mockReset();
     mockedSetRecipeFavorited.mockResolvedValue(undefined);
-    mockExplain.mockReset();
-    mockExplain.mockRejectedValue(new Error('no network in tests'));
     mockPush.mockClear();
   });
 
@@ -89,29 +78,23 @@ describe('RecipeDetailScreen', () => {
     expect(await screen.findByText(/Hypertension \(High Blood Pressure\): Fits/)).toBeOnTheScreen();
   });
 
-  it('renders the LLM narration once the explanation provider resolves', async () => {
+  it('shows the real cited source under each condition-fit fact, in place of the removed LLM narration (owner-reported gap, 2026-07-28: recipe-level facts don\'t need day-tracking narration, but do need their threshold sourced)', async () => {
     mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
-    mockExplain.mockResolvedValue('This fits comfortably within your sodium limit.');
-    await renderScreen('grilled-salmon-quinoa-bowl');
-
-    expect(await screen.findByText('This fits comfortably within your sodium limit.')).toBeOnTheScreen();
-  });
-
-  it('silently shows no narration (facts still render) when the explanation provider fails', async () => {
-    mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
-    mockExplain.mockRejectedValue(new Error('boom'));
     await renderScreen('grilled-salmon-quinoa-bowl');
 
     expect(await screen.findByText(/Hypertension \(High Blood Pressure\): Fits/)).toBeOnTheScreen();
-    expect(mockExplain).toHaveBeenCalled();
+    expect(screen.getByText(/Source: American Heart Association/)).toBeOnTheScreen();
   });
 
-  it('does not call the explanation provider when there are no active conditions', async () => {
-    mockedGetActiveConditionIds.mockResolvedValue([]);
-    await renderScreen('turkey-chili');
+  it('shows a source line per fact for a multi-condition, multi-rule recipe', async () => {
+    mockedGetActiveConditionIds.mockResolvedValue(['type2_diabetes', 'ckd']);
+    await renderScreen('homestyle-miso-ramen-bowl');
 
-    await screen.findByText('Turkey Chili');
-    expect(mockExplain).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Sodium: 2600 exceeds the daily 2000 limit/)).toBeOnTheScreen();
+    // National Kidney Foundation sources every evaluated CKD rule shown
+    // here (sodium, potassium, phosphorus) — confirms a source is looked
+    // up and rendered per rule, not just once for the condition.
+    expect(screen.getAllByText(/Source: National Kidney Foundation/).length).toBeGreaterThan(1);
   });
 
   it('shows unfavorited by default and favorites the recipe on tap (Phase 11)', async () => {

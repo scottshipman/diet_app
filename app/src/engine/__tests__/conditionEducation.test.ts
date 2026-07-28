@@ -1,4 +1,4 @@
-import { getConditionEducationContent } from '../conditionEducation';
+import { getConditionEducationContent, getRuleSource } from '../conditionEducation';
 import { conditionRules } from '../../content';
 
 describe('getConditionEducationContent', () => {
@@ -97,5 +97,23 @@ describe('getConditionEducationContent', () => {
         }
       }
     }
+  });
+});
+
+describe('getRuleSource', () => {
+  it('returns undefined for an unknown rule id', () => {
+    expect(getRuleSource('not_a_real_rule')).toBeUndefined();
+  });
+
+  it('returns the real source for a ceiling/floor rule, matching getConditionEducationContent', () => {
+    const sodium = getRuleSource('hypertension_sodium_ceiling');
+    expect(sodium?.source).toMatch(/American Heart Association/);
+  });
+
+  it('also covers flag rules, which getConditionEducationContent deliberately excludes', () => {
+    const alcohol = conditionRules.find((r) => r.conditionId === 'nafld' && r.type === 'flag');
+    expect(alcohol).toBeDefined();
+    const result = getRuleSource(alcohol!.id);
+    expect(result?.source).toBe(alcohol!.source);
   });
 });

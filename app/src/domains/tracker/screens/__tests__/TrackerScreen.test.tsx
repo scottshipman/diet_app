@@ -405,25 +405,50 @@ describe('TrackerScreen', () => {
       }
     });
 
-    it("shows a past day's own logged entries when its chip is tapped, leaving the Summary Panel on today", async () => {
+    it("switches the Summary Panel to the selected day's own totals when Day is active (owner-reported bug, fixed 2026-07-28)", async () => {
+      // Previously, the Summary Panel (condition status, macro/micronutrient
+      // grid, recap) stayed hard-coded to literal today regardless of which
+      // day-strip chip was selected — a real bug the owner caught live:
+      // switching to a backdated day correctly showed that day's logged
+      // meals, but the percentages/condition status underneath kept
+      // showing today's (empty) totals instead of following along. High
+      // sodium here is deliberate — it's what makes this test actually
+      // prove the fix (a low-sodium entry would trivially "Fit" both
+      // before and after, the same way the old, wrong behavior would).
       mockedGetActiveConditionIds.mockResolvedValue(['hypertension']);
       const { start: twoDaysAgoStart } = getDayRange(twoDaysAgoKey);
       const loggedAtTwoDaysAgo = new Date(twoDaysAgoStart.getTime() + 12 * 60 * 60 * 1000);
       mockedGetFoodLogEntriesInRange.mockResolvedValue([
-        entry({ description: 'Old Salad', mealSlot: 'lunch', loggedAt: loggedAtTwoDaysAgo }),
+        entry({
+          description: 'Salty Old Salad',
+          mealSlot: 'lunch',
+          loggedAt: loggedAtTwoDaysAgo,
+          profile: profile({ sodiumMg: 2500 }),
+        }),
       ]);
       await renderScreen();
       await screen.findByText('Nothing logged yet today.');
-      // Today's Day view still fits trivially — no entries logged today.
+      // Today's Day view fits trivially — nothing logged today.
       expect(screen.getByText(/Hypertension \(High Blood Pressure\): Fits/)).toBeOnTheScreen();
-      expect(screen.queryByText('Old Salad')).toBeNull();
+      expect(screen.queryByText('Salty Old Salad')).toBeNull();
 
       await fireEvent.press(screen.getByLabelText(`${twoDaysAgoChip.weekday} ${twoDaysAgoChip.day}`));
 
-      expect(await screen.findByText('Old Salad')).toBeOnTheScreen();
+      expect(await screen.findByText('Salty Old Salad')).toBeOnTheScreen();
       expect(screen.getByText(`${relativeDayLabel(twoDaysAgoKey, todayKey, yesterdayKey)}'s meals`)).toBeOnTheScreen();
-      // Summary Panel unaffected by day selection — owner-confirmed scope.
-      expect(screen.getByText(/Hypertension \(High Blood Pressure\): Fits/)).toBeOnTheScreen();
+      // The Summary Panel now reflects the *selected* day's real totals —
+      // the sodium fact shows up twice by design (the condition pill and
+      // the recap sentence both ground on the same real evaluator output;
+      // see TrackerScreen.test.tsx's other "Appears twice by design" case
+      // above), which is itself confirmation `periodLabel` followed the
+      // selected day too, not just `totalProfile`.
+      expect(await screen.findByText(/Hypertension \(High Blood Pressure\): Conflict/)).toBeOnTheScreen();
+      expect(screen.getAllByText(/Sodium: 2500 exceeds the daily 2300 limit/).length).toBeGreaterThan(0);
+      // The recap's own wording follows the selected day too ("on
+      // {Weekday}"), not a stale "today" sitting next to the now-correct
+      // numbers.
+      const selectedWeekday = relativeDayLabel(twoDaysAgoKey, todayKey, yesterdayKey);
+      expect(screen.getByText(new RegExp(`limit on ${selectedWeekday}:`))).toBeOnTheScreen();
     });
 
     it("shows \"Yesterday's meals\" and a matching empty state for the day before today", async () => {

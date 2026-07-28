@@ -1,3 +1,4 @@
+import { findWorstRuleEvaluation } from './evaluator';
 import type { ConditionId, MicronutrientGridItem, MultiConditionEvaluation } from './types';
 
 /**
@@ -16,7 +17,13 @@ export function buildTrackerRecap(
   evaluation: MultiConditionEvaluation,
   micronutrients: MicronutrientGridItem[],
   conditionNameById: Map<ConditionId, string>,
-  periodLabel: 'today' | 'this week'
+  /** Grammatically fits "...thresholds {periodLabel}." — e.g. "today",
+   * "this week", "yesterday", or "on Sunday" for a backdated day-strip
+   * selection (see TrackerScreen.tsx's `dayPeriodLabel`). Widened from a
+   * `'today' | 'this week'` literal union (2026-07-28) once the Tracker's
+   * Day view started following the selected day-strip chip instead of
+   * always literal today. */
+  periodLabel: string
 ): string {
   if (evaluation.perCondition.length === 0) {
     return 'Add your conditions in Settings, and log a meal, to see a personalized recap here.';
@@ -28,9 +35,7 @@ export function buildTrackerRecap(
 
   let headline: string;
   if (flagged) {
-    const worstRule = flagged.ruleEvaluations
-      .filter((r) => r.status !== 'not_evaluated')
-      .sort((a, b) => (b.percentOfLimit ?? 0) - (a.percentOfLimit ?? 0))[0];
+    const worstRule = findWorstRuleEvaluation(flagged);
     const conditionName = conditionNameById.get(flagged.conditionId) ?? flagged.conditionId;
     const verb = flagged.status === 'conflict' ? 'over' : 'approaching';
     headline = worstRule
@@ -75,9 +80,7 @@ export function findNotableNutritionConcern(
   const caution = evaluation.perCondition.find((c) => c.status === 'caution');
   const flagged = conflict ?? caution;
 
-  const worstRule = flagged?.ruleEvaluations
-    .filter((r) => r.status !== 'not_evaluated')
-    .sort((a, b) => (b.percentOfLimit ?? 0) - (a.percentOfLimit ?? 0))[0];
+  const worstRule = flagged ? findWorstRuleEvaluation(flagged) : undefined;
 
   if (worstRule) {
     return { label: worstRule.label };

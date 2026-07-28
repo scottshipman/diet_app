@@ -8,7 +8,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
  * src/data/migrations.ts) instead of editing existing table shapes in place.
  */
 export const schema = appSchema({
-  version: 10,
+  version: 11,
   tables: [
     // Reference/catalog tables mirroring the bundled condition-rules and
     // symptom-nutrient JSON (src/content) into queryable local rows.
@@ -203,6 +203,21 @@ export const schema = appSchema({
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },
       ],
+    }),
+
+    // Onboarding completion flag (v11, 2026-07-24). Presence-based
+    // singleton, same pattern as favorite_recipes/shopping_list_checks —
+    // a row means "the user has reached Summary and tapped Finish at
+    // least once." Written regardless of whether any condition was ever
+    // selected. Needed once declining Health Data Collection Consent
+    // became a way to finish onboarding with zero conditions (see
+    // OnboardingStack.tsx): `hasCompletedOnboarding`'s original
+    // "at least one active condition" check alone would otherwise send
+    // that user back to Welcome on every relaunch, forever. See
+    // data/onboardingStatus.ts.
+    tableSchema({
+      name: 'onboarding_completion',
+      columns: [{ name: 'created_at', type: 'number' }],
     }),
   ],
 });

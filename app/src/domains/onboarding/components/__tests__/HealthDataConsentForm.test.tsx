@@ -41,6 +41,28 @@ describe('HealthDataConsentForm', () => {
     expect(onGrant).toHaveBeenCalledTimes(1);
   });
 
+  it('calls onDecline when "I Do Not Consent" is tapped, and never calls it for "I Consent"', async () => {
+    const onDecline = jest.fn();
+    await render(<HealthDataConsentForm onGrant={jest.fn()} onDecline={onDecline} />);
+
+    await fireEvent.press(screen.getByText('I Consent'));
+    expect(onDecline).not.toHaveBeenCalled();
+  });
+
+  it('calls onDecline exactly once per tap of "I Do Not Consent"', async () => {
+    const onDecline = jest.fn();
+    await render(<HealthDataConsentForm onGrant={jest.fn()} onDecline={onDecline} />);
+
+    await fireEvent.press(screen.getByText('I Do Not Consent'));
+    expect(onDecline).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not throw when "I Do Not Consent" is tapped and onDecline was never provided', async () => {
+    await render(<HealthDataConsentForm onGrant={jest.fn()} />);
+    await fireEvent.press(screen.getByText('I Do Not Consent'));
+    expect(screen.getByText(/Health data collection is required/)).toBeOnTheScreen();
+  });
+
   it('shows the owner-specified privacy copy: title, collection/storage/sharing bullets, and the authorization line', async () => {
     await render(<HealthDataConsentForm onGrant={jest.fn()} />);
 

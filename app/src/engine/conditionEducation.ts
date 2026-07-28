@@ -76,3 +76,27 @@ export function getConditionEducationContent(conditionId: ConditionId): Conditio
 
   return { conditionId, conditionName: condition.name, thresholds };
 }
+
+export interface RuleSource {
+  source: string;
+  note?: string;
+}
+
+const RULE_SOURCE_BY_ID = new Map<string, RuleSource>(
+  conditionRules.map((rule) => [rule.id, { source: rule.source, note: rule.note }])
+);
+
+/**
+ * The same `source`/`note` citation `getConditionEducationContent` above
+ * discloses at condition-selection time, but keyed by rule ID and covering
+ * every rule type (including `flag` rules like NAFLD's alcohol check,
+ * which `getConditionEducationContent` deliberately excludes since they
+ * have no numeric dashboard target to disclose there). Used where a
+ * specific `RuleEvaluation.ruleId` is already on screen and needs its
+ * citation re-surfaced next to it — e.g. Recipe Detail's condition-fit
+ * facts (owner ask, 2026-07-28: "list again the source of the thresholds
+ * in a small font").
+ */
+export function getRuleSource(ruleId: string): RuleSource | undefined {
+  return RULE_SOURCE_BY_ID.get(ruleId);
+}

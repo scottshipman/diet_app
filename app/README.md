@@ -489,6 +489,30 @@ output appears with no code changes on that end.
   empty profile trivially reads as "caution" on every micronutrient (0% of
   any target), which would otherwise show the link on a day nothing's been
   logged at all, not because a goal was actually missed.
+- **Fixed 2026-07-28 — "worst rule" picked the wrong nutrient (owner-reported
+  bug):** the recap headline, the condition pills' fact line (both Tracker
+  and Planner's day forecast), and the "Revise your plan" link's query were
+  all independently computing "the rule that's making this condition
+  flagged" the same buggy way: `ruleEvaluations.filter(status !==
+  'not_evaluated').sort(percentOfLimit desc)[0]`. That filter lets a
+  perfectly-fine `'fits'`-status rule win, and the sort treats every rule as
+  if higher `percentOfLimit` always means worse — true for ceiling rules
+  (closer to/over a limit) but backwards for floor rules (worse the
+  *lower* it is, further from the target). Concretely: hyperlipidemia's
+  saturated fat sat at 79% of its limit but still "fits" (its caution
+  threshold is 80%), while fiber sat at 5% of its target and was the actual
+  `'caution'`. The old code picked saturated fat every time — exactly what
+  the owner saw ("stayed well within limits for saturated fat, but says low
+  on fiber... Revise plan auto-populating for saturated fat"). Fixed with a
+  single new exported `findWorstRuleEvaluation` in `engine/evaluator.ts`
+  that (1) filters to only `'conflict'`/`'caution'` rules — a `'fits'` or
+  `'not_evaluated'` rule can never be *the reason* a condition is flagged —
+  then (2) ranks conflict above caution, and (3) within the same status
+  breaks ties with a direction-aware badness score (ceiling: higher
+  `percentOfLimit` is worse; floor: lower is worse). `engine/recap.ts`
+  (`buildTrackerRecap` and `findNotableNutritionConcern`),
+  `TrackerSummaryPanel`, and `PlannerDayForecast` all now call this one
+  function instead of each duplicating the old inline sort.
 - **"Add to plan" closes the gap the revise-plan link left open (2026-07-24
   follow-up):** the suggestion chat previously had no way to actually place
   a recipe into the plan — only view detail or favorite. `AddToPlanScreen`
@@ -502,6 +526,50 @@ output appears with no code changes on that end.
   Cookbook's own "Ask for a suggestion") — one consistent affordance, not a
   flow-specific one-off. After assigning, the flow returns to the
   suggestion results (owner's choice), not all the way out.
+- **Fixed 2026-07-28 — confirmation toast after "Add to plan" (owner-reported
+  gap):** tapping a slot in `AddToPlanScreen` used to call `setPlannedMeal`
+  and immediately `navigation.goBack()` with zero visible feedback — the
+  owner had to separately navigate to the Planner tab to confirm the add
+  actually took. Fixed by replacing the slot list with a brief confirmation
+  view ("Added to your plan" + recipe name, day, and meal slot, e.g. "Turkey
+  Chili · Sun 26 · Dinner") on a successful add, auto-navigating back after
+  `CONFIRMATION_HOLD_MS`. Self-contained to this one screen (no
+  cross-screen/global toast state) since the confirmation only needs to be
+  visible for the moment right after the tap, before this screen pops
+  itself.
+  **Lengthened same day** — the initial 1100ms hold wasn't enough to
+  actually read ("I couldn't read it fast enough"): raised to 5000ms and
+  added an explicit "Done" button on the confirmation (in addition to
+  auto-dismiss) rather than relying on the owner to discover that tapping
+  the card also dismissed it early — a labeled button is a more discoverable
+  affordance than an implicit tap target for someone who's still reading.
+- **Fixed 2026-07-28 — Recipe Detail's "Condition fit" no longer calls the
+  LLM narrator; sources are cited per fact instead (owner-reported):**
+  `RecipeDetailScreen` used to call `explanationProvider.explain({ kind:
+  'recipe_fit', ... })` and show the result in a narration box above the
+  deterministic condition pills/facts — same provider and visual style as
+  the Tracker's day recap. In practice the model's phrasing ("...you're
+  running pretty low on fiber and protein **today**...") read exactly like
+  a day-tracking recap even though `recipe_fit`'s backend prompt never
+  mentions a time period — a single recipe's per-serving numbers aren't
+  something you've "today" logged/eaten, so that framing was actively
+  misleading here, not just redundant. The owner's call: the deterministic
+  facts (already correctly worded "X% of the daily Y limit," i.e. this
+  dish's share of a target, never implying it's been eaten) are enough on
+  their own — removed the narration box, the `explain()` call, and the
+  `buildConditionFacts`/`RealExplanationProvider` wiring that only existed
+  to feed it. Paired with a second, independently-motivated compliance ask
+  in the same conversation: each fact now cites its real source in a small
+  font underneath (e.g. "Source: American Heart Association: ..."), via a
+  new `getRuleSource(ruleId)` in `engine/conditionEducation.ts` — the same
+  `condition-rules.json`-sourced citation `ConditionEducationModal` already
+  discloses once at condition-selection time, just keyed by rule ID instead
+  of condition ID so it can be re-surfaced next to a specific fact that's
+  already on screen. Unlike `getConditionEducationContent` (numeric
+  ceiling/floor rules only, since that function's job is disclosing
+  dashboard *target values*), `getRuleSource` covers every rule type
+  including `flag` rules (e.g. NAFLD's alcohol check) — there's no numeric
+  target to omit here, every rendered fact gets its source.
 - **Always reached via `navigation.push('AddToPlan', ...)`, never
   `.navigate(...)`** — the owner's specific ask was to avoid a stale
   screen surfacing when sliding one closed while still minimizing wasted
@@ -586,6 +654,29 @@ output appears with no code changes on that end.
   same "Remove" link, the same one-tap "+ Add" for a pending planned meal)
   carries over unchanged, just against `selectedDate` instead of always
   today.
+  **Reversed 2026-07-28 — this was a real bug, not a durable scope
+  decision.** The owner logged a backdated entry, saw it appear correctly
+  in the meals card, and noticed the Summary Panel underneath still read
+  0% everywhere — because it was still computing off literal today's
+  (empty) entries the whole time, exactly as originally scoped. Confirmed
+  by directly inspecting the on-device WatermelonDB SQLite file
+  (`food_log`) before touching any code: the entry itself was correct,
+  real, non-zero data — the bug was purely that `TrackerScreen.tsx`'s Day
+  view never looked at it. Fixed so **Day** mode's evaluation/recap/macro/
+  micronutrient grid now follow `selectedDate` instead of always today
+  (`selectedDayTotal` replaces `todayTotal`); **Week** mode, Consistency,
+  and the daily tracking streak are unchanged — those are genuinely
+  meant to stay whole-window regardless of the selected day, per
+  `countDaysTracked`'s own doc comment. The recap's `periodLabel` now
+  follows along too (`dayPeriodLabel`: "today" / "yesterday" / "on
+  {Weekday}"), so the sentence text never disagrees with the numbers
+  next to it — `engine/recap.ts`'s `buildTrackerRecap` widened its
+  `periodLabel` param from a `'today' | 'this week'` literal union to
+  `string` accordingly. Covered by a rewritten backdated-entry test
+  (`TrackerScreen.test.tsx`) that deliberately uses a high-sodium entry
+  so the test can't pass by coincidence the way a low-sodium one would
+  (both "still today" and "correctly the selected day" trivially "Fit"
+  when nothing pushes a threshold).
   `AddLogEntryScreen` takes an optional `dateKey` route param — omitted
   entirely (not just `undefined`) for today, so its call into
   `logManualFoodEntry`/`logRecipeEntry` behaves byte-for-byte like before
@@ -616,9 +707,13 @@ output appears with no code changes on that end.
   reactive after first mount, so the whole tree waits behind this
   one-time async DB check (a brief `ActivityIndicator`) rather than
   mounting with a default route and redirecting after the fact.
-  "Completed" is defined as "at least one condition selected" — the same
-  signal `getActiveConditionIds` already exposed, reused via
-  `hasCompletedOnboarding` rather than duplicated.
+  "Completed" was originally defined as "at least one condition
+  selected" — the same signal `getActiveConditionIds` already exposed,
+  reused via `hasCompletedOnboarding` rather than duplicated.
+  **Extended 2026-07-24 — see "Decline-skip notes" below:** also true
+  once an `onboarding_completion` row exists, so a user who declines
+  Health Data Collection Consent and finishes onboarding with zero
+  conditions isn't sent back to Welcome on every future launch.
 - **The onboarding wizard now covers all 6 steps of the design guide's
   §1.1 flow** — conditions, symptoms, food preferences (this update), and
   notification preferences, bookended by Welcome and Summary.
@@ -1238,13 +1333,23 @@ Washington's My Health My Data Act (MHMDA) and Nevada SB 370 both require explic
 
 **Owner decisions (2026-07-24), all explicit, none assumed:**
 - **One shared gate, not two.** A single consent grant covers both Conditions and Symptoms (both are "consumer health data" under MHMDA) rather than a separate prompt per screen — avoids a repetitive second interstitial in the same onboarding session.
-- **Declining blocks outright.** No bypass, no "limited mode" — matches the reality that this app's core value (condition-aware suggestions) requires at least one condition, so there's no meaningful degraded experience to fall back to.
+- **Declining blocks outright — from ever seeing condition/symptom data, not from finishing onboarding.** No bypass of `HealthDataConsentGate` itself in either direction: `children` (the real `ConditionPicker`/`SymptomChecklist`) is never revealed without a grant, full stop. **Revised 2026-07-24** — the original version of this bullet said declining also dead-ended the onboarding *wizard*, with no way to proceed past the gate at all. The owner asked for that to change: see "Decline-skip notes" below.
 - **Every entry point re-checks, not just onboarding's first visit.** A user who reaches Conditions/Symptoms from Settings without ever having consented (or after revoking) sees the gate again — "must first collect consent prior to allowing editing or adding," per the owner's own words.
 - **Revoke keeps existing data.** `HealthDataConsentScreen` (new Settings screen, linked from `SettingsScreen`) lets the user view grant status and revoke. Revoking flips `granted` to false — re-locking both screens behind the gate — but does **not** delete `user_conditions`/`user_symptoms` rows, and condition-aware features elsewhere (Recipe Detail, Tracker thresholds) keep reading that existing data until the user re-consents, since it was lawfully collected under a consent that was valid at the time. No confirmation dialog before revoking, matching this codebase's existing convention for reversible, un-confirmed actions (e.g. ShoppingListScreen's "Clear checked items").
 
 **New schema (v9): `health_data_consent`** — a singleton row, same pattern as `notification_preferences`. `granted` (boolean) toggles on grant/revoke; `consent_version` records which version of `HealthDataConsentForm`'s copy was agreed to (bump the constant in `data/healthDataConsent.ts` if the copy materially changes, so a past grant can be told apart from consent to newer wording); `granted_at` is set only on an actual grant and left untouched by a revoke, so it survives as a true "last granted" timestamp independent of WatermelonDB's own `updated_at` bookkeeping.
 
 Also folded into the Phase 10 local data export (`exportData.ts`'s `LocalDataExport.healthDataConsent`) for a complete backup, and covered by `healthDataConsent.test.ts` (data layer), `HealthDataConsentForm.test.tsx`/`HealthDataConsentGate.test.tsx`/`HealthDataConsentScreen.test.tsx` (component-level), and one `RootNavigator.test.tsx` integration test proving the gate is actually wired into `SettingsStack`'s Conditions route end-to-end.
+
+## Decline-skip notes
+
+The owner reviewed the built onboarding flow and asked a direct question: "when tapping I Do Not Consent, it should advance to food preferences and skip Conditions and Symptoms — is the gate all the preferences, or just those two?" Answer confirmed from the code, not memory: the gate has only ever wrapped Conditions and Symptoms — Food Preferences, Notification Preferences, and Summary were never gated, since neither collects "consumer health data" under MHMDA.
+
+**`onDecline`, a new optional prop threaded through `HealthDataConsentForm` -> `HealthDataConsentGate`.** Tapping "I Do Not Consent" always sets the local declined-notice state (unchanged); it now *also* calls `onDecline` if one was provided. `OnboardingStack.tsx` wires both gates' `onDecline` to `navigation.navigate('FoodPreferences')` — declining at either Conditions or Symptoms lands on Food Preferences directly, since neither remaining gated screen has anything left to collect once consent is declined. `SettingsStack.tsx` deliberately does not wire `onDecline` — Settings isn't a linear wizard with a "next step" to skip to, so declining there still just leaves the user on the gate, showing the notice, same as before. This is an additive change, not a loosening of the gate itself: `HealthDataConsentGate`'s own contract (`children` never rendered without a real grant) is completely unchanged — `onDecline` only lets a caller navigate *around* the gate, never through it.
+
+**A real consequence the owner was walked through before implementing, not left to discover later:** `hasCompletedOnboarding` was originally defined as "at least one active condition selected." A user who declines and skips straight through would finish onboarding with zero conditions — meaning, under the old definition, every future app launch would send them back to Welcome, forever, with no way to reach Main short of consenting and picking a condition. Confirmed with the owner (recommended option, selected): `hasCompletedOnboarding` is now `activeConditionIds.length > 0 OR an onboarding_completion row exists`. **New schema (v11): `onboarding_completion`** — a presence-based singleton (same pattern as `favorite_recipes`/`shopping_list_checks`; a row means "finished," no other columns needed). `markOnboardingFinished` (`data/onboardingStatus.ts`) is called unconditionally from `OnboardingSummaryScreen`'s Finish button — every user who reaches Summary and taps Finish gets the flag, whether or not they ever selected a condition, keeping the semantics simple ("reached Summary, tapped Finish") rather than conditional on the reason a user has zero conditions.
+
+Covered by: `HealthDataConsentForm.test.tsx`/`HealthDataConsentGate.test.tsx` (`onDecline` fires on decline, never on consent, and is a safe no-op when omitted); `onboardingStatus.test.ts` (rewritten — `hasCompletedOnboarding`'s new OR-condition, `markOnboardingFinished`'s idempotency); and one new `RootNavigator.test.tsx` integration test that declines consent at Conditions, confirms Symptoms is never shown, walks Food Preferences -> Notifications -> Summary, taps Finish, and confirms both that Main is reached and that `markOnboardingFinished` was actually called — the full path the owner described, exercised end-to-end rather than only at the unit level.
 
 ## Condition Education notes
 

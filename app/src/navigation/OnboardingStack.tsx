@@ -29,6 +29,18 @@ const Stack = createNativeStackNavigator<OnboardingStackParamList>();
  * components (including after a Settings-driven revoke) gets the exact
  * same enforcement for free, with nothing to keep in sync between the
  * two navigators.
+ *
+ * Declining consent (2026-07-24, owner request) doesn't dead-end the
+ * wizard: both gates' `onDecline` navigates straight to FoodPreferences,
+ * since neither Conditions nor Symptoms can collect anything once
+ * consent is declined — there's nothing left for either screen to do.
+ * SettingsStack doesn't wire `onDecline` (no "next step" concept there;
+ * declining just leaves the user on the gate). A user who finishes
+ * onboarding this way has zero conditions selected, so
+ * `data/onboardingStatus.ts`'s `markOnboardingFinished` (called from
+ * OnboardingSummaryScreen's Finish button) is what still lets a return
+ * visit skip straight to Main rather than re-showing Onboarding forever
+ * — see that file's doc comment.
  */
 export default function OnboardingStack() {
   return (
@@ -36,14 +48,14 @@ export default function OnboardingStack() {
       <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Conditions" options={{ title: 'Conditions' }}>
         {({ navigation }) => (
-          <HealthDataConsentGate>
+          <HealthDataConsentGate onDecline={() => navigation.navigate('FoodPreferences')}>
             <ConditionPicker onComplete={() => navigation.navigate('Symptoms')} submitLabel="Next" />
           </HealthDataConsentGate>
         )}
       </Stack.Screen>
       <Stack.Screen name="Symptoms" options={{ title: 'Symptoms' }}>
         {({ navigation }) => (
-          <HealthDataConsentGate>
+          <HealthDataConsentGate onDecline={() => navigation.navigate('FoodPreferences')}>
             <SymptomChecklist
               onComplete={() => navigation.navigate('FoodPreferences')}
               submitLabel="Next"

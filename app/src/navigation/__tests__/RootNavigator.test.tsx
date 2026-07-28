@@ -109,7 +109,7 @@ jest.mock('../../providers/real/RealNutrientDataProvider', () => ({
 }));
 
 import { getActiveConditionIds } from '../../data/activeConditions';
-import { hasCompletedOnboarding } from '../../data/onboardingStatus';
+import { hasCompletedOnboarding, markOnboardingFinished } from '../../data/onboardingStatus';
 import { getUserConditionSelections, saveUserConditionSelections } from '../../data/userConditions';
 import { getUserSymptomEntries, saveUserSymptomEntries } from '../../data/userSymptoms';
 import { getHealthDataConsentStatus, grantHealthDataConsent } from '../../data/healthDataConsent';
@@ -129,6 +129,7 @@ import { clearAllChecks, getCheckedItemKeys, setItemChecked } from '../../data/s
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
 const mockedHasCompletedOnboarding = hasCompletedOnboarding as jest.Mock;
+const mockedMarkOnboardingFinished = markOnboardingFinished as jest.Mock;
 const mockedGetUserConditionSelections = getUserConditionSelections as jest.Mock;
 const mockedSaveUserConditionSelections = saveUserConditionSelections as jest.Mock;
 const mockedGetUserSymptomEntries = getUserSymptomEntries as jest.Mock;
@@ -159,6 +160,7 @@ beforeEach(() => {
   // itself, so default to "already onboarded" and let the two dedicated
   // onboarding tests override this to false.
   mockedHasCompletedOnboarding.mockResolvedValue(true);
+  mockedMarkOnboardingFinished.mockResolvedValue(undefined);
   mockedGetUserConditionSelections.mockResolvedValue([]);
   mockedSaveUserConditionSelections.mockResolvedValue(undefined);
   mockedGetUserSymptomEntries.mockResolvedValue([]);
@@ -256,6 +258,52 @@ describe('RootNavigator', () => {
 
     await fireEvent.press(screen.getByText('Finish'));
     expect(await screen.findByText(/Ready to plan the week ahead/)).toBeOnTheScreen();
+    expect(mockedMarkOnboardingFinished).toHaveBeenCalledTimes(1);
+  });
+
+  it('declining Health Data Collection Consent at Conditions skips straight to Food preferences (Symptoms never shown), and Finish still reaches Main with zero conditions', async () => {
+    mockedHasCompletedOnboarding.mockResolvedValue(false);
+    mockedGetHealthDataConsentStatus.mockResolvedValue({ granted: false, consentVersion: null, grantedAt: null });
+    await render(<RootNavigator />);
+    await screen.findByLabelText('Convita');
+
+    await fireEvent.press(screen.getByText('Continue'));
+    await fireEvent.press(await screen.findByText('Get started'));
+
+    // Gated — the consent form shows instead of the real ConditionPicker
+    // (whose own "Conditions" heading never mounts, so it's not asserted
+    // on here — only the native stack header's title prop would say
+    // "Conditions", which isn't a queryable Text node).
+    expect(await screen.findByText('Health Information Privacy')).toBeOnTheScreen();
+    expect(screen.queryByText('Select up to 5 conditions.')).toBeNull();
+
+    await fireEvent.press(screen.getByText('I Do Not Consent'));
+
+    // Symptoms is skipped entirely — straight to Food preferences.
+    expect(await screen.findByText('Food preferences')).toBeOnTheScreen();
+    expect(screen.queryByText('Symptoms')).toBeNull();
+    expect(mockedGrantHealthDataConsent).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText('Next'));
+
+    await screen.findByText('Notifications');
+    mockedSaveNotificationPreferences.mockImplementation(async (_db, prefs) => {
+      mockedGetNotificationPreferences.mockResolvedValue(prefs);
+    });
+    await fireEvent.press(screen.getByText('Sun'));
+    await fireEvent.press(screen.getByText('Evening (6:00 PM)'));
+    await fireEvent.press(screen.getByText('Next'));
+
+    expect(await screen.findByText('No conditions selected yet.')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByText('Finish'));
+
+    // Even with zero conditions ever selected, Finish still reaches Main —
+    // markOnboardingFinished is what makes a future relaunch skip straight
+    // to Main too, instead of re-showing Onboarding forever (see
+    // data/onboardingStatus.ts).
+    expect(await screen.findByText(/Ready to plan the week ahead/)).toBeOnTheScreen();
+    expect(mockedMarkOnboardingFinished).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -380,7 +428,12 @@ describe('RootNavigator', () => {
     await fireEvent.press(await screen.findByText(tomorrowLabel));
 
     expect(mockedSetPlannedMeal).toHaveBeenCalledWith({}, getPlannerWeekDates()[1], 'dinner', 'grilled-salmon-quinoa-bowl');
+    // Confirms the slot (owner-reported gap, fixed/lengthened 2026-07-28) —
+    // dismissed via "Done" rather than waiting out the 5s auto-navigate
+    // (that hold's own timing is covered by AddToPlanScreen.test.tsx).
     // Popped back to Recipe Detail, not stuck on AddToPlan.
+    expect(await screen.findByText('Added to your plan')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Done'));
     expect(await screen.findByText(/Grilled salmon/)).toBeOnTheScreen();
   });
 
@@ -423,7 +476,12 @@ describe('RootNavigator', () => {
     await fireEvent.press(await screen.findByText(todayLabel));
 
     expect(mockedSetPlannedMeal).toHaveBeenCalledWith({}, today, 'dinner', 'turkey-chili');
+    // Confirms the slot (owner-reported gap, fixed/lengthened 2026-07-28) —
+    // dismissed via "Done" rather than waiting out the 5s auto-navigate
+    // (that hold's own timing is covered by AddToPlanScreen.test.tsx).
     // Popped back to RecipeList, still showing the search result.
+    expect(await screen.findByText('Added to your plan')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Done'));
     expect(await screen.findByText('Turkey Chili')).toBeOnTheScreen();
   });
 
@@ -529,7 +587,13 @@ describe('RootNavigator', () => {
     await fireEvent.press(await screen.findByText(todayLabel));
 
     expect(mockedSetPlannedMeal).toHaveBeenCalledWith({}, today, 'dinner', 'turkey-chili');
-    // Popped back to the suggestion results, not stuck on AddToPlan or reloading the LLM call.
+    // Confirms the slot (owner-reported gap, fixed/lengthened 2026-07-28) —
+    // dismissed via "Done" rather than waiting out the 5s auto-navigate
+    // (that hold's own timing is covered by AddToPlanScreen.test.tsx).
+    // Popped back to the suggestion results, not stuck on AddToPlan or
+    // reloading the LLM call.
+    expect(await screen.findByText('Added to your plan')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Done'));
     expect(await screen.findByText('Turkey Chili')).toBeOnTheScreen();
     expect(mockSuggest).toHaveBeenCalledTimes(1);
 

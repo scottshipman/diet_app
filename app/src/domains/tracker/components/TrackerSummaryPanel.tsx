@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { computeMacroBreakdown } from '../../../engine/aggregate';
+import { findWorstRuleEvaluation } from '../../../engine/evaluator';
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
 import type { ConditionId, MicronutrientGridItem, MultiConditionEvaluation, NutrientProfile } from '../../../engine/types';
 import MacroBreakdownBar from './MacroBreakdownBar';
@@ -89,9 +90,7 @@ export default function TrackerSummaryPanel({
       ) : (
         <View style={styles.pillRow}>
           {evaluation.perCondition.map((c) => {
-            const worstRule = c.ruleEvaluations
-              .filter((r) => r.status !== 'not_evaluated')
-              .sort((a, b) => (b.percentOfLimit ?? 0) - (a.percentOfLimit ?? 0))[0];
+            const worstRule = findWorstRuleEvaluation(c);
             return (
               <View key={c.conditionId} style={styles.pillBlock}>
                 <View style={[styles.pill, { backgroundColor: `${STATUS_COLOR[c.status]}1A` }]}>

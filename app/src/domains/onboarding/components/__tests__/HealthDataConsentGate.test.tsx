@@ -77,4 +77,22 @@ describe('HealthDataConsentGate', () => {
     expect(mockedGrant).not.toHaveBeenCalled();
     expect(screen.queryByText('Protected Conditions Screen')).toBeNull();
   });
+
+  it('forwards onDecline through to the form, without granting or revealing the children', async () => {
+    mockedGetStatus.mockResolvedValue({ granted: false, consentVersion: null, grantedAt: null });
+    const onDecline = jest.fn();
+
+    await render(
+      <HealthDataConsentGate onDecline={onDecline}>
+        <Text>Protected Conditions Screen</Text>
+      </HealthDataConsentGate>
+    );
+
+    await screen.findByText('Health Information Privacy');
+    await fireEvent.press(screen.getByText('I Do Not Consent'));
+
+    expect(onDecline).toHaveBeenCalledTimes(1);
+    expect(mockedGrant).not.toHaveBeenCalled();
+    expect(screen.queryByText('Protected Conditions Screen')).toBeNull();
+  });
 });

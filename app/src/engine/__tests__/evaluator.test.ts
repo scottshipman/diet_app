@@ -1,4 +1,4 @@
-import { evaluateNutrientProfile } from '../evaluator';
+import { evaluateNutrientProfile, findWorstRuleEvaluation } from '../evaluator';
 import type { NutrientProfile } from '../types';
 
 function profile(overrides: Partial<NutrientProfile> = {}): NutrientProfile {
@@ -174,5 +174,48 @@ describe('evaluateNutrientProfile', () => {
     expect(proteinRule?.value).toBe(summedProtein); // full precision preserved for real math
     expect(proteinRule?.fact).toContain('56.3 is'); // display rounded to 1 decimal
     expect(proteinRule?.fact).not.toContain('56.31999999999999');
+  });
+});
+
+describe('findWorstRuleEvaluation', () => {
+  it("picks the flagged floor rule (fiber) over a merely high-but-fine ceiling rule (saturated fat) — owner-reported bug, fixed 2026-07-28", () => {
+    // Reproduces the exact report: "stayed well within limits for saturated
+    // fat, but low on fiber" — saturated fat's percentOfLimit (0.79) is
+    // numerically higher than fiber's (0.05), but saturated fat's status is
+    // still "fits" (below hyperlipidemia's 0.8 cautionAbovePct) while
+    // fiber's is "caution". The old buggy comparator sorted every
+    // non-not_evaluated rule by raw percentOfLimit descending and would
+    // have picked saturated fat anyway.
+    const result = evaluateNutrientProfile(
+      profile({ saturatedFatG: 13 * 0.79, transFatG: 0, fiberG: 28 * 0.05 }),
+      ['hyperlipidemia']
+    );
+    const hyperlipidemia = result.perCondition[0];
+    expect(hyperlipidemia.status).toBe('caution');
+
+    const worst = findWorstRuleEvaluation(hyperlipidemia);
+    expect(worst?.ruleId).toBe('hyperlipidemia_fiber_floor');
+    expect(worst?.status).toBe('caution');
+  });
+
+  it('ranks a conflict-status rule above a caution-status rule regardless of percentOfLimit magnitude', () => {
+    // CKD sodium blown well past its ceiling (conflict) alongside its
+    // deferred protein rule (not_evaluated, excluded) — conflict must win
+    // even against a hypothetically larger caution percentOfLimit elsewhere.
+    const result = evaluateNutrientProfile(
+      profile({ sodiumMg: 2000 * 1.5, potassiumMg: 2500 * 0.85, phosphorusMg: 1000 * 0.5 }),
+      ['ckd']
+    );
+    const ckd = result.perCondition[0];
+    expect(ckd.status).toBe('conflict');
+
+    const worst = findWorstRuleEvaluation(ckd);
+    expect(worst?.ruleId).toBe('ckd_sodium_ceiling');
+    expect(worst?.status).toBe('conflict');
+  });
+
+  it('returns undefined when every rule fits', () => {
+    const result = evaluateNutrientProfile(profile({ sodiumMg: 100 }), ['hypertension']);
+    expect(findWorstRuleEvaluation(result.perCondition[0])).toBeUndefined();
   });
 });

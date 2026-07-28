@@ -27,6 +27,10 @@ import { createTable, schemaMigrations, unsafeExecuteSql } from '@nozbe/watermel
  * value mechanically derived from `frequency` and written on every save,
  * but never read back by anything. See app/README.md "Symptom
  * simplification notes".
+ * v10 -> v11 (2026-07-24): adds onboarding_completion — declining Health
+ * Data Collection Consent now finishes onboarding without any condition
+ * selected, so `hasCompletedOnboarding` needs a second, condition-count-
+ * independent signal. See data/onboardingStatus.ts.
  * See schema.ts for all table shapes. Add further migration entries
  * here — not a schema.ts edit in place — for any future released
  * table-shape change.
@@ -154,6 +158,15 @@ export const migrations = schemaMigrations({
         unsafeExecuteSql('ALTER TABLE user_symptoms DROP COLUMN severity;'),
         unsafeExecuteSql('ALTER TABLE user_symptoms DROP COLUMN frequency;'),
         unsafeExecuteSql('ALTER TABLE user_symptoms DROP COLUMN notes;'),
+      ],
+    },
+    {
+      toVersion: 11,
+      steps: [
+        createTable({
+          name: 'onboarding_completion',
+          columns: [{ name: 'created_at', type: 'number' }],
+        }),
       ],
     },
   ],

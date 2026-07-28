@@ -11,3 +11,4 @@ export { default as ShoppingListCheck } from './ShoppingListCheck';
 export { default as EarnedBadge } from './EarnedBadge';
 export { default as NotificationLog } from './NotificationLog';
 export { default as HealthDataConsent } from './HealthDataConsent';
+export { default as OnboardingCompletion } from './OnboardingCompletion';

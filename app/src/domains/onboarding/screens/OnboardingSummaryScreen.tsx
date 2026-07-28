@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { database } from '../../../data';
 import { getUserConditionSelections } from '../../../data/userConditions';
 import { getUserSymptomEntries } from '../../../data/userSymptoms';
+import { markOnboardingFinished } from '../../../data/onboardingStatus';
 import { getFoodPreferences } from '../../../data/foodPreferences';
 import type { FoodPreferencesData } from '../../../data/foodPreferences';
 import { getNotificationPreferences } from '../../../data/notificationPreferences';
@@ -74,6 +75,7 @@ function formatNotificationRecap(prefs: NotificationPreferencesData | null): str
 /** Plain-language recap with edit links back to any step, per the design guide §1.1, step 6. */
 export default function OnboardingSummaryScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(true);
+  const [finishing, setFinishing] = useState(false);
   const [conditionNames, setConditionNames] = useState<string[]>([]);
   const [symptomNames, setSymptomNames] = useState<string[]>([]);
   const [foodPreferencesRecap, setFoodPreferencesRecap] = useState('');
@@ -108,6 +110,20 @@ export default function OnboardingSummaryScreen({ navigation }: Props) {
         <ActivityIndicator />
       </View>
     );
+  }
+
+  /**
+   * Written unconditionally, even when at least one condition was
+   * selected — `hasCompletedOnboarding` only strictly needs this for the
+   * zero-condition (declined-consent) path, but writing it every time
+   * keeps the semantics simple ("reached Summary and tapped Finish") and
+   * avoids a conditional the reader would have to reason about. See
+   * data/onboardingStatus.ts.
+   */
+  async function handleFinish() {
+    setFinishing(true);
+    await markOnboardingFinished(database);
+    navigation.navigate('Main');
   }
 
   return (
@@ -156,8 +172,8 @@ export default function OnboardingSummaryScreen({ navigation }: Props) {
         <Text style={styles.recap}>{notificationRecap}</Text>
       </View>
 
-      <Pressable style={styles.finishButton} onPress={() => navigation.navigate('Main')}>
-        <Text style={styles.finishButtonText}>Finish</Text>
+      <Pressable style={styles.finishButton} onPress={handleFinish} disabled={finishing}>
+        <Text style={styles.finishButtonText}>{finishing ? 'Finishing…' : 'Finish'}</Text>
       </Pressable>
     </ScrollView>
   );

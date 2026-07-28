@@ -9,7 +9,6 @@ import {
   getDayRange,
   getFoodLogEntriesInRange,
   getRollingWeekRange,
-  getTodayRange,
   getTrackerWeekDates,
   logRecipeEntry,
   resolveLoggedAt,
@@ -56,6 +55,21 @@ type Period = 'Day' | 'Week';
 function countDaysTracked(entries: FoodLogEntrySummary[]): number {
   const days = new Set(entries.map((e) => e.loggedAt.toDateString()));
   return days.size;
+}
+
+/** "today" / "yesterday" / "on Sunday" — grammatical fit for
+ * `buildTrackerRecap`'s "...thresholds {periodLabel}." sentence pattern,
+ * derived from the same label the meals card heading uses
+ * (`relativeDayLabel`, which returns "Today" / "Yesterday" / a full
+ * weekday name). */
+function dayPeriodLabel(relativeLabel: string): string {
+  if (relativeLabel === 'Today') {
+    return 'today';
+  }
+  if (relativeLabel === 'Yesterday') {
+    return 'yesterday';
+  }
+  return `on ${relativeLabel}`;
 }
 
 export default function TrackerScreen({ navigation }: Props) {
@@ -114,22 +128,29 @@ export default function TrackerScreen({ navigation }: Props) {
     }, [load])
   );
 
-  // Summary Panel below (Day/Week toggle, evaluation, recap) always covers
-  // literal today/this-week, regardless of which day is selected in the
-  // meals card's day-strip — owner-confirmed scope, so this stays exactly
-  // as it was before the day-strip existed.
-  const { start: todayStart } = getTodayRange();
-  const todayEntries = weekEntries.filter((e) => e.loggedAt >= todayStart);
-
-  // The meals card itself, on the other hand, follows `selectedDate` — the
-  // day-strip's whole point. `weekEntries`/`weekPlannedMeals` already cover
-  // the full rolling week, so both filter client-side rather than
-  // re-querying per day-strip tap.
+  // The meals card AND the Summary Panel below (Day/Week toggle,
+  // evaluation, recap, macro/micronutrient grid) both follow
+  // `selectedDate` when Day is the active period — the day-strip's whole
+  // point. `weekEntries`/`weekPlannedMeals` already cover the full
+  // rolling week, so both filter client-side rather than re-querying per
+  // day-strip tap.
+  //
+  // Revised 2026-07-28 (owner-reported bug, confirmed via screenshot):
+  // the Summary Panel used to hard-code itself to literal today
+  // regardless of the selected day-strip chip, so switching to a
+  // backdated day (e.g. Sunday) correctly showed that day's logged meals
+  // but zeroed-out percentages/macros/condition status underneath —
+  // those were still computed from today's (empty) entries. Consistency
+  // and the daily tracking streak deliberately still cover the full
+  // rolling 7-day window regardless of the selected day (see
+  // `countDaysTracked`'s own doc comment) — only the Day-period
+  // evaluation/recap/grid changed to follow `selectedDate`.
   const selectedDayRange = getDayRange(selectedDate);
   const selectedDayEntries = weekEntries.filter(
     (e) => e.loggedAt >= selectedDayRange.start && e.loggedAt <= selectedDayRange.end
   );
   const selectedDayPlanned = weekPlannedMeals.filter((p) => p.plannedDate === selectedDate);
+  const selectedDayLabel = relativeDayLabel(selectedDate, trackerWeekDates[0], trackerWeekDates[1]);
 
   // A planned meal (Phase 11's Planner grid) still needing the one-tap
   // "I ate this" per the design guide's §1.3 logging entry points — once
@@ -142,7 +163,7 @@ export default function TrackerScreen({ navigation }: Props) {
   const pendingPlannedMeals = selectedDayPlanned.filter((p) => !loggedRecipeIdsForSelectedDay.has(p.recipeId));
 
   const weekTotal = sumNutrientProfiles(weekEntries.map((e) => e.profile));
-  const todayTotal = sumNutrientProfiles(todayEntries.map((e) => e.profile));
+  const selectedDayTotal = sumNutrientProfiles(selectedDayEntries.map((e) => e.profile));
 
   // Weekly semantics (owner's decision): compare the 7-day rolling
   // *average* day against the same per-day ceiling/floor thresholds the
@@ -152,8 +173,8 @@ export default function TrackerScreen({ navigation }: Props) {
   // framing to display facts in).
   const averageDayThisWeek = weekEntries.length > 0 ? scaleNutrientProfile(weekTotal, 1 / 7) : EMPTY_NUTRIENT_PROFILE;
 
-  const totalProfile = period === 'Day' ? todayTotal : averageDayThisWeek;
-  const periodLabel = period === 'Day' ? 'today' : 'this week';
+  const totalProfile = period === 'Day' ? selectedDayTotal : averageDayThisWeek;
+  const periodLabel = period === 'Day' ? dayPeriodLabel(selectedDayLabel) : 'this week';
   const evaluation = evaluateNutrientProfile(totalProfile, activeConditionIds);
   const baseMicronutrientGrid = buildMicronutrientGrid(totalProfile, activeConditionIds);
   const symptomCorrelation = evaluateSymptomCorrelations(totalProfile, loggedSymptomIds, symptomNameById);
@@ -167,7 +188,7 @@ export default function TrackerScreen({ navigation }: Props) {
   // profile trivially reads as "caution" on every micronutrient (0% of
   // any target), which would otherwise show the link on a day nothing's
   // been logged at all, not because any goal was actually missed.
-  const hasLoggedDataForPeriod = period === 'Day' ? todayEntries.length > 0 : weekEntries.length > 0;
+  const hasLoggedDataForPeriod = period === 'Day' ? selectedDayEntries.length > 0 : weekEntries.length > 0;
   const nutritionConcern = hasLoggedDataForPeriod
     ? findNotableNutritionConcern(evaluation, baseMicronutrientGrid)
     : null;
@@ -216,7 +237,6 @@ export default function TrackerScreen({ navigation }: Props) {
   }
 
   const recap = narration ?? templateRecap;
-  const selectedDayLabel = relativeDayLabel(selectedDate, trackerWeekDates[0], trackerWeekDates[1]);
 
   async function handleDelete(id: string) {
     await deleteFoodLogEntry(database, id);

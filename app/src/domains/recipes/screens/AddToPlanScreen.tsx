@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StackActions } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { database } from '../../../data';
 import { getPlannedMealsForDates, getPlannerWeekDates, setPlannedMeal } from '../../../data/plannedMeals';
@@ -26,6 +27,21 @@ interface SlotOption {
   currentRecipeName: string | null;
 }
 
+interface JustAdded {
+  weekday: string;
+  day: string;
+  mealType: string;
+}
+
+/** Owner-reported gap (2026-07-28): tapping a slot closed this screen with
+ * zero feedback, so confirming the add actually worked meant navigating to
+ * the Planner tab and checking. This is how long the confirmation view
+ * (below) stays up before auto-navigating back. Raised from an initial
+ * 1100ms to 5000ms the same day — the owner couldn't read it in time — and
+ * paired with an explicit "Done" button rather than relying on the reader
+ * to discover that tapping the card itself also dismisses it early. */
+const CONFIRMATION_HOLD_MS = 5000;
+
 /**
  * "Add to plan" — reachable from any suggestion card (Meal Suggestion
  * Chat), letting a recipe be assigned directly to an upcoming slot of its
@@ -49,6 +65,7 @@ export default function AddToPlanScreen({ navigation, route }: Props) {
   const { recipeId } = route.params;
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [slots, setSlots] = useState<SlotOption[] | null>(null);
+  const [justAdded, setJustAdded] = useState<JustAdded | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,8 +121,16 @@ export default function AddToPlanScreen({ navigation, route }: Props) {
       return;
     }
     await setPlannedMeal(database, plannedDate, recipe.mealType, recipeId);
-    navigation.goBack();
+    setJustAdded({ ...dayLabel(plannedDate), mealType: recipe.mealType });
   }
+
+  useEffect(() => {
+    if (!justAdded) {
+      return;
+    }
+    const timer = setTimeout(() => navigation.goBack(), CONFIRMATION_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [justAdded, navigation]);
 
   // Same reasoning as MealSuggestionChatScreen's own Close handler —
   // `popToTop`, not `navigate('Main')`, so returning to Main doesn't reset
@@ -123,7 +148,25 @@ export default function AddToPlanScreen({ navigation, route }: Props) {
           </Pressable>
         </View>
 
-        {slots === null ? (
+        {justAdded ? (
+          <View style={styles.confirmation} accessibilityLiveRegion="polite">
+            <View style={styles.confirmationIconCircle}>
+              <Ionicons name="checkmark" size={22} color="#FFFFFF" />
+            </View>
+            <Text style={styles.confirmationTitle}>Added to your plan</Text>
+            <Text style={styles.confirmationSubtitle}>
+              {recipe?.name} · {justAdded.weekday} {justAdded.day} ·{' '}
+              {justAdded.mealType.charAt(0).toUpperCase() + justAdded.mealType.slice(1)}
+            </Text>
+            <Pressable
+              onPress={() => navigation.goBack()}
+              accessibilityRole="button"
+              style={styles.confirmationDoneButton}
+            >
+              <Text style={styles.confirmationDoneButtonText}>Done</Text>
+            </Pressable>
+          </View>
+        ) : slots === null ? (
           <ActivityIndicator style={styles.spinner} />
         ) : !recipe ? (
           <Text style={styles.emptyState}>Recipe not found.</Text>
@@ -171,6 +214,26 @@ const styles = StyleSheet.create({
   closeButtonText: { fontSize: 13, fontWeight: '700', color: '#1B8A5A' },
   spinner: { marginTop: 24 },
   emptyState: { fontSize: 15, opacity: 0.7 },
+  confirmation: { alignItems: 'center', paddingVertical: 40 },
+  confirmationIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#1B8A5A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  confirmationTitle: { fontSize: 17, fontWeight: '700', color: '#1F2937' },
+  confirmationSubtitle: { fontSize: 13, color: '#6B7280', marginTop: 4, textAlign: 'center' },
+  confirmationDoneButton: {
+    marginTop: 20,
+    paddingHorizontal: 24,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: '#1B8A5A',
+  },
+  confirmationDoneButtonText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   title: { fontSize: 18, fontWeight: '600', color: '#1F2937', marginBottom: 2 },
   subtitle: { fontSize: 13, color: '#6B7280', marginBottom: 16, textTransform: 'capitalize' },
   slotRow: {

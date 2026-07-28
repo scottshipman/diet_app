@@ -7,6 +7,8 @@ import HealthDataConsentForm from './HealthDataConsentForm';
 
 export interface HealthDataConsentGateProps {
   children: ReactNode;
+  /** Forwarded to HealthDataConsentForm — see its own doc comment. */
+  onDecline?: () => void;
 }
 
 /**
@@ -17,9 +19,13 @@ export interface HealthDataConsentGateProps {
  * explicit decision: a user who hasn't consented yet (or has revoked
  * consent from Settings) sees the consent form in place of the real
  * screen, with no way to view or edit condition/symptom data until they
- * grant it — there is no "skip" or bypass path.
+ * grant it — `children` is never revealed without a real grant, no
+ * exceptions. `onDecline` (2026-07-24) doesn't weaken that: it only lets
+ * a caller navigate *around* this screen entirely (OnboardingStack skips
+ * straight to Food Preferences) — the protected content itself is still
+ * never shown without consent.
  */
-export default function HealthDataConsentGate({ children }: HealthDataConsentGateProps) {
+export default function HealthDataConsentGate({ children, onDecline }: HealthDataConsentGateProps) {
   const [loading, setLoading] = useState(true);
   const [granted, setGranted] = useState(false);
 
@@ -58,7 +64,7 @@ export default function HealthDataConsentGate({ children }: HealthDataConsentGat
   }
 
   if (!granted) {
-    return <HealthDataConsentForm onGrant={handleGrant} />;
+    return <HealthDataConsentForm onGrant={handleGrant} onDecline={onDecline} />;
   }
 
   return <>{children}</>;

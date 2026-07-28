@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import AddToPlanScreen from '../AddToPlanScreen';
 import { getPlannerWeekDates } from '../../../../data/plannedMeals';
 
@@ -110,17 +110,26 @@ describe('AddToPlanScreen', () => {
     expect(filledIndex).toBeGreaterThan(lastEmptyIndex);
   });
 
-  it('assigns the recipe to an empty day and goes back', async () => {
+  it('assigns the recipe to an empty day, shows a confirmation naming the slot, and does not auto-dismiss within 3s (owner-reported gap, fixed/lengthened 2026-07-28: "couldn\'t read it fast enough")', async () => {
     await renderScreen('turkey-chili');
     await screen.findByText('Turkey Chili');
 
     await fireEvent.press(screen.getByText(labelFor(weekDates[0])));
 
     expect(mockedSetPlannedMeal).toHaveBeenCalledWith({}, weekDates[0], 'dinner', 'turkey-chili');
-    expect(mockGoBack).toHaveBeenCalled();
-  });
+    expect(await screen.findByText('Added to your plan')).toBeOnTheScreen();
+    expect(screen.getByText(`Turkey Chili · ${labelFor(weekDates[0])} · Dinner`)).toBeOnTheScreen();
+    expect(mockGoBack).not.toHaveBeenCalled();
 
-  it('assigns (overwrites) a filled day when tapped', async () => {
+    // Still up 3s later — well short of the 5s hold — to guard against a
+    // regression back to a too-short auto-dismiss.
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    expect(mockGoBack).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(mockGoBack).toHaveBeenCalled(), { timeout: 3000 });
+  }, 10000);
+
+  it('assigns (overwrites) a filled day when tapped, and confirms it, eventually going back on its own', async () => {
     mockedGetPlannedMealsForDates.mockResolvedValue([
       { id: 'p1', plannedDate: weekDates[2], mealSlot: 'dinner', recipeId: 'grilled-salmon-quinoa-bowl' },
     ]);
@@ -130,6 +139,21 @@ describe('AddToPlanScreen', () => {
     await fireEvent.press(screen.getByText(labelFor(weekDates[2])));
 
     expect(mockedSetPlannedMeal).toHaveBeenCalledWith({}, weekDates[2], 'dinner', 'turkey-chili');
+    expect(await screen.findByText('Added to your plan')).toBeOnTheScreen();
+
+    await waitFor(() => expect(mockGoBack).toHaveBeenCalled(), { timeout: 6000 });
+  }, 10000);
+
+  it('dismisses the confirmation early via the "Done" button, without waiting for the hold', async () => {
+    await renderScreen('turkey-chili');
+    await screen.findByText('Turkey Chili');
+
+    await fireEvent.press(screen.getByText(labelFor(weekDates[0])));
+    await screen.findByText('Added to your plan');
+    expect(mockGoBack).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText('Done'));
+
     expect(mockGoBack).toHaveBeenCalled();
   });
 

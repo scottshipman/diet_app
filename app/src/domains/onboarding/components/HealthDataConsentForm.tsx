@@ -3,6 +3,14 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 export interface HealthDataConsentFormProps {
   onGrant: () => void | Promise<void>;
+  /** Called after "I Do Not Consent" is tapped, in addition to (not
+   * instead of) the local declined-notice feedback below — e.g.
+   * OnboardingStack uses this to skip past the Conditions/Symptoms steps
+   * straight to Food Preferences, since there's nothing left this screen
+   * can collect once consent is declined. Omitted in contexts with no
+   * "next step" to skip to (Settings) — declining there just shows the
+   * notice and leaves the user on the gate. */
+  onDecline?: () => void;
 }
 
 type Choice = 'consent' | 'decline' | null;
@@ -26,13 +34,16 @@ type Choice = 'consent' | 'decline' | null;
  * (there's no "declined" state in the schema — MHMDA requires not
  * collecting data without consent, not logging refusals); the user can
  * still tap "I Consent" afterward if they change their mind, which
- * re-styles that button instead. Purely presentational —
+ * re-styles that button instead. `onDecline` (2026-07-24, owner request)
+ * lets a caller react to that tap — e.g. skip forward past screens that
+ * can no longer collect anything — without this component knowing
+ * anything about navigation itself. Purely presentational —
  * HealthDataConsentGate owns persisting the grant and re-checking
  * status, and the Settings consent screen reuses this same form when
  * re-granting after a revoke, so the copy and the affirmative-action
  * requirement stay identical everywhere consent is collected.
  */
-export default function HealthDataConsentForm({ onGrant }: HealthDataConsentFormProps) {
+export default function HealthDataConsentForm({ onGrant, onDecline }: HealthDataConsentFormProps) {
   const [choice, setChoice] = useState<Choice>(null);
   const [saving, setSaving] = useState(false);
 
@@ -45,6 +56,7 @@ export default function HealthDataConsentForm({ onGrant }: HealthDataConsentForm
 
   function handleDecline() {
     setChoice('decline');
+    onDecline?.();
   }
 
   return (

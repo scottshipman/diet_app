@@ -125,6 +125,46 @@ function evaluateRule(rule: ConditionRule, profile: NutrientProfile): RuleEvalua
 }
 
 /**
+ * The single rule evaluation that best explains why `condition`'s overall
+ * status isn't "fits" — i.e. the one worth surfacing as *the* reason (a
+ * condition pill's fact line, the Tracker recap headline, "Revise your
+ * plan"'s search query). Excludes "fits" and "not_evaluated" rules
+ * entirely: a rule that's already fine, or was never evaluated, can never
+ * be the reason a condition is flagged — no matter how large its raw
+ * `percentOfLimit` happens to be.
+ *
+ * That last clause is what a naive "sort every rule by percentOfLimit
+ * descending" comparator gets wrong (the bug this function fixes,
+ * 2026-07-28, owner-reported): a ceiling rule's `percentOfLimit` is worse
+ * the *higher* it is (closer to/over the limit), but a floor rule's is
+ * worse the *lower* it is (further from meeting the target) — floor rules
+ * never even reach "conflict" (see `FloorRule`'s own doc comment in
+ * types.ts). Sorting every rule the same ceiling-shaped way meant a
+ * well-within-limits ceiling rule (say, saturated fat at 20% of its
+ * limit — numerically "high" but actually fine) could out-rank the real
+ * problem, an under-target floor rule (say, fiber at 7% of its target —
+ * numerically "low" but the actual caution). Conflict-status rules always
+ * outrank caution-status ones; within the same status, direction-aware
+ * "badness" breaks the tie.
+ */
+export function findWorstRuleEvaluation(condition: ConditionEvaluation): RuleEvaluation | undefined {
+  const flaggedRules = condition.ruleEvaluations.filter(
+    (r) => r.status === 'conflict' || r.status === 'caution'
+  );
+
+  const badnessOf = (r: RuleEvaluation) =>
+    r.ruleType === 'floor' ? -(r.percentOfLimit ?? 0) : (r.percentOfLimit ?? 0);
+
+  return flaggedRules.sort((a, b) => {
+    const severityDiff = STATUS_SEVERITY[a.status as FitStatus] - STATUS_SEVERITY[b.status as FitStatus];
+    if (severityDiff !== 0) {
+      return -severityDiff;
+    }
+    return badnessOf(b) - badnessOf(a);
+  })[0];
+}
+
+/**
  * Evaluates a single NutrientProfile (a food/recipe's profile, or an
  * aggregated daily/weekly total — the caller decides which) against every
  * active condition's rules, per condition, independently. Deliberately

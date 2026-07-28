@@ -17,6 +17,7 @@ import {
   EarnedBadge,
   NotificationLog,
   HealthDataConsent,
+  OnboardingCompletion,
 } from './models';
 
 const modelClasses = [
@@ -33,6 +34,7 @@ const modelClasses = [
   EarnedBadge,
   NotificationLog,
   HealthDataConsent,
+  OnboardingCompletion,
 ];
 
 /**

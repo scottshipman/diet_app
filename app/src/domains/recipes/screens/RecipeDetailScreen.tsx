@@ -7,9 +7,8 @@ import { getFavoriteRecipeIds, setRecipeFavorited } from '../../../data/favorite
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
 import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { Recipe } from '../../../providers/RecipeProvider';
-import { RealExplanationProvider } from '../../../providers/real/RealExplanationProvider';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
-import { buildConditionFacts } from '../../../engine/explanationFacts';
+import { getRuleSource } from '../../../engine/conditionEducation';
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
 import type { ConditionId } from '../../../engine/types';
 import { conditions as conditionCatalog } from '../../../content';
@@ -19,7 +18,6 @@ import type { RootStackScreenProps } from '../../../navigation/types';
 type Props = RootStackScreenProps<'RecipeDetail'>;
 
 const recipeProvider = new SeedRecipeProvider(ALL_RECIPES);
-const explanationProvider = new RealExplanationProvider();
 const conditionNameById = new Map(conditionCatalog.map((c) => [c.id, c.name]));
 
 export default function RecipeDetailScreen({ route, navigation }: Props) {
@@ -29,7 +27,6 @@ export default function RecipeDetailScreen({ route, navigation }: Props) {
   const [loadingRecipe, setLoadingRecipe] = useState(true);
   const [activeConditionIds, setActiveConditionIds] = useState<ConditionId[]>([]);
   const [loadingConditions, setLoadingConditions] = useState(true);
-  const [narration, setNarration] = useState<string | null>(null);
   const [favorited, setFavorited] = useState(false);
 
   useEffect(() => {
@@ -94,38 +91,6 @@ export default function RecipeDetailScreen({ route, navigation }: Props) {
 
   const evaluation =
     recipe && activeConditionIds.length > 0 ? evaluateNutrientProfile(recipe.profile, activeConditionIds) : null;
-  const facts = evaluation ? buildConditionFacts(evaluation, conditionNameById) : [];
-  const factsKey = JSON.stringify(facts);
-
-  // Automatic-on-view, cached-per-input, silent-fallback-on-failure — all
-  // per the owner's explicit Phase 7 decisions. No loading state: the
-  // narration simply appears once ready, and the facts below (already
-  // rendered synchronously, unchanged from Phase 4) are never blocked on
-  // this network call. Must run before the loading/not-found early returns
-  // below (Rules of Hooks — every hook has to run on every render).
-  useEffect(() => {
-    if (facts.length === 0) {
-      setNarration(null);
-      return;
-    }
-    let cancelled = false;
-    explanationProvider
-      .explain({ kind: 'recipe_fit', facts })
-      .then((text) => {
-        if (!cancelled) {
-          setNarration(text);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setNarration(null);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [factsKey]);
 
   if (loadingRecipe || loadingConditions) {
     return (
@@ -175,11 +140,6 @@ export default function RecipeDetailScreen({ route, navigation }: Props) {
       ))}
 
       <Text style={styles.sectionHeading}>Condition fit</Text>
-      {narration && (
-        <View style={styles.narrationBox}>
-          <Text style={styles.narrationText}>{narration}</Text>
-        </View>
-      )}
       {!evaluation ? (
         <Text style={styles.emptyState}>Add your conditions in Settings to see fit status for this recipe.</Text>
       ) : (
@@ -193,11 +153,16 @@ export default function RecipeDetailScreen({ route, navigation }: Props) {
             </View>
             {conditionEval.ruleEvaluations
               .filter((rule) => rule.status !== 'not_evaluated')
-              .map((rule) => (
-                <Text key={rule.ruleId} style={styles.fact}>
-                  {rule.fact}
-                </Text>
-              ))}
+              .map((rule) => {
+                const ruleSource = getRuleSource(rule.ruleId);
+                return (
+                  <View key={rule.ruleId} style={styles.factBlock}>
+                    <Text style={styles.fact}>{rule.fact}</Text>
+                    {ruleSource && <Text style={styles.sourceText}>Source: {ruleSource.source}</Text>}
+                    {ruleSource?.note && <Text style={styles.noteText}>{ruleSource.note}</Text>}
+                  </View>
+                );
+              })}
           </View>
         ))
       )}
@@ -228,7 +193,8 @@ const styles = StyleSheet.create({
   conditionBlock: { marginBottom: 14 },
   conditionPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, alignSelf: 'flex-start', marginBottom: 4 },
   conditionName: { fontSize: 16, fontWeight: '600' },
-  fact: { fontSize: 14, opacity: 0.8, marginBottom: 2 },
-  narrationBox: { backgroundColor: '#E6F7EF', borderRadius: 12, padding: 12, marginBottom: 14 },
-  narrationText: { fontSize: 14, color: '#1F2937', lineHeight: 20 },
+  factBlock: { marginBottom: 6 },
+  fact: { fontSize: 14, opacity: 0.8 },
+  sourceText: { fontSize: 10, lineHeight: 14, color: '#9CA3AF' },
+  noteText: { fontSize: 10, lineHeight: 14, color: '#9CA3AF', fontStyle: 'italic' },
 });
