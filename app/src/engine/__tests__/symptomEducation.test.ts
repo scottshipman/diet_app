@@ -1,5 +1,5 @@
 import { getSymptomEducationContent } from '../symptomEducation';
-import { nutrientReferenceValues, symptomLibrary } from '../../content';
+import { nutrientReferenceValues, symptomLibrary, symptomNutrientMapping } from '../../content';
 
 describe('getSymptomEducationContent', () => {
   it('returns null for an unknown symptom id', () => {
@@ -80,6 +80,30 @@ describe('getSymptomEducationContent', () => {
       const content = getSymptomEducationContent(symptom.id);
       for (const threshold of content?.thresholds ?? []) {
         expect(threshold.source).not.toMatch(forbidden);
+      }
+    }
+  });
+
+  it('never leaks an internal planning-doc reference ("PRD", a section symbol, or a dev-phase number) into a symptom\'s own note or a requiresData reason (regression, 2026-07-28)', () => {
+    // Broader than getSymptomEducationContent's own filter: this checks
+    // symptom-library.json's `note` directly, including on red-flag
+    // symptoms (getSymptomEducationContent returns null for those, so the
+    // test above never sees their note) — RedFlagBanner.tsx doesn't render
+    // it today, but nothing stops a future call site from doing so, same
+    // as RecipeDetailScreen's new per-fact sourcing did for
+    // condition-rules.json's flag rules. Also checks
+    // symptom-nutrient-mapping.json's requiresData `reason` fields, the
+    // symptom-side equivalent of a condition rule's requires_data reason.
+    const forbidden = /\bPRD\b|§|Phase \d/i;
+
+    for (const symptom of symptomLibrary) {
+      if (symptom.note) {
+        expect(symptom.note).not.toMatch(forbidden);
+      }
+    }
+    for (const mapping of symptomNutrientMapping) {
+      for (const entry of mapping.requiresData) {
+        expect(entry.reason).not.toMatch(forbidden);
       }
     }
   });

@@ -75,8 +75,8 @@
       "type": "requires_data",
       "label": "Carbohydrate consistency per meal",
       "evidenceStrength": "moderate",
-      "source": "PRD §3: diabetes pattern rule (carb-consistency-per-meal).",
-      "reason": "This is a multi-meal temporal pattern, not a single food/recipe's nutrient profile — not evaluable by the Phase 3 per-item evaluator. Deferred to the Phase 5/9 tracker layer, which has the day's full meal sequence to evaluate consistency against."
+      "source": "American Diabetes Association: consistent carbohydrate intake across meals supports more stable post-meal blood glucose.",
+      "reason": "This is a multi-meal pattern across a full day, not something a single food or recipe can be judged against on its own — it needs your day's full sequence of meals to evaluate."
     },
 
     {
@@ -97,8 +97,8 @@
       "type": "requires_data",
       "label": "Portion-pattern guidance",
       "evidenceStrength": "moderate",
-      "source": "PRD §3: obesity/weight-management pattern rule (portion-pattern guidance).",
-      "reason": "Behavioral/qualitative guidance, not a single nutrient ceiling or floor — not representable as a per-item numeric rule. Deferred."
+      "source": "Dietary Guidelines for Americans: consistent, mindful portion sizes across meals support weight management.",
+      "reason": "This is behavioral, qualitative guidance about portion patterns over time, not a single nutrient ceiling or floor a food can be measured against."
     },
 
     {
@@ -209,8 +209,8 @@
       "flag": "containsArtificialDyes",
       "onPresence": "caution",
       "evidenceStrength": "weak",
-      "source": "PRD §3: ADHD additive-avoidance flag (artificial dyes/preservatives).",
-      "note": "PRD §3's evidence-strength tiering explicitly flags ADHD elimination-diet/additive evidence as mixed/moderate, lower-certainty than renal or cardiometabolic rules — set to 'caution' rather than 'conflict' for that reason, and evidenceStrength is 'weak' here (stricter than the PRD's 'moderate' label) since dye-avoidance specifically is the least-settled part of that evidence base."
+      "source": "FDA Food Advisory Committee (2011) review of studies on synthetic food dyes and hyperactivity in children (e.g., McCann et al., Lancet 2007); evidence was found suggestive but not sufficient to establish a general causal link.",
+      "note": "Evidence here is mixed and effect sizes are small — this is a precautionary flag, not an established clinical finding."
     },
     {
       "id": "adhd_meal_timing_pattern",
@@ -218,8 +218,8 @@
       "type": "requires_data",
       "label": "Meal-timing consistency",
       "evidenceStrength": "weak",
-      "source": "PRD §3: ADHD pattern rule (meal-timing consistency).",
-      "reason": "Multi-meal temporal pattern, not evaluable from a single food/recipe's nutrient profile — same category as diabetes's carb-consistency rule. Deferred to the Phase 5/9 tracker layer."
+      "source": "Some behavioral-health guidance suggests consistent meal timing may support attention and mood regulation, though evidence specific to ADHD is limited.",
+      "reason": "This is a multi-meal timing pattern across a full day, not something a single food or recipe can be judged against on its own."
     }
   ]
 }

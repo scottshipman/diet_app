@@ -116,4 +116,22 @@ describe('getRuleSource', () => {
     const result = getRuleSource(alcohol!.id);
     expect(result?.source).toBe(alcohol!.source);
   });
+
+  it('never leaks an internal planning-doc reference ("PRD", a section symbol, or a dev-phase number) into any rule\'s source/note, across every rule type (regression, 2026-07-28 — RecipeDetailScreen\'s new per-fact sourcing was the first path to render a flag rule\'s source, and surfaced adhd_artificial_dye_flag\'s "PRD §3" citation to real users)', () => {
+    // Broader than the filename-leak regression above: this scans every
+    // rule (ceiling/floor/flag/requires_data) directly off conditionRules,
+    // not just the ceiling/floor subset getConditionEducationContent
+    // exposes — getRuleSource (unlike that function) is used against every
+    // rule type, so every rule type's source/note needs the same hygiene.
+    const forbidden = /\bPRD\b|§|Phase \d/i;
+    for (const rule of conditionRules) {
+      expect(rule.source).not.toMatch(forbidden);
+      if (rule.note) {
+        expect(rule.note).not.toMatch(forbidden);
+      }
+      if (rule.type === 'requires_data') {
+        expect(rule.reason).not.toMatch(forbidden);
+      }
+    }
+  });
 });

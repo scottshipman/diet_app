@@ -130,7 +130,7 @@
         { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate" }
       ],
       "requiresData": [
-        { "label": "B Vitamins (general)", "reason": "The PRD's source table names \"B Vitamins\" generically for this symptom, not a single measurable nutrient — magnesium, omega-3, and vitamin D (also named for this symptom) are evaluated instead; see the symptom's own 'nonspecific' note in symptom-library.json." }
+        { "label": "B Vitamins (general)", "reason": "\"B Vitamins\" isn't a single measurable nutrient, so it isn't evaluated directly — magnesium, omega-3, and vitamin D (also associated with this symptom) are evaluated instead." }
       ]
     },
     {
