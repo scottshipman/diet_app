@@ -37,6 +37,26 @@ const CATEGORY_ORDER: GroceryCategory[] = [
 ];
 
 /**
+ * Ingredient quantities routinely land on repeating-decimal float noise —
+ * ingested straight from source data (e.g. a "1/3 cup" stored as
+ * `0.3333333333333333`) or from summing across recipes here in
+ * `buildShoppingList` — and get rendered verbatim as "0.3333333333333333
+ * Cup Raisins" (owner-caught, 2026-07-29, in the Shopping List; the exact
+ * same bug also existed in Recipe Detail's own Ingredients list, same raw
+ * `ingredient.quantity` interpolation, fixed alongside it). Round to 1
+ * decimal place for display, matching this codebase's existing
+ * nutrient-value formatting convention (evaluator.ts/explanationFacts.ts/
+ * symptomCorrelation.ts's own `formatValue`). The underlying numeric
+ * `quantity` fields (`ShoppingListItem.quantity`, `Ingredient.quantity`)
+ * stay full precision — summation in `buildShoppingList` below needs the
+ * real value — only this formatted copy, used at render time, is rounded.
+ */
+export function formatIngredientQuantity(n: number): string {
+  const rounded = Math.round(n * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+/**
  * The same key the persisted-checks data layer uses
  * (data/shoppingListChecks.ts) — normalized so "Olive Oil" and
  * "olive oil " collide, but two different units of the same ingredient

@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { database } from '../../../data';
 import { getActiveConditionIds } from '../../../data/activeConditions';
+import { getActiveSymptomIds } from '../../../data/activeSymptoms';
 import {
   deleteFoodLogEntry,
   getDayRange,
@@ -15,7 +16,6 @@ import {
   type FoodLogEntrySummary,
 } from '../../../data/foodLog';
 import { getPlannedMealsForDates, type PlannedMealEntry } from '../../../data/plannedMeals';
-import { getUserSymptomEntries } from '../../../data/userSymptoms';
 import { computeGamificationSnapshot } from '../../gamification/gamificationSnapshot';
 import BadgeEarnedToast from '../../gamification/components/BadgeEarnedToast';
 import type { BadgeDefinition } from '../../../engine/gamification';
@@ -99,16 +99,16 @@ export default function TrackerScreen({ navigation }: Props) {
   const load = useCallback(async () => {
     const now = new Date();
     const { start, end } = getRollingWeekRange(now);
-    const [ids, entries, symptomEntries, plannedWeek, gamificationSnapshot] = await Promise.all([
+    const [ids, entries, symptomIds, plannedWeek, gamificationSnapshot] = await Promise.all([
       getActiveConditionIds(database),
       getFoodLogEntriesInRange(database, start, end),
-      getUserSymptomEntries(database),
+      getActiveSymptomIds(database),
       getPlannedMealsForDates(database, trackerWeekDates),
       computeGamificationSnapshot(database),
     ]);
     setActiveConditionIds(ids);
     setWeekEntries(entries);
-    setLoggedSymptomIds(symptomEntries.map((e) => e.symptomId));
+    setLoggedSymptomIds(symptomIds);
     setWeekPlannedMeals(plannedWeek);
     setDailyTrackingStreak(gamificationSnapshot.dailyTrackingStreak);
     setJustEarnedBadges(gamificationSnapshot.justEarnedBadges);

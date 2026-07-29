@@ -38,12 +38,25 @@ type Props = OnboardingStackScreenProps<'Welcome'>;
  * without the upkeep of a second file.
  *
  * Two-step intro (owner request, 2026-07-24): the regulatory disclaimer
- * (step 1, "Continue") and a privacy/local-only reassurance (step 2, "Get
- * started") are two states of this same screen — a local `step` toggle,
- * not a second navigator route — so the background photo and brand block
- * stay put and only the card's body copy/button swap. `navigation.navigate`
+ * (step 1, "Continue") and a privacy reassurance (step 2, "Get started")
+ * are two states of this same screen — a local `step` toggle, not a
+ * second navigator route — so the background photo and brand block stay
+ * put and only the card's body copy/button swap. `navigation.navigate`
  * to the onboarding flow's next screen only fires from step 2's button, as
  * before.
+ *
+ * Step 2's copy corrected 2026-07-29 (owner-caught inaccuracy): it used
+ * to claim health data "never leaves your device...entirely offline," but
+ * TrackerScreen.tsx automatically sends condition names + derived
+ * nutrient facts to the real backend (RealExplanationProvider) any time a
+ * user with an active condition views the Tracker, to generate the
+ * plain-language recap — not an edge case, the normal path. Rewritten to
+ * match the already-accurate framing on the public website
+ * (website/index.html: "a minimal, de-identified set of facts...is sent
+ * only when you view an AI-generated explanation"). See app/README.md
+ * "Welcome screen accuracy notes" and HealthDataConsentForm.tsx's own doc
+ * comment for the same fix applied to the actual MHMDA/SB 370 consent
+ * disclosure.
  */
 export default function WelcomeScreen({ navigation }: Props) {
   const [step, setStep] = useState<1 | 2>(1);
@@ -88,11 +101,11 @@ export default function WelcomeScreen({ navigation }: Props) {
           ) : (
             <>
               <Text style={styles.body}>
-                Your privacy is our absolute priority. This app requires no account creation, no email, and no
-                personal details—meaning your health data never leaves your device, is never transmitted, and is
-                never sold. By taking a brief moment to complete the following short forms, you securely unlock a
-                nutrition experience completely tailored to your unique biology and taste preferences, entirely
-                offline.
+                Your privacy is our absolute priority. This app requires no account, no email, and no personal
+                details. Your health data stays on your device and is never sold—a minimal, de-identified set of
+                facts is sent only when you view an AI-generated explanation, so the app can put your results into
+                plain language. Complete the following short forms to unlock a nutrition experience tailored to
+                your unique biology and taste preferences.
               </Text>
               <Pressable style={styles.button} onPress={() => navigation.navigate('Conditions')}>
                 <Text style={styles.buttonText}>Get started</Text>

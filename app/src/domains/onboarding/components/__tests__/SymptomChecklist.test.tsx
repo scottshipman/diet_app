@@ -96,7 +96,7 @@ describe('SymptomChecklist', () => {
 
       expect(await screen.findByText('Chronic constipation — Nutrient Watchlist')).toBeOnTheScreen();
       expect(screen.getByText(/General Daily Fiber target: 28 g/)).toBeOnTheScreen();
-      expect(screen.getByText(/Source: Dietary Guidelines for Americans/)).toBeOnTheScreen();
+      expect(screen.getByText(/Target source: Dietary Guidelines for Americans/)).toBeOnTheScreen();
     });
 
     it('does not open when deselecting an already-selected symptom', async () => {

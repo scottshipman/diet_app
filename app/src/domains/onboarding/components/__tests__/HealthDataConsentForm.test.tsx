@@ -70,7 +70,15 @@ describe('HealthDataConsentForm', () => {
     expect(screen.getByText(/select specific health profiles on the next screen/)).toBeOnTheScreen();
     expect(screen.getByText(/Your selected profile names\./)).toBeOnTheScreen();
     expect(screen.getByText(/Locked strictly on this device\./)).toBeOnTheScreen();
-    expect(screen.getByText(/No one\. We never transmit or sell it\./)).toBeOnTheScreen();
     expect(screen.getByText(/authorize Convita to locally process this health data/)).toBeOnTheScreen();
+  });
+
+  it('accurately discloses that a de-identified summary is sent for AI-generated explanations, not "never transmitted" (regression, 2026-07-29 — TrackerScreen.tsx sends condition names + derived facts to the real backend any time a user with an active condition views the Tracker)', async () => {
+    await render(<HealthDataConsentForm onGrant={jest.fn()} />);
+
+    expect(
+      screen.getByText(/No one by name\. Never sold—a de-identified summary is sent only for AI-generated explanations\./)
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/We never transmit or sell it/)).toBeNull();
   });
 });

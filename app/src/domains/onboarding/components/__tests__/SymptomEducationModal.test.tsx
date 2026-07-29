@@ -2,26 +2,31 @@ import { render, screen, fireEvent } from '@testing-library/react-native';
 import SymptomEducationModal from '../SymptomEducationModal';
 
 describe('SymptomEducationModal', () => {
-  it('shows the real symptom name, the real reference value/unit, and the real source (single-nutrient symptom)', async () => {
+  it('shows the real symptom name, the real reference value/unit, and both distinct sources (single-nutrient symptom)', async () => {
     await render(<SymptomEducationModal symptomId="bleeding-swollen-gums" onDismiss={jest.fn()} />);
 
     expect(screen.getByText('Bleeding or swollen gums — Nutrient Watchlist')).toBeOnTheScreen();
     expect(screen.getByText(/General Daily Vitamin C target: 90 mg/)).toBeOnTheScreen();
-    expect(screen.getByText(/Source: NIH ODS Vitamin C Fact Sheet/)).toBeOnTheScreen();
+    expect(screen.getByText(/Target source: NIH ODS Vitamin C Fact Sheet/)).toBeOnTheScreen();
+    // Bleeding/swollen gums is a classic, well-documented scurvy sign —
+    // the association source should be a distinct citation, not a repeat
+    // of the RDA target's own source.
+    expect(screen.getByText(/^Association source: /)).toBeOnTheScreen();
     expect(screen.getByText('Vitamin C is commonly associated with this symptom.')).toBeOnTheScreen();
     expect(
       screen.getByText(/This is an educational correlation, not a diagnosis/)
     ).toBeOnTheScreen();
   });
 
-  it('lists every nutrient for a multi-nutrient symptom, each with its own source', async () => {
+  it('lists every nutrient for a multi-nutrient symptom, each with its own pair of distinct sources', async () => {
     await render(<SymptomEducationModal symptomId="hair-thinning-hair-loss" onDismiss={jest.fn()} />);
 
     expect(screen.getByText(/General Daily Iron target: 18 mg/)).toBeOnTheScreen();
     expect(screen.getByText(/General Daily Protein target: 56 g/)).toBeOnTheScreen();
     expect(screen.getByText(/General Daily Zinc target: 11 mg/)).toBeOnTheScreen();
     expect(screen.getByText(/General Daily Biotin target: 30 mcg/)).toBeOnTheScreen();
-    expect(screen.getAllByText(/^Source: /).length).toBe(4);
+    expect(screen.getAllByText(/^Association source: /).length).toBe(4);
+    expect(screen.getAllByText(/^Target source: /).length).toBe(4);
   });
 
   it('renders the one ceiling-direction rule as "limit" (Swelling/edema -> sodium)', async () => {

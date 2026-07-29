@@ -252,6 +252,19 @@ export interface SymptomNutrientRule {
   nutrient: NutrientKey;
   direction: NutrientDirection;
   evidenceStrength: EvidenceStrength;
+  /** Citation for *this specific symptom-nutrient association claim* —
+   * deliberately separate from nutrient-reference-values.json's `source`,
+   * which only backs the numeric RDA/DRI target shown alongside it. A
+   * source for "18mg is the RDA" says nothing about whether "brittle
+   * nails" is actually a documented sign of low iron intake (it isn't,
+   * per NIH ODS's own Iron-Consumer fact sheet — the owner caught this
+   * exact gap, 2026-07-29). Required on every rule, same rendering
+   * discipline as condition-rules.json/nutrient-reference-values.json's
+   * `source` fields: rendered verbatim to end users by
+   * SymptomEducationModal.tsx, so it must be a real, checkable citation
+   * for the association itself, never invented, and never an internal
+   * cross-reference. */
+  associationSource: string;
 }
 
 /**

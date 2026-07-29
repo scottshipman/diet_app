@@ -1,15 +1,15 @@
 {
   "contentVersion": 1,
-  "_disclaimer": "Phase 9's own bundled table (PRD §4: 'a second, related dataset... mapping each loggable symptom to the nutrient floor(s) commonly associated with it, plus an evidence-strength tag and a red-flag indicator'), joined to symptom-library.json by symptomId. Unlike symptom-library.json's Phase-2 `associatedNutrients: string[]` (free-text, one evidenceStrength per symptom), this table is per-nutrient-keyed against real NutrientProfile fields with its own per-nutrient evidenceStrength, since the PRD's own source table tags individual nutrients within a symptom at different evidence tiers (e.g. hair thinning: strong for iron/protein, moderate for zinc/biotin) that a single symptom-level tag can't represent. Every nutrient the PRD names that has no engine field, or that isn't a meaningful per-food nutrient to sum (fluids/water), is listed under requiresData instead of nutrientRules — never silently dropped. Both red-flag symptoms carry isRedFlag: true and empty nutrientRules/requiresData by construction, per PRD Story 6's 'bypasses the nutrient-correlation note entirely'. Reviewed alongside condition-rules.json by the same contracted RD per the PRD's own maintenance note — not yet RD-reviewed as of this commit.",
+  "_disclaimer": "Phase 9's own bundled table, joined to symptom-library.json by symptomId. Unlike symptom-library.json's Phase-2 `associatedNutrients: string[]` (free-text, one evidenceStrength per symptom), this table is per-nutrient-keyed against real NutrientProfile fields with its own per-nutrient evidenceStrength, since individual nutrients within a symptom sit at different evidence tiers (e.g. hair thinning: strong for iron/protein, moderate for zinc/biotin) that a single symptom-level tag can't represent. Every nutrient with no engine field, or that isn't a meaningful per-food nutrient to sum (fluids/water), is listed under requiresData instead of nutrientRules — never silently dropped. Both red-flag symptoms carry isRedFlag: true and empty nutrientRules/requiresData by construction. Reviewed alongside condition-rules.json by the same contracted RD per the app's own maintenance note — not yet RD-reviewed as of this commit. IMPORTANT (2026-07-29): every nutrientRule's `associationSource` is rendered verbatim, directly to end users, by SymptomEducationModal.tsx, as a citation distinct from nutrient-reference-values.json's own `source` (which only backs the numeric RDA/DRI target, not the symptom-nutrient link itself — see engine/types.ts's `SymptomNutrientRule` doc comment for why they must stay separate). Write it as a clean, plain-language citation for the association claim specifically, backed by a real, checkable government or clinical source — never a cross-reference to this file or another rule, never internal engineering-status language, and never a direct instruction to the user (no \"should\"/\"must\"). If no real source supports a given symptom-nutrient pair, that pair does not belong in nutrientRules at all — do not leave a fabricated or unsupported citation here.",
   "mappings": [
     {
       "symptomId": "hair-thinning-hair-loss",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "biotinMcg", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "MedlinePlus (NIH/NLM) \"Iron deficiency anemia\": hair loss is listed among the symptoms of iron-deficiency anemia." },
+        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH-hosted review (PubMed Central), \"Diet and hair loss: effects of nutrient deficiency and supplement use\": protein malnutrition causes hair thinning and hair loss." },
+        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Zinc Fact Sheet (Health Professional): alopecia (hair loss) is listed as a sign of zinc deficiency." },
+        { "nutrient": "biotinMcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Biotin Fact Sheet (Health Professional): thinning hair, with progression to loss of all hair on the body, is listed among signs of biotin deficiency." }
       ],
       "requiresData": []
     },
@@ -17,9 +17,9 @@
       "symptomId": "brittle-or-ridged-nails",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "biotinMcg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "biotinMcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Biotin Fact Sheet (Health Professional): brittle nails are listed among signs of biotin deficiency." },
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "MedlinePlus (NIH/NLM) \"Nail abnormalities\": iron deficiency is associated with koilonychia — spoon-shaped nails with raised ridges that are thin and curved inward." },
+        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted study (PubMed Central), \"Nutritional koilonychia in 32 Iraqi subjects\": dietary protein deficiency is implicated as a cause of nutritional koilonychia (spoon/ridged nails)." }
       ],
       "requiresData": []
     },
@@ -27,9 +27,9 @@
       "symptomId": "dry-flaky-skin",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "vitaminAMcg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Omega-3 Fatty Acids Fact Sheet: essential fatty acid deficiency can cause rough, scaly skin and dermatitis." },
+        { "nutrient": "vitaminAMcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH NLM StatPearls — Vitamin A Deficiency: dry, scaly skin (phrynoderma) is described as part of chronic vitamin A deficiency's progression." },
+        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted review (PubMed Central), \"Trace element zinc and skin disorders\": zinc deficiency causes dermatitis and dry, scaling skin." }
       ],
       "requiresData": []
     },
@@ -37,9 +37,9 @@
       "symptomId": "slow-wound-healing",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "strong" }
+        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Vitamin C Fact Sheet: poor wound healing is listed as a sign of vitamin C deficiency." },
+        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Zinc Fact Sheet (Health Professional): delayed wound healing is listed as an effect of zinc deficiency." },
+        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH-hosted review (PubMed Central), \"Nutrition and Wound Healing: An Overview\": protein-energy deficiency decreases fibroblast activity and collagen formation, delaying wound healing." }
       ],
       "requiresData": []
     },
@@ -47,8 +47,8 @@
       "symptomId": "easy-bruising",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "vitaminKMcg", "direction": "floor", "evidenceStrength": "strong" }
+        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Vitamin C Fact Sheet: easy bruising (petechiae, ecchymoses) is listed as vitamin C deficiency progresses." },
+        { "nutrient": "vitaminKMcg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "MedlinePlus (NIH/NLM): people with vitamin K deficiency are often more likely to have bruising and bleeding." }
       ],
       "requiresData": []
     },
@@ -56,7 +56,7 @@
       "symptomId": "bleeding-swollen-gums",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "strong" }
+        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Vitamin C Fact Sheet: swollen, bleeding gums are listed as a classic sign of vitamin C deficiency (scurvy)." }
       ],
       "requiresData": []
     },
@@ -64,10 +64,10 @@
       "symptomId": "persistent-fatigue",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "strong" }
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Iron Fact Sheet (Health Professional): weakness, fatigue, and difficulty concentrating are listed as effects of iron deficiency." },
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Vitamin B12 Fact Sheet (Health Professional): fatigue is listed among signs of vitamin B12 deficiency." },
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH-hosted clinical research (PubMed/PMC) and NIH NLM StatPearls: vitamin D deficiency is a recognized cause of fatigue, particularly via secondary hyperparathyroidism and myopathy in more severe cases; a randomized trial found vitamin D3 supplementation significantly improved fatigue in deficient individuals." },
+        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Folate Fact Sheet (Health Professional): weakness and fatigue are listed among signs of folate deficiency." }
       ],
       "requiresData": []
     },
@@ -75,10 +75,10 @@
       "symptomId": "muscle-cramps-spasms",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "potassiumMg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "calciumMg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "sodiumMg", "direction": "floor", "evidenceStrength": "strong" }
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Magnesium Fact Sheet (Health Professional): muscle cramps and contractions are listed among the signs of magnesium deficiency." },
+        { "nutrient": "potassiumMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "MedlinePlus (NIH/NLM) — Low Blood Potassium: muscle weakness or spasms are listed among symptoms of hypokalemia (low potassium)." },
+        { "nutrient": "calciumMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Calcium Fact Sheet (Health Professional): calcium deficiency (hypocalcemia) causes increased neuromuscular irritability, including muscle spasms." },
+        { "nutrient": "sodiumMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "MedlinePlus (NIH/NLM) — Low Blood Sodium: muscle weakness, spasms, or cramps are listed among symptoms of hyponatremia (low sodium)." }
       ],
       "requiresData": []
     },
@@ -86,8 +86,8 @@
       "symptomId": "general-muscle-weakness",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Vitamin D Fact Sheet: a vitamin D shortage may lead to weak, painful muscles; osteomalacia (a bone-mineralization disorder from vitamin D deficiency) also causes muscle weakness." },
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Magnesium Fact Sheet (Health Professional): fatigue and weakness are listed among the early signs of magnesium deficiency." }
       ],
       "requiresData": []
     },
@@ -95,8 +95,8 @@
       "symptomId": "restless-legs",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "MedlinePlus (NIH/NLM) \"Iron deficiency anemia\": restless legs syndrome is listed among symptoms as anemia worsens." },
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "Research on magnesium and restless legs syndrome is mixed — some studies link low magnesium to RLS symptoms, others find no association (PubMed/NIH-hosted literature)." }
       ],
       "requiresData": []
     },
@@ -104,9 +104,9 @@
       "symptomId": "numbness-tingling-hands-feet",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "vitaminB6Mg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "strong" }
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Vitamin B12 Fact Sheet (Health Professional): numbness and tingling in the hands and feet are listed as neurological signs of vitamin B12 deficiency." },
+        { "nutrient": "vitaminB6Mg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted systematic review (PubMed Central): low vitamin B6 intake has been associated with sensory neuropathy, though the review itself cautions there is no firm evidence of a direct causal relationship — the NIH ODS Vitamin B6 fact sheet lists neuropathy only as an effect of excess intake, not deficiency." },
+        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted clinical literature (PubMed Central): folate deficiency has been associated with peripheral neuropathy, though this is less consistently documented than vitamin B12's — the NIH ODS Folate fact sheet itself does not list neuropathy among folate deficiency's signs." }
       ],
       "requiresData": []
     },
@@ -114,10 +114,10 @@
       "symptomId": "brain-fog-trouble-concentrating",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "MedlinePlus (NIH/NLM): problems concentrating is listed among symptoms of vitamin B12 deficiency anemia." },
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Iron Fact Sheet (Health Professional): difficulty concentrating and impaired cognitive function are listed as effects of iron deficiency." },
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted systematic review (PubMed Central) of 48 longitudinal studies: higher dietary omega-3 intake is associated with roughly 20% lower risk of cognitive decline." },
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted research (PubMed/PMC): vitamin D deficiency is associated with poorer cognitive function and greater decline in executive function and memory, particularly in older adults." }
       ],
       "requiresData": []
     },
@@ -125,9 +125,9 @@
       "symptomId": "mood-changes-irritability",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Magnesium Fact Sheet (Health Professional): personality changes are listed as magnesium deficiency worsens." },
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH's National Center for Complementary and Integrative Health: research linking low omega-3 intake to mood and depression exists but remains inconclusive." },
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "weak", "associationSource": "NIH ODS Vitamin D Fact Sheet (Consumer): some studies link low vitamin D blood levels to increased depression risk, though clinical trials haven't shown supplementation improves depression symptoms — evidence for this specific link is mixed." }
       ],
       "requiresData": [
         { "label": "B Vitamins (general)", "reason": "\"B Vitamins\" isn't a single measurable nutrient, so it isn't evaluated directly — magnesium, omega-3, and vitamin D (also associated with this symptom) are evaluated instead." }
@@ -137,8 +137,8 @@
       "symptomId": "memory-difficulty",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "MedlinePlus (NIH/NLM): confusion or a change in mental status in severe cases is listed among symptoms of vitamin B12 deficiency anemia." },
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted systematic review (PubMed Central) of 48 longitudinal studies: higher dietary omega-3 intake, especially DHA, is associated with slower cognitive and memory decline." }
       ],
       "requiresData": []
     },
@@ -146,8 +146,8 @@
       "symptomId": "bone-pain-frequent-fractures",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "calciumMg", "direction": "floor", "evidenceStrength": "strong" }
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Vitamin D Fact Sheet: severe deficiency causes osteomalacia in adults (defective bone mineralization causing bone pain and weak bones) and contributes to fracture risk." },
+        { "nutrient": "calciumMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Calcium Fact Sheet: inadequate calcium reduces bone strength and increases fracture risk (osteoporosis), and can cause osteomalacia (defective bone mineralization)." }
       ],
       "requiresData": []
     },
@@ -155,8 +155,8 @@
       "symptomId": "joint-pain-stiffness",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted clinical trials (PubMed Central): omega-3 supplementation reduced morning stiffness and joint tenderness in rheumatoid arthritis patients." },
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted research (PubMed/PMC): vitamin D deficiency is associated with nonspecific musculoskeletal and joint pain in multiple observational studies, though supplementation trials show mixed results for pain relief." }
       ],
       "requiresData": []
     },
@@ -164,7 +164,7 @@
       "symptomId": "poor-night-vision",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminAMcg", "direction": "floor", "evidenceStrength": "strong" }
+        { "nutrient": "vitaminAMcg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Vitamin A Fact Sheet: night blindness is described as the first sign of vitamin A deficiency." }
       ],
       "requiresData": []
     },
@@ -172,8 +172,8 @@
       "symptomId": "persistently-dry-eyes",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminAMcg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "vitaminAMcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Vitamin A Fact Sheet: xerophthalmia (dry eye) is described as the most common clinical sign of vitamin A deficiency." },
+        { "nutrient": "omega3G", "direction": "floor", "evidenceStrength": "weak", "associationSource": "NIH's National Eye Institute-funded DREAM trial — the largest of its kind — found omega-3 supplements no more effective than placebo for dry eye; evidence for omega-3's role here is mixed." }
       ],
       "requiresData": []
     },
@@ -181,9 +181,9 @@
       "symptomId": "cracked-corners-of-mouth",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "riboflavinMg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong" }
+        { "nutrient": "riboflavinMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Riboflavin Fact Sheet (Health Professional): angular stomatitis (lesions at the corners of the mouth) and cheilosis (swollen, cracked lips) are listed among signs of riboflavin deficiency." },
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH-hosted clinical literature (PubMed Central): iron deficiency anemia is a recognized cause of angular cheilitis, implicated in a substantial share of cases." },
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Vitamin B12 Fact Sheet (Health Professional): glossitis (a swollen, inflamed tongue) is listed among signs of vitamin B12 deficiency." }
       ],
       "requiresData": []
     },
@@ -191,10 +191,10 @@
       "symptomId": "sore-swollen-tongue",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "niacinMg", "direction": "floor", "evidenceStrength": "strong" }
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Vitamin B12 Fact Sheet (Health Professional): glossitis (a swollen, inflamed tongue) is listed among signs of vitamin B12 deficiency." },
+        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Folate Fact Sheet (Health Professional): soreness of the tongue is listed among signs of folate deficiency." },
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "MedlinePlus (NIH/NLM) \"Iron deficiency anemia\": a sore or inflamed tongue is listed among symptoms." },
+        { "nutrient": "niacinMg", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIH ODS Niacin Fact Sheet (Health Professional): a bright red tongue is described as a characteristic feature of pellagra (niacin deficiency)." }
       ],
       "requiresData": []
     },
@@ -202,9 +202,9 @@
       "symptomId": "recurring-mouth-ulcers",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "MedlinePlus (NIH/NLM) \"Iron deficiency anemia\": mouth ulcers are listed among symptoms." },
+        { "nutrient": "folateMcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Folate Fact Sheet (Health Professional): shallow ulcerations on the tongue and oral mucosa are listed among signs of folate deficiency." },
+        { "nutrient": "vitaminB12Mcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted clinical literature (PubMed Central): recurrent oral ulcers are documented as an oral manifestation of vitamin B12 deficiency." }
       ],
       "requiresData": []
     },
@@ -212,8 +212,8 @@
       "symptomId": "chronic-constipation",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "fiberG", "direction": "floor", "evidenceStrength": "strong" },
-        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "strong" }
+        { "nutrient": "fiberG", "direction": "floor", "evidenceStrength": "strong", "associationSource": "NIDDK (NIH): getting enough dietary fiber helps prevent and treat constipation; low fiber intake is a documented risk factor for constipation." },
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted clinical guideline (PubMed Central): constipation is listed among the signs of magnesium deficiency, though the guideline itself describes these signs as nonspecific." }
       ],
       "requiresData": [
         { "label": "Fluids", "reason": "A food's own water content isn't a meaningful proxy for the user's separate hydration/fluid-intake habits, which this app doesn't track — see NutrientProfile's own doc comment." }
@@ -223,7 +223,7 @@
       "symptomId": "frequent-bloating-gas",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "fiberG", "direction": "floor", "evidenceStrength": "weak" }
+        { "nutrient": "fiberG", "direction": "floor", "evidenceStrength": "weak", "associationSource": "NIDDK (NIH): low dietary fiber is a documented cause of constipation, which can itself lead to bloating and gas; fiber\u2019s relationship to gas is complex \u2014 a sudden increase in fiber intake can also cause gas, so this association is indirect." }
       ],
       "requiresData": []
     },
@@ -231,9 +231,9 @@
       "symptomId": "heart-palpitations",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "potassiumMg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "magnesiumMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Magnesium Fact Sheet (Health Professional): abnormal heart rhythms are listed among signs of magnesium deficiency." },
+        { "nutrient": "potassiumMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Potassium Fact Sheet (Health Professional): moderate-to-severe potassium deficiency can cause cardiac arrhythmias; MedlinePlus lists heart palpitations among hypokalemia symptoms." },
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "MedlinePlus (NIH/NLM) \"Iron deficiency anemia\": palpitations are listed among symptoms." }
       ],
       "requiresData": []
     },
@@ -241,7 +241,7 @@
       "symptomId": "cold-hands-feet",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "ironMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NHLBI (NIH) \"Iron-Deficiency Anemia\": cold hands and feet are listed as a symptom." }
       ],
       "requiresData": []
     },
@@ -249,10 +249,10 @@
       "symptomId": "frequent-infections-slow-recovery",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate" },
-        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "vitaminCMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted review (PubMed Central), \"Vitamin C and Immune Function\": vitamin C deficiency is associated with impaired immune function and higher susceptibility to infections." },
+        { "nutrient": "zincMg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH ODS Zinc Fact Sheet (Health Professional): zinc deficiency is associated with frequent infections and impaired immune function." },
+        { "nutrient": "vitaminDMcg", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "NIH-hosted research (PubMed Central): vitamin D deficiency is associated with increased risk and severity of infection, particularly respiratory infections, via its role in immune regulation." },
+        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "MedlinePlus (NIH/NLM) \"Kwashiorkor\": protein deficiency causes increased and more severe infections due to a damaged immune system." }
       ],
       "requiresData": []
     },
@@ -260,8 +260,8 @@
       "symptomId": "swelling-edema",
       "isRedFlag": false,
       "nutrientRules": [
-        { "nutrient": "sodiumMg", "direction": "ceiling", "evidenceStrength": "moderate" },
-        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "moderate" }
+        { "nutrient": "sodiumMg", "direction": "ceiling", "evidenceStrength": "moderate", "associationSource": "MedlinePlus (NIH/NLM) \u2014 Swelling: too much salt or sodium is listed as a cause of swelling." },
+        { "nutrient": "proteinG", "direction": "floor", "evidenceStrength": "moderate", "associationSource": "MedlinePlus (NIH/NLM) \"Kwashiorkor\": swelling (edema) is a direct symptom of protein deficiency." }
       ],
       "requiresData": []
     },

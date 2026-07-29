@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { database } from '../../../data';
 import { getPlannedMealsForDates, getPlannerWeekDates } from '../../../data/plannedMeals';
 import { clearAllChecks, getCheckedItemKeys, setItemChecked } from '../../../data/shoppingListChecks';
-import { buildShoppingList, GROCERY_CATEGORY_LABEL } from '../../../engine/shoppingList';
+import { buildShoppingList, formatIngredientQuantity, GROCERY_CATEGORY_LABEL } from '../../../engine/shoppingList';
 import type { ShoppingListGroup, ShoppingListItem } from '../../../engine/shoppingList';
 import { SeedRecipeProvider } from '../../../providers/mock/SeedRecipeProvider';
 import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
@@ -107,7 +107,7 @@ export default function ShoppingListScreen() {
                   label={checked ? `Uncheck ${item.name}` : `Check ${item.name}`}
                 />
                 <Text style={[styles.itemText, checked && styles.itemTextChecked]}>
-                  {`${item.quantity} ${item.unit} ${item.name}`}
+                  {`${formatIngredientQuantity(item.quantity)} ${item.unit} ${item.name}`}
                 </Text>
               </View>
             );

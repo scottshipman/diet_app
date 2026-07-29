@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 
 import { database } from '../../../data';
 import { getUserConditionSelections } from '../../../data/userConditions';
@@ -76,33 +77,47 @@ function formatNotificationRecap(prefs: NotificationPreferencesData | null): str
 export default function OnboardingSummaryScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(true);
   const [finishing, setFinishing] = useState(false);
+  const [finishError, setFinishError] = useState<string | null>(null);
   const [conditionNames, setConditionNames] = useState<string[]>([]);
   const [symptomNames, setSymptomNames] = useState<string[]>([]);
   const [foodPreferencesRecap, setFoodPreferencesRecap] = useState('');
   const [notificationRecap, setNotificationRecap] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      getUserConditionSelections(database),
-      getUserSymptomEntries(database),
-      getFoodPreferences(database),
-      getNotificationPreferences(database),
-    ]).then(([conditionSelections, symptomEntries, foodPreferences, notificationPreferences]) => {
-      if (!cancelled) {
-        setConditionNames(
-          conditionSelections.map((s) => conditionNameById.get(s.conditionId) ?? s.conditionId)
-        );
-        setSymptomNames(symptomEntries.map((e) => symptomNameById.get(e.symptomId) ?? e.symptomId));
-        setFoodPreferencesRecap(formatFoodPreferencesRecap(foodPreferences));
-        setNotificationRecap(formatNotificationRecap(notificationPreferences));
-        setLoading(false);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  /**
+   * `useFocusEffect`, not a plain mount-only `useEffect` (owner-reported
+   * bug, fixed 2026-07-29): editing Conditions/Symptoms from this screen's
+   * own "Edit" links and returning here (see `returnToSummary` in
+   * OnboardingStack.tsx) re-focuses this exact screen instance rather than
+   * mounting a new one — a mount-only effect would keep showing whatever
+   * was true the first time this screen was ever reached, even after a
+   * real, successful save. Refetching on every focus is what makes the
+   * recap trustworthy regardless of how this screen was reached.
+   */
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      setLoading(true);
+      Promise.all([
+        getUserConditionSelections(database),
+        getUserSymptomEntries(database),
+        getFoodPreferences(database),
+        getNotificationPreferences(database),
+      ]).then(([conditionSelections, symptomEntries, foodPreferences, notificationPreferences]) => {
+        if (!cancelled) {
+          setConditionNames(
+            conditionSelections.map((s) => conditionNameById.get(s.conditionId) ?? s.conditionId)
+          );
+          setSymptomNames(symptomEntries.map((e) => symptomNameById.get(e.symptomId) ?? e.symptomId));
+          setFoodPreferencesRecap(formatFoodPreferencesRecap(foodPreferences));
+          setNotificationRecap(formatNotificationRecap(notificationPreferences));
+          setLoading(false);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [])
+  );
 
   if (loading) {
     return (
@@ -119,11 +134,24 @@ export default function OnboardingSummaryScreen({ navigation }: Props) {
    * keeps the semantics simple ("reached Summary and tapped Finish") and
    * avoids a conditional the reader would have to reason about. See
    * data/onboardingStatus.ts.
+   *
+   * try/catch added 2026-07-29 (owner-reported bug): this used to have no
+   * error handling at all — a thrown write error left `finishing` stuck
+   * `true` forever, showing "Finishing…" on a permanently-disabled button
+   * with zero feedback that anything had gone wrong. Now any failure
+   * resets `finishing` and surfaces a real, re-triable error message
+   * instead of hanging silently.
    */
   async function handleFinish() {
     setFinishing(true);
-    await markOnboardingFinished(database);
-    navigation.navigate('Main');
+    setFinishError(null);
+    try {
+      await markOnboardingFinished(database);
+      navigation.navigate('Main');
+    } catch {
+      setFinishing(false);
+      setFinishError("Something went wrong finishing setup. Please try again.");
+    }
   }
 
   return (
@@ -133,7 +161,7 @@ export default function OnboardingSummaryScreen({ navigation }: Props) {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionHeading}>Conditions</Text>
-          <Pressable onPress={() => navigation.navigate('Conditions')}>
+          <Pressable onPress={() => navigation.navigate('Conditions', { returnToSummary: true })}>
             <Text style={styles.editLink}>Edit</Text>
           </Pressable>
         </View>
@@ -145,7 +173,7 @@ export default function OnboardingSummaryScreen({ navigation }: Props) {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionHeading}>Symptoms</Text>
-          <Pressable onPress={() => navigation.navigate('Symptoms')}>
+          <Pressable onPress={() => navigation.navigate('Symptoms', { returnToSummary: true })}>
             <Text style={styles.editLink}>Edit</Text>
           </Pressable>
         </View>
@@ -155,7 +183,7 @@ export default function OnboardingSummaryScreen({ navigation }: Props) {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionHeading}>Food preferences</Text>
-          <Pressable onPress={() => navigation.navigate('FoodPreferences')}>
+          <Pressable onPress={() => navigation.navigate('FoodPreferences', { returnToSummary: true })}>
             <Text style={styles.editLink}>Edit</Text>
           </Pressable>
         </View>
@@ -165,13 +193,14 @@ export default function OnboardingSummaryScreen({ navigation }: Props) {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionHeading}>Notifications</Text>
-          <Pressable onPress={() => navigation.navigate('NotificationPreferences')}>
+          <Pressable onPress={() => navigation.navigate('NotificationPreferences', { returnToSummary: true })}>
             <Text style={styles.editLink}>Edit</Text>
           </Pressable>
         </View>
         <Text style={styles.recap}>{notificationRecap}</Text>
       </View>
 
+      {finishError && <Text style={styles.finishError}>{finishError}</Text>}
       <Pressable style={styles.finishButton} onPress={handleFinish} disabled={finishing}>
         <Text style={styles.finishButtonText}>{finishing ? 'Finishing…' : 'Finish'}</Text>
       </Pressable>
@@ -189,6 +218,7 @@ const styles = StyleSheet.create({
   sectionHeading: { fontSize: 16, fontWeight: '600' },
   editLink: { fontSize: 14, color: '#2563EB' },
   recap: { fontSize: 15, opacity: 0.8 },
+  finishError: { fontSize: 13, color: '#DC2626', marginTop: 12, textAlign: 'center' },
   finishButton: { marginTop: 12, paddingVertical: 14, borderRadius: 8, backgroundColor: '#111827', alignItems: 'center' },
   finishButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
 });

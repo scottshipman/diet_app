@@ -42,6 +42,19 @@ type Choice = 'consent' | 'decline' | null;
  * status, and the Settings consent screen reuses this same form when
  * re-granting after a revoke, so the copy and the affirmative-action
  * requirement stay identical everywhere consent is collected.
+ *
+ * "Who sees it" bullet corrected 2026-07-29 (owner-caught inaccuracy,
+ * found while fixing the same claim on WelcomeScreen.tsx): it used to say
+ * "No one. We never transmit or sell it," which was wrong the moment
+ * Phase 7 shipped — TrackerScreen.tsx sends each active condition's real
+ * name plus a derived nutrient fact to the real backend
+ * (RealExplanationProvider) any time a user with that condition views the
+ * Tracker, to generate the plain-language recap. "Where it stays: Locked
+ * strictly on this device" is untouched and still true — the *persisted*
+ * `user_conditions`/`user_symptoms` record genuinely never leaves the
+ * device; only a per-request derived fact does, for that one feature,
+ * which the corrected "Who sees it" bullet now discloses. Matches the
+ * already-accurate framing on the public website (website/index.html).
  */
 export default function HealthDataConsentForm({ onGrant, onDecline }: HealthDataConsentFormProps) {
   const [choice, setChoice] = useState<Choice>(null);
@@ -78,7 +91,7 @@ export default function HealthDataConsentForm({ onGrant, onDecline }: HealthData
         </Text>
         <Text style={styles.bullet}>
           <Text style={styles.bulletLabel}>Who sees it: </Text>
-          No one. We never transmit or sell it.
+          No one by name. Never sold—a de-identified summary is sent only for AI-generated explanations.
         </Text>
       </View>
 

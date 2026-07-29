@@ -187,8 +187,8 @@
       "dailyTarget": 60,
       "meaningfulContributionPct": 0.15,
       "evidenceStrength": "moderate",
-      "source": "National Academies of Sciences, Engineering, and Medicine Dietary Reference Intakes: RDA for protein, 0.8g/kg body weight/day for adults, applied against a representative 75kg reference body weight.",
-      "note": "This target uses a general reference body weight (75kg), not your own — it's a general guideline, not personalized to you."
+      "source": "National Academies of Sciences, Engineering, and Medicine Dietary Reference Intakes: RDA for protein, 0.8g/kg body weight/day for adults, applied against a representative 75kg (165lb) reference body weight.",
+      "note": "This target uses a general reference body weight (75kg / 165lb), not your own — it's a general guideline, not personalized to you."
     },
     {
       "id": "adhd_omega3_floor",

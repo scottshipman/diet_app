@@ -77,6 +77,20 @@ describe('ShoppingListScreen', () => {
     expect(screen.queryByText('1 can chickpeas')).toBeNull();
   });
 
+  it('rounds a repeating-decimal ingredient quantity for display (regression, 2026-07-29 — owner caught "0.3333333333333333 Cup Raisins")', async () => {
+    // The "ambrosia" seed recipe's own "flaked coconut" ingredient is
+    // stored as 0.3333333333333333 cup (an ingested "1/3 cup") — real
+    // data, not a synthetic fixture.
+    mockedGetPlannedMealsForDates.mockResolvedValue([
+      { id: 'p1', plannedDate: today, mealSlot: 'snack', recipeId: 'ambrosia' },
+    ]);
+
+    await renderScreen();
+
+    expect(await screen.findByText('0.3 cup flaked coconut')).toBeOnTheScreen();
+    expect(screen.queryByText(/0\.3333/)).toBeNull();
+  });
+
   it('toggles a checkbox and calls setItemChecked in both directions', async () => {
     mockedGetPlannedMealsForDates.mockResolvedValue([
       { id: 'p1', plannedDate: today, mealSlot: 'dinner', recipeId: 'grilled-salmon-quinoa-bowl' },

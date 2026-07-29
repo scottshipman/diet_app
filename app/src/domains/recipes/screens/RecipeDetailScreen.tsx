@@ -9,6 +9,7 @@ import { ALL_RECIPES } from '../../../providers/mock/allRecipes';
 import type { Recipe } from '../../../providers/RecipeProvider';
 import { evaluateNutrientProfile } from '../../../engine/evaluator';
 import { getRuleSource } from '../../../engine/conditionEducation';
+import { formatIngredientQuantity } from '../../../engine/shoppingList';
 import { STATUS_COLOR, STATUS_LABEL } from '../../../engine/statusPresentation';
 import type { ConditionId } from '../../../engine/types';
 import { conditions as conditionCatalog } from '../../../content';
@@ -130,7 +131,7 @@ export default function RecipeDetailScreen({ route, navigation }: Props) {
       <Text style={styles.sectionHeading}>Ingredients</Text>
       {recipe.ingredients.map((ingredient) => (
         <Text key={`${ingredient.name}-${ingredient.unit}`} style={styles.listItem}>
-          {`• ${ingredient.quantity} ${ingredient.unit} ${ingredient.name}`}
+          {`• ${formatIngredientQuantity(ingredient.quantity)} ${ingredient.unit} ${ingredient.name}`}
         </Text>
       ))}
 

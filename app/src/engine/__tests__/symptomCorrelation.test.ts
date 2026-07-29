@@ -49,13 +49,13 @@ const MAPPINGS: SymptomMapping[] = [
   {
     symptomId: 'persistent-fatigue',
     isRedFlag: false,
-    nutrientRules: [{ nutrient: 'ironMg', direction: 'floor', evidenceStrength: 'strong' }],
+    nutrientRules: [{ nutrient: 'ironMg', direction: 'floor', evidenceStrength: 'strong', associationSource: 'test association source' }],
     requiresData: [],
   },
   {
     symptomId: 'restless-legs',
     isRedFlag: false,
-    nutrientRules: [{ nutrient: 'ironMg', direction: 'floor', evidenceStrength: 'moderate' }],
+    nutrientRules: [{ nutrient: 'ironMg', direction: 'floor', evidenceStrength: 'moderate', associationSource: 'test association source' }],
     requiresData: [],
   },
   {
@@ -67,13 +67,13 @@ const MAPPINGS: SymptomMapping[] = [
   {
     symptomId: 'chronic-constipation',
     isRedFlag: false,
-    nutrientRules: [{ nutrient: 'fiberG', direction: 'floor', evidenceStrength: 'strong' }],
+    nutrientRules: [{ nutrient: 'fiberG', direction: 'floor', evidenceStrength: 'strong', associationSource: 'test association source' }],
     requiresData: [{ label: 'Fluids', reason: 'Not tracked by this app.' }],
   },
   {
     symptomId: 'swelling-edema',
     isRedFlag: false,
-    nutrientRules: [{ nutrient: 'sodiumMg', direction: 'ceiling', evidenceStrength: 'moderate' }],
+    nutrientRules: [{ nutrient: 'sodiumMg', direction: 'ceiling', evidenceStrength: 'moderate', associationSource: 'test association source' }],
     requiresData: [],
   },
 ];

@@ -22,6 +22,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('../../../../data', () => ({ database: {} }));
 jest.mock('../../../../data/activeConditions');
+jest.mock('../../../../data/activeSymptoms');
 jest.mock('../../../../data/foodLog', () => ({
   ...jest.requireActual('../../../../data/foodLog'),
   getFoodLogEntriesInRange: jest.fn(),
@@ -32,7 +33,6 @@ jest.mock('../../../../data/plannedMeals', () => ({
   ...jest.requireActual('../../../../data/plannedMeals'),
   getPlannedMealsForDates: jest.fn(),
 }));
-jest.mock('../../../../data/userSymptoms');
 // Phase 14 tie-in — TrackerScreen only reads `dailyTrackingStreak` off the
 // snapshot; mocked wholesale (rather than mocking the several data/ calls
 // it internally fans out to) since its own behavior is covered by
@@ -51,6 +51,7 @@ jest.mock('../../../../providers/real/RealExplanationProvider', () => ({
 }));
 
 import { getActiveConditionIds } from '../../../../data/activeConditions';
+import { getActiveSymptomIds } from '../../../../data/activeSymptoms';
 import {
   deleteFoodLogEntry,
   getDayRange,
@@ -60,16 +61,15 @@ import {
   resolveLoggedAt,
 } from '../../../../data/foodLog';
 import { getPlannedMealsForDates, getPlannerWeekDates } from '../../../../data/plannedMeals';
-import { getUserSymptomEntries } from '../../../../data/userSymptoms';
 import { computeGamificationSnapshot } from '../../../gamification/gamificationSnapshot';
 import { chipLabel, relativeDayLabel } from '../../dateLabels';
 
 const mockedGetActiveConditionIds = getActiveConditionIds as jest.Mock;
+const mockedGetActiveSymptomIds = getActiveSymptomIds as jest.Mock;
 const mockedGetFoodLogEntriesInRange = getFoodLogEntriesInRange as jest.Mock;
 const mockedDeleteFoodLogEntry = deleteFoodLogEntry as jest.Mock;
 const mockedLogRecipeEntry = logRecipeEntry as jest.Mock;
 const mockedGetPlannedMealsForDates = getPlannedMealsForDates as jest.Mock;
-const mockedGetUserSymptomEntries = getUserSymptomEntries as jest.Mock;
 const mockedComputeGamificationSnapshot = computeGamificationSnapshot as jest.Mock;
 
 function profile(overrides: Partial<NutrientProfile> = {}): NutrientProfile {
@@ -139,7 +139,7 @@ describe('TrackerScreen', () => {
     mockedDeleteFoodLogEntry.mockResolvedValue(undefined);
     mockedLogRecipeEntry.mockResolvedValue(undefined);
     mockedGetPlannedMealsForDates.mockResolvedValue([]);
-    mockedGetUserSymptomEntries.mockResolvedValue([]);
+    mockedGetActiveSymptomIds.mockResolvedValue([]);
     mockedComputeGamificationSnapshot.mockResolvedValue({
       dailyTrackingStreak: 0,
       weeklyFullPlanStreak: 0,
@@ -327,9 +327,7 @@ describe('TrackerScreen', () => {
 
   describe('Phase 9 — symptom correlation', () => {
     it('shows the red-flag banner (never a nutrient note) when a red-flag symptom is logged', async () => {
-      mockedGetUserSymptomEntries.mockResolvedValue([
-        { symptomId: 'excessive-thirst-frequent-urination' },
-      ]);
+      mockedGetActiveSymptomIds.mockResolvedValue(['excessive-thirst-frequent-urination']);
       await renderScreen();
 
       expect(await screen.findByText('Please see a healthcare provider')).toBeOnTheScreen();
@@ -337,7 +335,7 @@ describe('TrackerScreen', () => {
     });
 
     it('does not show the red-flag banner when no red-flag symptom is logged', async () => {
-      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue' }]);
+      mockedGetActiveSymptomIds.mockResolvedValue(['persistent-fatigue']);
       await renderScreen();
 
       await screen.findByText('Nothing logged yet today.');
@@ -354,7 +352,7 @@ describe('TrackerScreen', () => {
       // it just no longer attaches the symptom's name to any of them (see
       // app/README.md "Nutrient caption notes").
       mockedGetFoodLogEntriesInRange.mockResolvedValue([entry({ profile: profile({ ironMg: 2 }) })]);
-      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue' }]);
+      mockedGetActiveSymptomIds.mockResolvedValue(['persistent-fatigue']);
       await renderScreen();
 
       await screen.findByText('Vitamins & minerals');
@@ -367,7 +365,7 @@ describe('TrackerScreen', () => {
 
     it('never renders a "Symptom notes" box — removed entirely, not just reworded', async () => {
       mockedGetFoodLogEntriesInRange.mockResolvedValue([entry({ profile: profile({ ironMg: 2 }) })]);
-      mockedGetUserSymptomEntries.mockResolvedValue([{ symptomId: 'persistent-fatigue' }]);
+      mockedGetActiveSymptomIds.mockResolvedValue(['persistent-fatigue']);
       await renderScreen();
 
       await screen.findByText('Vitamins & minerals');
@@ -376,7 +374,7 @@ describe('TrackerScreen', () => {
     });
 
     it('shows the mandatory educational-tracking-only disclaimer under the micronutrient grid regardless of logged symptoms', async () => {
-      mockedGetUserSymptomEntries.mockResolvedValue([]);
+      mockedGetActiveSymptomIds.mockResolvedValue([]);
       await renderScreen();
 
       await screen.findByText('Nothing logged yet today.');

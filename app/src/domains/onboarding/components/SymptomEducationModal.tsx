@@ -40,6 +40,17 @@ function associationSentence(label: string, evidenceStrength: 'strong' | 'modera
  * engine/symptomCorrelation.ts's own `buildSymptomCorrelationNote`
  * wording. Same non-native-Modal, explicit-dismiss-only pattern as
  * ConditionEducationModal — see that component's doc comment for why.
+ *
+ * Two citations per nutrient block, not one (2026-07-29 addition):
+ * "Association source" backs the claim that this symptom is actually a
+ * documented sign of low intake; "Target source" backs only the numeric
+ * target shown above it. The owner caught these being conflated under a
+ * single "Source:" line — the RDA citation said nothing about whether the
+ * symptom itself was real, and for at least one pair (iron / brittle
+ * nails) the association had no government backing at all despite a
+ * legitimate-looking citation sitting right next to it. See
+ * engine/symptomEducation.ts's own doc comment and app/README.md
+ * "Symptom association sourcing notes."
  */
 export default function SymptomEducationModal({ symptomId, onDismiss }: SymptomEducationModalProps) {
   const content = getSymptomEducationContent(symptomId);
@@ -67,7 +78,8 @@ export default function SymptomEducationModal({ symptomId, onDismiss }: SymptomE
               <Text style={styles.associationText}>
                 {associationSentence(threshold.label, threshold.evidenceStrength)}
               </Text>
-              <Text style={styles.sourceText}>Source: {threshold.source}</Text>
+              <Text style={styles.sourceText}>Association source: {threshold.associationSource}</Text>
+              <Text style={styles.sourceText}>Target source: {threshold.source}</Text>
             </View>
           ))}
 

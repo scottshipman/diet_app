@@ -1,4 +1,4 @@
-import { buildShoppingList, shoppingListItemKey } from '../shoppingList';
+import { buildShoppingList, formatIngredientQuantity, shoppingListItemKey } from '../shoppingList';
 import type { PlannedMealEntry } from '../../data/plannedMeals';
 import type { GroceryCategory, Ingredient, Recipe } from '../../providers/RecipeProvider';
 
@@ -135,5 +135,41 @@ describe('buildShoppingList', () => {
   it('skips an entry whose recipeId is missing from recipesById rather than throwing', () => {
     expect(() => buildShoppingList([entry({ recipeId: 'missing' })], new Map())).not.toThrow();
     expect(buildShoppingList([entry({ recipeId: 'missing' })], new Map())).toEqual([]);
+  });
+});
+
+describe('formatIngredientQuantity', () => {
+  it('rounds repeating-decimal float noise to 1 decimal place (regression, 2026-07-29 — owner caught "0.3333333333333333 Cup Raisins" in the Shopping List)', () => {
+    expect(formatIngredientQuantity(1 / 3)).toBe('0.3');
+    expect(formatIngredientQuantity(2 / 3)).toBe('0.7');
+  });
+
+  it('shows a whole number with no decimal point or trailing zero', () => {
+    expect(formatIngredientQuantity(1)).toBe('1');
+    expect(formatIngredientQuantity(2)).toBe('2');
+  });
+
+  it('preserves a clean, intentional fraction like a quarter or half cup', () => {
+    expect(formatIngredientQuantity(0.25)).toBe('0.3');
+    expect(formatIngredientQuantity(0.5)).toBe('0.5');
+  });
+
+  it('does not touch the raw `quantity` field buildShoppingList sums — only the formatted display copy is rounded', () => {
+    const r = recipe({
+      id: 'r1',
+      ingredients: [ingredient({ name: 'raisins', quantity: 1 / 3, unit: 'cup', category: 'pantry' })],
+    });
+
+    // Two planned entries of the same recipe sum the raw, full-precision
+    // quantity (1/3 + 1/3), not a pre-rounded one — formatting only ever
+    // happens at render time, per formatIngredientQuantity's own doc
+    // comment.
+    const result = buildShoppingList(
+      [entry({ recipeId: 'r1', id: 'p1' }), entry({ recipeId: 'r1', id: 'p2' })],
+      new Map([['r1', r]])
+    );
+    const raisins = result[0].items[0];
+    expect(raisins.quantity).toBeCloseTo(2 / 3);
+    expect(formatIngredientQuantity(raisins.quantity)).toBe('0.7');
   });
 });

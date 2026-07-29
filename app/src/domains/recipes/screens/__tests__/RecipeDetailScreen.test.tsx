@@ -51,6 +51,18 @@ describe('RecipeDetailScreen', () => {
     expect(screen.getByText(/1\. Brown turkey/)).toBeOnTheScreen();
   });
 
+  it('rounds a repeating-decimal ingredient quantity for display (regression, 2026-07-29 — same bug the owner caught in the Shopping List: an unformatted raw float leaking into an ingredient line)', async () => {
+    // The "ambrosia" seed recipe's own "flaked coconut" ingredient is
+    // stored as 0.3333333333333333 cup (an ingested "1/3 cup") — real
+    // data, not a synthetic fixture.
+    mockedGetActiveConditionIds.mockResolvedValue([]);
+    await renderScreen('ambrosia');
+
+    expect(await screen.findByText('Ambrosia')).toBeOnTheScreen();
+    expect(screen.getByText('• 0.3 cup flaked coconut')).toBeOnTheScreen();
+    expect(screen.queryByText(/0\.3333/)).toBeNull();
+  });
+
   it('shows an empty state instead of fit status when no conditions are active', async () => {
     mockedGetActiveConditionIds.mockResolvedValue([]);
     await renderScreen('turkey-chili');

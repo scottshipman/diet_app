@@ -28,6 +28,17 @@ describe('getSymptomEducationContent', () => {
     expect(vitaminC.evidenceStrength).toBe('strong');
   });
 
+  it('threads associationSource through from symptom-nutrient-mapping.json\'s own rule, distinct from the RDA-target source (regression, 2026-07-29 — the two used to be conflated under one "Source:" line)', () => {
+    const content = getSymptomEducationContent('bleeding-swollen-gums');
+    const [vitaminC] = content!.thresholds;
+    const mapping = symptomNutrientMapping.find((m) => m.symptomId === 'bleeding-swollen-gums');
+    const rule = mapping?.nutrientRules.find((r) => r.nutrient === 'vitaminCMg');
+
+    expect(vitaminC.associationSource).toBe(rule?.associationSource);
+    expect(vitaminC.associationSource.length).toBeGreaterThan(0);
+    expect(vitaminC.associationSource).not.toBe(vitaminC.source);
+  });
+
   it('lists every nutrient rule for a multi-nutrient symptom (hair thinning/hair loss)', () => {
     const content = getSymptomEducationContent('hair-thinning-hair-loss');
     const nutrients = content?.thresholds.map((t) => t.nutrient).sort();
@@ -80,6 +91,7 @@ describe('getSymptomEducationContent', () => {
       const content = getSymptomEducationContent(symptom.id);
       for (const threshold of content?.thresholds ?? []) {
         expect(threshold.source).not.toMatch(forbidden);
+        expect(threshold.associationSource).not.toMatch(forbidden);
       }
     }
   });
@@ -118,6 +130,11 @@ describe('getSymptomEducationContent', () => {
     }
     for (const reference of Object.values(nutrientReferenceValues)) {
       expect(reference.source).not.toMatch(forbidden);
+    }
+    for (const mapping of symptomNutrientMapping) {
+      for (const rule of mapping.nutrientRules) {
+        expect(rule.associationSource).not.toMatch(forbidden);
+      }
     }
   });
 });

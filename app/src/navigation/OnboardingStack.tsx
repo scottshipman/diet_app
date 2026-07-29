@@ -41,33 +41,60 @@ const Stack = createNativeStackNavigator<OnboardingStackParamList>();
  * OnboardingSummaryScreen's Finish button) is what still lets a return
  * visit skip straight to Main rather than re-showing Onboarding forever
  * — see that file's doc comment.
+ *
+ * **`returnToSummary` (owner-reported bug, fixed 2026-07-29):** Summary's
+ * own "Edit" links pass this param when navigating here. Every step below
+ * checks it and, when set, sends `onComplete` straight back to `Summary`
+ * instead of the next linear step — without this, editing just Conditions
+ * from Summary silently forced the user through Symptoms, FoodPreferences,
+ * and NotificationPreferences again before they ever saw their edit
+ * reflected, since each screen's `onComplete` was hardcoded to the
+ * first-time linear order unconditionally. `onDecline` still always goes
+ * to FoodPreferences regardless of this param — declining consent from an
+ * edit-in-progress isn't a case this app needs to special-case further,
+ * since FoodPreferences itself checks nothing about how it was reached.
  */
 export default function OnboardingStack() {
   return (
     <Stack.Navigator>
       <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Conditions" options={{ title: 'Conditions' }}>
-        {({ navigation }) => (
-          <HealthDataConsentGate onDecline={() => navigation.navigate('FoodPreferences')}>
-            <ConditionPicker onComplete={() => navigation.navigate('Symptoms')} submitLabel="Next" />
-          </HealthDataConsentGate>
-        )}
+        {({ navigation, route }) => {
+          const returnToSummary = route.params?.returnToSummary ?? false;
+          return (
+            <HealthDataConsentGate onDecline={() => navigation.navigate('FoodPreferences')}>
+              <ConditionPicker
+                onComplete={() => navigation.navigate(returnToSummary ? 'Summary' : 'Symptoms')}
+                submitLabel="Next"
+              />
+            </HealthDataConsentGate>
+          );
+        }}
       </Stack.Screen>
       <Stack.Screen name="Symptoms" options={{ title: 'Symptoms' }}>
-        {({ navigation }) => (
-          <HealthDataConsentGate onDecline={() => navigation.navigate('FoodPreferences')}>
-            <SymptomChecklist
-              onComplete={() => navigation.navigate('FoodPreferences')}
-              submitLabel="Next"
-              helperText="Optional and skippable — log any symptoms you’re currently experiencing, or tap Next to skip."
-            />
-          </HealthDataConsentGate>
-        )}
+        {({ navigation, route }) => {
+          const returnToSummary = route.params?.returnToSummary ?? false;
+          return (
+            <HealthDataConsentGate onDecline={() => navigation.navigate('FoodPreferences')}>
+              <SymptomChecklist
+                onComplete={() => navigation.navigate(returnToSummary ? 'Summary' : 'FoodPreferences')}
+                submitLabel="Next"
+                helperText="Optional and skippable — log any symptoms you’re currently experiencing, or tap Next to skip."
+              />
+            </HealthDataConsentGate>
+          );
+        }}
       </Stack.Screen>
       <Stack.Screen name="FoodPreferences" options={{ title: 'Food preferences' }}>
-        {({ navigation }) => (
-          <FoodPreferencesForm onComplete={() => navigation.navigate('NotificationPreferences')} submitLabel="Next" />
-        )}
+        {({ navigation, route }) => {
+          const returnToSummary = route.params?.returnToSummary ?? false;
+          return (
+            <FoodPreferencesForm
+              onComplete={() => navigation.navigate(returnToSummary ? 'Summary' : 'NotificationPreferences')}
+              submitLabel="Next"
+            />
+          );
+        }}
       </Stack.Screen>
       <Stack.Screen name="NotificationPreferences" options={{ title: 'Notifications' }}>
         {({ navigation }) => (

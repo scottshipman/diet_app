@@ -306,6 +306,88 @@ describe('RootNavigator', () => {
     expect(mockedMarkOnboardingFinished).toHaveBeenCalledTimes(1);
   });
 
+  it('Summary\'s "Edit" link returns straight back to Summary with the fresh recap, instead of forcing the rest of the wizard again (owner-reported bug, fixed 2026-07-29)', async () => {
+    mockedHasCompletedOnboarding.mockResolvedValue(false);
+    mockedGetHealthDataConsentStatus.mockResolvedValue({ granted: false, consentVersion: null, grantedAt: null });
+    await render(<RootNavigator />);
+    await screen.findByLabelText('Convita');
+
+    // Reach Summary the fast way: decline consent, skip through the rest.
+    await fireEvent.press(screen.getByText('Continue'));
+    await fireEvent.press(await screen.findByText('Get started'));
+    await fireEvent.press(await screen.findByText('I Do Not Consent'));
+    await fireEvent.press(await screen.findByText('Next')); // Food preferences
+    await screen.findByText('Notifications');
+    mockedSaveNotificationPreferences.mockImplementation(async (_db, prefs) => {
+      mockedGetNotificationPreferences.mockResolvedValue(prefs);
+    });
+    await fireEvent.press(screen.getByText('Sun'));
+    await fireEvent.press(screen.getByText('Evening (6:00 PM)'));
+    await fireEvent.press(screen.getByText('Next'));
+
+    expect(await screen.findByText("You’re all set")).toBeOnTheScreen();
+    expect(screen.getByText('No conditions selected yet.')).toBeOnTheScreen();
+
+    // Edit Conditions from Summary.
+    await fireEvent.press(screen.getAllByText('Edit')[0]);
+
+    // Consent was declined earlier and never persisted — the gate shows
+    // again, exactly as it should for a real re-entry.
+    expect(await screen.findByText('Health Information Privacy')).toBeOnTheScreen();
+    mockedGetHealthDataConsentStatus.mockResolvedValue({
+      granted: true,
+      consentVersion: '2',
+      grantedAt: new Date(),
+    });
+    await fireEvent.press(screen.getByText('I Consent'));
+
+    await fireEvent.press(await screen.findByText('Hypertension (High Blood Pressure)'));
+    await fireEvent.press(await screen.findByText('Got it'));
+    mockedSaveUserConditionSelections.mockImplementation(async () => {
+      mockedGetUserConditionSelections.mockResolvedValue([{ conditionId: 'hypertension' }]);
+    });
+    await fireEvent.press(screen.getByText('Next'));
+
+    // The bug: this used to always continue forward to Symptoms (then
+    // FoodPreferences, then NotificationPreferences) instead of returning
+    // here — asserting we're back on Summary, not Symptoms, is the crux.
+    expect(await screen.findByText("You’re all set")).toBeOnTheScreen();
+    expect(screen.getByText('Hypertension (High Blood Pressure)')).toBeOnTheScreen();
+    expect(screen.queryByText('No conditions selected yet.')).toBeNull();
+  });
+
+  it('shows a re-triable error, not a permanently stuck "Finishing…" button, when finishing onboarding fails (owner-reported bug, fixed 2026-07-29)', async () => {
+    mockedHasCompletedOnboarding.mockResolvedValue(false);
+    await render(<RootNavigator />);
+    await screen.findByLabelText('Convita');
+
+    await fireEvent.press(screen.getByText('Continue'));
+    await fireEvent.press(await screen.findByText('Get started'));
+    await fireEvent.press(screen.getByText('Next')); // Conditions, none selected
+    await fireEvent.press(await screen.findByText('Next')); // Symptoms, none logged
+    await fireEvent.press(await screen.findByText('Next')); // Food preferences
+    await screen.findByText('Notifications');
+    mockedSaveNotificationPreferences.mockImplementation(async (_db, prefs) => {
+      mockedGetNotificationPreferences.mockResolvedValue(prefs);
+    });
+    await fireEvent.press(screen.getByText('Sun'));
+    await fireEvent.press(screen.getByText('Evening (6:00 PM)'));
+    await fireEvent.press(screen.getByText('Next'));
+
+    mockedMarkOnboardingFinished.mockRejectedValueOnce(new Error('write failed'));
+    await fireEvent.press(await screen.findByText('Finish'));
+
+    expect(await screen.findByText(/Something went wrong finishing setup/)).toBeOnTheScreen();
+    // Not stuck on "Finishing…" forever, and never silently reached Main.
+    expect(screen.getByText('Finish')).toBeOnTheScreen();
+    expect(screen.queryByText('Finishing…')).toBeNull();
+    expect(screen.queryByText(/Ready to plan the week ahead/)).toBeNull();
+
+    // Re-triable: the same tap succeeds once the underlying write does.
+    await fireEvent.press(screen.getByText('Finish'));
+    expect(await screen.findByText(/Ready to plan the week ahead/)).toBeOnTheScreen();
+  });
+
   it.each([
     ['Tracker', /Nothing logged yet today/],
     ['Cookbook', /No favorites yet/],

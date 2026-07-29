@@ -14,9 +14,18 @@ export interface SymptomEducationThreshold {
   value: number;
   unit: string;
   /** Verbatim from nutrient-reference-values.json's `source` field — the
-   * real NIH ODS/FDA/AHA/Dietary Guidelines citation, never synthesized
-   * (same "actual sources" requirement as conditionEducation.ts). */
+   * real NIH ODS/FDA/AHA/Dietary Guidelines citation for the numeric
+   * target itself, never synthesized (same "actual sources" requirement
+   * as conditionEducation.ts). Backs the *number*, not the symptom link —
+   * see `associationSource` below for that. */
   source: string;
+  /** Verbatim from symptom-nutrient-mapping.json's own
+   * `associationSource` field — a separate citation backing the claim
+   * that this symptom is actually associated with this nutrient, not
+   * just that the target number is real. See `SymptomNutrientRule`'s own
+   * doc comment in engine/types.ts for why these two citations must stay
+   * distinct. */
+  associationSource: string;
   evidenceStrength: EvidenceStrength;
 }
 
@@ -43,6 +52,17 @@ export interface SymptomEducationContent {
  * watch for, not a target the app is setting. See
  * domains/onboarding/components/SymptomEducationModal.tsx.
  *
+ * Two separate citations per nutrient, from two separate content files
+ * (2026-07-29 addition, owner-caught gap): the numeric target's `source`
+ * comes from nutrient-reference-values.json (e.g. "18mg is the NIH ODS
+ * RDA for iron"), while `associationSource` — whether this symptom is
+ * actually a documented sign of that nutrient's deficiency — comes from
+ * symptom-nutrient-mapping.json's own per-rule field. A source for the
+ * number says nothing about the symptom link; conflating them let a
+ * citation-less association claim hide behind a real-looking citation
+ * for an unrelated number. See app/README.md "Symptom association
+ * sourcing notes."
+ *
  * Red-flag symptoms (`isRedFlag: true`) carry no nutrientRules by
  * construction — per PRD Story 6, they bypass nutrient correlation
  * entirely in favor of a direct clinician-referral prompt, so there's
@@ -68,6 +88,7 @@ export function getSymptomEducationContent(symptomId: string): SymptomEducationC
         value: reference.dailyTarget,
         unit: unitForNutrient(rule.nutrient),
         source: reference.source,
+        associationSource: rule.associationSource,
         evidenceStrength: rule.evidenceStrength,
       };
     })

@@ -6,8 +6,15 @@ import type HealthDataConsent from './models/HealthDataConsent';
  * changes, so a past grant can be distinguished from consent to newer
  * wording (a real record, not just a boolean, is what makes this an
  * actual consent receipt rather than a checkbox that could mean anything
- * depending on when it was ticked). */
-export const HEALTH_DATA_CONSENT_VERSION = '1';
+ * depending on when it was ticked).
+ *
+ * Bumped to '2' (2026-07-29): the "Who sees it" bullet's claim changed
+ * from "No one. We never transmit or sell it" (inaccurate — see
+ * HealthDataConsentForm.tsx's own doc comment) to disclosing that a
+ * de-identified summary is sent for AI-generated explanations. A past
+ * grant under version '1' agreed to a materially different (and wrong)
+ * data-sharing claim than what's now shown. */
+export const HEALTH_DATA_CONSENT_VERSION = '2';
 
 export interface HealthDataConsentStatus {
   granted: boolean;

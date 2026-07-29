@@ -92,10 +92,19 @@ export type RootStackParamList = {
 
 export type OnboardingStackParamList = {
   Welcome: undefined;
-  Conditions: undefined;
-  Symptoms: undefined;
-  FoodPreferences: undefined;
-  NotificationPreferences: undefined;
+  /** `returnToSummary` (owner-reported bug, fixed 2026-07-29): set when
+   * reached via Summary's own "Edit" link, so completing just this one
+   * step navigates straight back to Summary instead of resuming the rest
+   * of the linear wizard (Conditions -> Symptoms -> FoodPreferences ->
+   * NotificationPreferences -> Summary) — the bug that made "Edit
+   * Conditions" silently force a user back through every later step
+   * before they could see their change reflected. Omitted (undefined) on
+   * a normal first-time linear pass through onboarding. See
+   * OnboardingStack.tsx and OnboardingSummaryScreen.tsx. */
+  Conditions: { returnToSummary?: boolean } | undefined;
+  Symptoms: { returnToSummary?: boolean } | undefined;
+  FoodPreferences: { returnToSummary?: boolean } | undefined;
+  NotificationPreferences: { returnToSummary?: boolean } | undefined;
   Summary: undefined;
 };
 

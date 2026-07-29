@@ -45,6 +45,20 @@ describe('symptom-nutrient-mapping.json integrity', () => {
     }
   });
 
+  it('every nutrientRule has a non-empty associationSource, distinct from the shared numeric-target source (regression, 2026-07-29 — the `as SymptomMapping[]` cast in content/index.ts does not enforce this at compile time, so a missing entry would only surface as "Association source: undefined" at runtime)', () => {
+    for (const mapping of symptomNutrientMapping) {
+      for (const rule of mapping.nutrientRules) {
+        expect(typeof rule.associationSource).toBe('string');
+        expect(rule.associationSource.length).toBeGreaterThan(0);
+        // Catches the exact failure mode this field exists to prevent: the
+        // association citation collapsing into (or being left as a copy
+        // of) the numeric-target source, which would re-conflate the two
+        // claims this split was meant to separate.
+        expect(rule.associationSource).not.toBe(nutrientReferenceValues[rule.nutrient]?.source);
+      }
+    }
+  });
+
   it('sodium is the only nutrient checked in both directions across different symptoms (an intentional exception, not a typo)', () => {
     const directionsByNutrient = new Map<string, Set<string>>();
     for (const mapping of symptomNutrientMapping) {
