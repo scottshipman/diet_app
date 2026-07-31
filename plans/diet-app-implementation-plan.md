@@ -504,3 +504,20 @@ The full design-guide §3 system — badges, streaks, levels/XP — surfaced on 
 - [x] A prescheduled drip notification is cancelled if the user resolves the gap (plans again) before it fires — verified by mocking a stale pending `drip_gap` OS notification and confirming it's cancelled on the next run.
 - [x] `notification_log` round-trip covered by a real-WatermelonDB test; `notificationScheduler.ts`'s priority/cap/dedup logic covered with `expo-notifications` mocked (10 scenarios: permission gating, badge/drip/weekly-reminder scheduling, dedup-on-rerun, gap math including prescheduling and stale-anchor cancellation, the per-day 2/day cap with priority ordering).
 - [x] `GET /config` deployed and verified live (Cognito-signed request), `cdk diff` reviewed before deploy — only the expected new route/env var, no IAM broadening beyond the existing per-route pattern.
+
+---
+
+## [ ] Phase 16: SaMD Compliance Review + Bedrock Guardrails Hardening
+
+**User stories**: none directly — closes the PRD §4 "Recommend a healthcare regulatory attorney review before public launch, not just an internal check" line and its risk-register entry ("Regulatory drift (FDA framing, state health-data law changes) — Legal review before launch; revisit product copy and Guardrails config if guidance shifts").
+
+**Why this phase exists:** `infra/lib/guardrails-stack.ts`'s two denied-topic definitions were always flagged as "Claude Code's draft... not a final legal-reviewed policy" pending exactly this review, and Phase 7/9 already found the topic classifier imprecise (blocks on topical proximity, not the actual distinguishing factor) at the ~80% rate that got `/explain`'s symptom-correlation path replaced with a deterministic template. Production verification on 2026-07-31 (after the prod-account redeploy) found the same imprecision now shows up in `/explain`'s still-live `recipe_fit`/`tracker_recap` kinds too: 5/9 realistic test payloads blocked (~55%), including the empty-facts "no data yet, add some" encouragement message, which contains no condition/nutrient/symptom content at all. Owner reviewed live 2026-07-31 and decided: leave as-is for now (client-side silent fallback to facts-only already covers it, and confirmed no wasted Bedrock inference spend — blocked calls are input-stage denials per AWS billing docs, 4-6x faster than a real completion, so only the guardrail's own evaluation fee applies, not model tokens) — but track this as its own phase rather than let it stay an open loop.
+
+### What to build / review
+- The actual healthcare-regulatory-attorney review PRD §4 calls for, covering product copy (onboarding, in-app explanations, marketing) and the Bedrock Guardrails config together, not just an internal check.
+- Re-examine `infra/lib/guardrails-stack.ts`'s two denied-topic definitions/examples with real production block-rate data in hand (this phase's own finding above, plus Phase 9's ~80% finding) — is the current ~55% block rate on `recipe_fit`/`tracker_recap` an acceptable cost of avoiding real bypass risk, or an over-broad definition worth narrowing (e.g. Bedrock's STANDARD tier for longer, more precise topic definitions, at the cost of requiring cross-region inference)?
+- Decide whether the empty-facts encouragement path (zero condition/nutrient content, blocked anyway) is worth a targeted fix — e.g. skip the Bedrock/Guardrail call entirely for that case and return the encouragement copy client-side or via a deterministic template, same pattern Phase 9 already used for symptom-correlation narration, rather than paying a guardrail-evaluation call for content that never needed LLM narration in the first place.
+
+### Not yet decided (flag for owner when this phase starts)
+- Whether to commission the attorney review now or bundle it with a later pre-launch milestone.
+- Whether guardrail tuning happens before or after that review (tuning based on non-legal judgment risks drifting further from the PRD's compliance intent without the review that's supposed to anchor it).
