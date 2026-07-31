@@ -8,11 +8,11 @@
     "userInterfaceStyle": "light",
     "scheme": "dietapp",
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.dietapp.mobile"
+      "supportsTablet": false,
+      "bundleIdentifier": "com.verdalynehealth.convita"
     },
     "android": {
-      "package": "com.dietapp.mobile",
+      "package": "com.verdalynehealth.convita",
       "adaptiveIcon": {
         "backgroundColor": "#213D27",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -36,8 +36,8 @@
       "expo-notifications"
     ],
     "extra": {
-      "apiBaseUrl": "https://x5qq31xa7k.execute-api.us-east-1.amazonaws.com/prod",
-      "identityPoolId": "us-east-1:b79f5c16-7f72-448b-95fd-21b0d8bf6474",
+      "apiBaseUrl": "https://2w2bqoy4fh.execute-api.us-east-1.amazonaws.com/prod",
+      "identityPoolId": "us-east-1:f3a26fa5-f4a5-495c-a763-27fa96275412",
       "awsRegion": "us-east-1"
     }
   }

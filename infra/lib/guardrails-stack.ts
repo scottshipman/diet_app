@@ -16,14 +16,21 @@ import { Construct } from "constructs";
  * not a final legal-reviewed policy — the PRD itself calls for a healthcare
  * regulatory attorney review before public launch.
  */
+export interface GuardrailsStackProps extends cdk.StackProps {
+  /** Appended to physical resource names to keep prod from colliding with
+   * dev's already-deployed, unsuffixed physical names (e.g. "-prod", ""
+   * for dev) — see bin/infra.ts. */
+  readonly physicalNameSuffix: string;
+}
+
 export class GuardrailsStack extends cdk.Stack {
   public readonly guardrail: bedrock.CfnGuardrail;
 
-  constructor(scope: Construct, id: string, props?: cdk.StackProps) {
+  constructor(scope: Construct, id: string, props: GuardrailsStackProps) {
     super(scope, id, props);
 
     this.guardrail = new bedrock.CfnGuardrail(this, "Guardrail", {
-      name: "diet-app-lifestyle-support-guardrail",
+      name: `diet-app-lifestyle-support-guardrail${props.physicalNameSuffix}`,
       description:
         "Blocks diagnostic/treatment/medication-dosage claims and symptom-to-condition/nutrient causal claims, per PRD §3/§4. Draft wording pending owner review.",
       blockedInputMessaging:

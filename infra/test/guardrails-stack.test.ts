@@ -5,7 +5,7 @@ import { GuardrailsStack } from "../lib/guardrails-stack";
 function buildGuardrailsTemplate() {
   const app = new cdk.App();
   const env = { region: "us-east-1" };
-  const stack = new GuardrailsStack(app, "TestGuardrailsStack", { env });
+  const stack = new GuardrailsStack(app, "TestGuardrailsStack", { env, physicalNameSuffix: "" });
   return Template.fromStack(stack);
 }
 

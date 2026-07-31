@@ -6,6 +6,7 @@ test("creates the diet-app/api-keys secret with the expected placeholder keys", 
   const app = new cdk.App();
   const stack = new SecretsStack(app, "TestSecretsStack", {
     env: { region: "us-east-1" },
+    physicalNameSuffix: "",
   });
   const template = Template.fromStack(stack);
 

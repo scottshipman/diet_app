@@ -1,12 +1,17 @@
 import * as path from "node:path";
 import * as cdk from "aws-cdk-lib/core";
 import * as apigateway from "aws-cdk-lib/aws-apigateway";
+import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
+import * as cloudwatchActions from "aws-cdk-lib/aws-cloudwatch-actions";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
 import * as efs from "aws-cdk-lib/aws-efs";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
+import * as sns from "aws-cdk-lib/aws-sns";
+import * as snsSubscriptions from "aws-cdk-lib/aws-sns-subscriptions";
 import type * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import type * as bedrock from "aws-cdk-lib/aws-bedrock";
 import { Construct } from "constructs";
@@ -18,6 +23,13 @@ export interface BackendStackProps extends cdk.StackProps {
    * called from any route yet (Phase 7 wires the live prompt) — granted now
    * so no IAM change is needed when that lands. */
   readonly guardrail: bedrock.CfnGuardrail;
+  /** Appended to physical resource names to keep prod from colliding with
+   * dev's already-deployed, unsuffixed physical names (e.g. "-prod", ""
+   * for dev) — see bin/infra.ts. */
+  readonly physicalNameSuffix: string;
+  /** Email address that receives error alarm notifications (both Lambdas'
+   * caught-exception logs, and API Gateway 5xx responses). */
+  readonly alertEmail: string;
 }
 
 /**
@@ -129,7 +141,7 @@ export class BackendStack extends cdk.Stack {
     });
 
     this.apiHandler = new NodejsFunction(this, "ApiHandler", {
-      functionName: "diet-app-api-handler",
+      functionName: `diet-app-api-handler${props.physicalNameSuffix}`,
       entry: path.join(
         __dirname,
         "../../backend/src/handlers/api.ts",
@@ -191,7 +203,7 @@ export class BackendStack extends cdk.Stack {
     // Phase 13: VPC+EFS-attached, no internet egress — see the VPC/EFS
     // setup above for the NAT-Gateway-avoidance reasoning.
     this.usdaSnapshotReaderFn = new NodejsFunction(this, "UsdaSnapshotReaderFn", {
-      functionName: "diet-app-usda-snapshot-reader",
+      functionName: `diet-app-usda-snapshot-reader${props.physicalNameSuffix}`,
       entry: path.join(__dirname, "../../backend/src/handlers/usdaSnapshotReader.ts"),
       handler: "handler",
       runtime: lambda.Runtime.NODEJS_24_X,
@@ -337,5 +349,85 @@ export class BackendStack extends cdk.Stack {
       value: `aws lambda invoke --function-name ${this.usdaSnapshotReaderFn.functionName} --payload '{"operation":"sync"}' --cli-binary-format raw-in-base64-out /tmp/usda-snapshot-sync-result.json && cat /tmp/usda-snapshot-sync-result.json`,
       description: "Step 2/2: copy the just-uploaded S3 snapshot onto the EFS mount the reader Lambda serves from",
     });
+
+    // Error alerting: one SNS topic, subscribed by email, fed by five
+    // alarms covering both "the Lambda ran but our own try/catch caught and
+    // logged an exception" (the common case — see the `console.error`
+    // calls in api.ts/usdaSnapshotReader.ts) and "the Lambda platform
+    // itself failed the invocation" (uncaught exception, timeout, OOM —
+    // Lambda's built-in Errors metric, which the try/catch case above never
+    // trips since a caught exception still returns a normal 502 response).
+    // A fifth alarm watches API Gateway 5xx directly, which is the closest
+    // signal to "what did the user's request actually see."
+    const alertTopic = new sns.Topic(this, "ErrorAlertTopic", {
+      topicName: `diet-app-error-alerts${props.physicalNameSuffix}`,
+      displayName: "Convita backend error alerts",
+    });
+    alertTopic.addSubscription(new snsSubscriptions.EmailSubscription(props.alertEmail));
+
+    const alarmAction = new cloudwatchActions.SnsAction(alertTopic);
+
+    const apiHandlerCaughtExceptions = this.apiHandler.logGroup.addMetricFilter(
+      "ApiHandlerCaughtExceptionsFilter",
+      {
+        metricNamespace: "DietApp",
+        metricName: `ApiHandlerCaughtExceptions${props.physicalNameSuffix}`,
+        filterPattern: logs.FilterPattern.literal('"Handler error"'),
+        metricValue: "1",
+      },
+    );
+    new cloudwatch.Alarm(this, "ApiHandlerCaughtExceptionsAlarm", {
+      alarmName: `diet-app-api-handler-caught-exceptions${props.physicalNameSuffix}`,
+      alarmDescription: "apiHandler's own try/catch logged an exception (see api.ts) — request still returned a 502 to the client.",
+      metric: apiHandlerCaughtExceptions.metric({ statistic: "Sum", period: cdk.Duration.minutes(5) }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(alarmAction);
+
+    const usdaReaderCaughtExceptions = this.usdaSnapshotReaderFn.logGroup.addMetricFilter(
+      "UsdaSnapshotReaderCaughtExceptionsFilter",
+      {
+        metricNamespace: "DietApp",
+        metricName: `UsdaSnapshotReaderCaughtExceptions${props.physicalNameSuffix}`,
+        filterPattern: logs.FilterPattern.literal('"usdaSnapshotReader error"'),
+        metricValue: "1",
+      },
+    );
+    new cloudwatch.Alarm(this, "UsdaSnapshotReaderCaughtExceptionsAlarm", {
+      alarmName: `diet-app-usda-snapshot-reader-caught-exceptions${props.physicalNameSuffix}`,
+      alarmDescription: "usdaSnapshotReaderFn's own try/catch logged an exception (see usdaSnapshotReader.ts).",
+      metric: usdaReaderCaughtExceptions.metric({ statistic: "Sum", period: cdk.Duration.minutes(5) }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(alarmAction);
+
+    new cloudwatch.Alarm(this, "ApiHandlerPlatformErrorsAlarm", {
+      alarmName: `diet-app-api-handler-platform-errors${props.physicalNameSuffix}`,
+      alarmDescription: "apiHandler invocation failed at the Lambda platform level (uncaught exception, timeout, or out-of-memory) — distinct from a caught-and-logged exception.",
+      metric: this.apiHandler.metricErrors({ statistic: "Sum", period: cdk.Duration.minutes(5) }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(alarmAction);
+
+    new cloudwatch.Alarm(this, "UsdaSnapshotReaderPlatformErrorsAlarm", {
+      alarmName: `diet-app-usda-snapshot-reader-platform-errors${props.physicalNameSuffix}`,
+      alarmDescription: "usdaSnapshotReaderFn invocation failed at the Lambda platform level (uncaught exception, timeout, or out-of-memory).",
+      metric: this.usdaSnapshotReaderFn.metricErrors({ statistic: "Sum", period: cdk.Duration.minutes(5) }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(alarmAction);
+
+    new cloudwatch.Alarm(this, "Api5xxAlarm", {
+      alarmName: `diet-app-api-5xx${props.physicalNameSuffix}`,
+      alarmDescription: "API Gateway returned a 5xx to a client — the closest signal to what the app's user actually saw.",
+      metric: this.api.metricServerError({ statistic: "Sum", period: cdk.Duration.minutes(5) }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(alarmAction);
   }
 }

@@ -5,14 +5,22 @@ import { BackendStack } from "../lib/backend-stack";
 import { GuardrailsStack } from "../lib/guardrails-stack";
 
 function buildBackendTemplate() {
-  const app = new cdk.App();
+  // Matches cdk.json's context (only auto-loaded by the `cdk` CLI, not by a
+  // bare `new cdk.App()`) — without it, accessing `.logGroup` falls back to
+  // the legacy LogRetention custom-resource Lambda instead of a plain
+  // LogGroup, which the real `cdk deploy`-driven synth never does.
+  const app = new cdk.App({
+    context: { "@aws-cdk/aws-lambda:useCdkManagedLogGroup": true },
+  });
   const env = { region: "us-east-1" };
-  const secrets = new SecretsStack(app, "TestSecretsStack", { env });
-  const guardrails = new GuardrailsStack(app, "TestGuardrailsStack", { env });
+  const secrets = new SecretsStack(app, "TestSecretsStack", { env, physicalNameSuffix: "" });
+  const guardrails = new GuardrailsStack(app, "TestGuardrailsStack", { env, physicalNameSuffix: "" });
   const backend = new BackendStack(app, "TestBackendStack", {
     env,
     apiKeysSecret: secrets.apiKeysSecret,
     guardrail: guardrails.guardrail,
+    physicalNameSuffix: "",
+    alertEmail: "test@example.com",
   });
   return Template.fromStack(backend);
 }
