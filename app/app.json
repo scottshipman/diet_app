@@ -1,12 +1,12 @@
 {
   "expo": {
     "name": "Convita",
-    "slug": "diet-app",
+    "slug": "convita",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "scheme": "dietapp",
+    "scheme": "convita",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.verdalynehealth.convita"
@@ -38,7 +38,11 @@
     "extra": {
       "apiBaseUrl": "https://2w2bqoy4fh.execute-api.us-east-1.amazonaws.com/prod",
       "identityPoolId": "us-east-1:f3a26fa5-f4a5-495c-a763-27fa96275412",
-      "awsRegion": "us-east-1"
-    }
+      "awsRegion": "us-east-1",
+      "eas": {
+        "projectId": "a0f7a4d2-2722-4cba-aa88-2fa5c743e7cc"
+      }
+    },
+    "owner": "kscottshipman"
   }
 }
