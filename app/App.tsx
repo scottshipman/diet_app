@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import './src/data';
+import { initDatabase } from './src/data';
 import { sweepStaleExportFiles } from './src/data/exportFileCleanup';
 import RootNavigator from './src/navigation/RootNavigator';
 
@@ -10,6 +12,22 @@ import RootNavigator from './src/navigation/RootNavigator';
 sweepStaleExportFiles();
 
 export default function App() {
+  const [dbReady, setDbReady] = useState(false);
+
+  useEffect(() => {
+    initDatabase().then(() => setDbReady(true));
+  }, []);
+
+  if (!dbReady) {
+    return (
+      <SafeAreaProvider>
+        <View style={styles.center}>
+          <ActivityIndicator />
+        </View>
+      </SafeAreaProvider>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <RootNavigator />
@@ -17,3 +35,7 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FEFBE8' },
+});

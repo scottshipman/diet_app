@@ -25,15 +25,12 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      [
-        "@morrowdigital/watermelondb-expo-plugin",
-        {
-          "disableJsi": true
-        }
-      ],
+      "@morrowdigital/watermelondb-expo-plugin",
       "expo-dev-client",
       "expo-sharing",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-secure-store",
+      "./plugins/withSqlCipher"
     ],
     "extra": {
       "apiBaseUrl": "https://2w2bqoy4fh.execute-api.us-east-1.amazonaws.com/prod",

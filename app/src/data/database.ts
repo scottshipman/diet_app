@@ -44,12 +44,13 @@ const modelClasses = [
  * falls back to the better-sqlite3 dev dependency (see WatermelonDB's NodeJS
  * setup docs).
  */
-export function createDatabase(dbName?: string): Database {
+export function createDatabase(dbName?: string, passphrase?: string): Database {
   const adapter = new SQLiteAdapter({
     schema,
     migrations,
     jsi: true,
     dbName,
+    passphrase,
     onSetUpError: (error) => {
       // eslint-disable-next-line no-console
       console.error('WatermelonDB failed to set up', error);
