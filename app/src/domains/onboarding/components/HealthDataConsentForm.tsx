@@ -55,6 +55,16 @@ type Choice = 'consent' | 'decline' | null;
  * device; only a per-request derived fact does, for that one feature,
  * which the corrected "Who sees it" bullet now discloses. Matches the
  * already-accurate framing on the public website (website/index.html).
+ *
+ * "Who sees it" bullet corrected again 2026-08-03 (security review finding):
+ * the word "de-identified" was itself misleading — `buildConditionFacts()`
+ * (explanationFacts.ts) sends the real condition name verbatim (e.g.
+ * "Chronic Kidney Disease — sodium limit"), not a stripped/generic label.
+ * There's no way to keep that string useful to the LLM's narration while
+ * also omitting the condition name, so the bullet now discloses what's
+ * actually true — no name/account ID is ever sent (Convita collects
+ * neither) — rather than claiming the health-condition content itself is
+ * anonymized.
  */
 export default function HealthDataConsentForm({ onGrant, onDecline }: HealthDataConsentFormProps) {
   const [choice, setChoice] = useState<Choice>(null);
@@ -91,7 +101,9 @@ export default function HealthDataConsentForm({ onGrant, onDecline }: HealthData
         </Text>
         <Text style={styles.bullet}>
           <Text style={styles.bulletLabel}>Who sees it: </Text>
-          No one by name. Never sold—a de-identified summary is sent only for AI-generated explanations.
+          Never sold. Never your name or an account ID—Convita doesn't collect either. For AI-generated
+          explanations, the specific condition and nutrient detail involved (e.g., "Chronic Kidney Disease —
+          sodium limit") is sent for that one request only.
         </Text>
       </View>
 

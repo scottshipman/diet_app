@@ -5,6 +5,7 @@ import * as Sharing from 'expo-sharing';
 
 import { database } from '../../../data';
 import { getActiveConditionIds } from '../../../data/activeConditions';
+import { sweepStaleExportFiles } from '../../../data/exportFileCleanup';
 import { conditions as conditionCatalog } from '../../../content';
 import { buildHsaFsaLetterText } from '../../../content/hsaFsaLetterTemplate';
 import type { ConditionId } from '../../../engine/types';
@@ -44,6 +45,7 @@ export default function HsaFsaLetterScreen(_props: Props) {
   }, []);
 
   async function handleShare() {
+    sweepStaleExportFiles();
     const file = new File(Paths.cache, `hsa-fsa-letter-of-medical-necessity-${Date.now()}.txt`);
     file.write(letterText);
 

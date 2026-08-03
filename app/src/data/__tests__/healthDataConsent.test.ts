@@ -5,6 +5,7 @@ import {
   revokeHealthDataConsent,
   HEALTH_DATA_CONSENT_VERSION,
 } from '../healthDataConsent';
+import type HealthDataConsent from '../models/HealthDataConsent';
 
 describe('healthDataConsent', () => {
   it('is not granted when no row exists yet', async () => {
@@ -53,5 +54,20 @@ describe('healthDataConsent', () => {
     const status = await getHealthDataConsentStatus(database);
     expect(status.granted).toBe(true);
     expect(status.grantedAt).toBeInstanceOf(Date);
+  });
+
+  it('reports not granted when the stored consent version is stale, even if the row says granted', async () => {
+    const database = createDatabase();
+    await database.write(async () => {
+      await database.get<HealthDataConsent>('health_data_consent').create((row) => {
+        row.granted = true;
+        row.consentVersion = '2';
+        row.grantedAt = new Date();
+      });
+    });
+
+    const status = await getHealthDataConsentStatus(database);
+    expect(status.granted).toBe(false);
+    expect(status.consentVersion).toBe('2');
   });
 });
