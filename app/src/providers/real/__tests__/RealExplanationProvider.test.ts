@@ -59,6 +59,15 @@ describe('RealExplanationProvider', () => {
     await expect(provider.explain(request)).rejects.toThrow('grounding check');
   });
 
+  it('throws on a malformed response shape rather than crashing on undefined', async () => {
+    mockedSignedPost.mockResolvedValue({
+      ok: true,
+      json: async () => ({ notExplanation: 123 }),
+    });
+
+    await expect(provider.explain(request)).rejects.toThrow('not in the expected shape');
+  });
+
   it('does not cache a response that fails the grounding check', async () => {
     mockedSignedPost
       .mockResolvedValueOnce({ ok: true, json: async () => ({ explanation: 'This is 95% of your sodium limit.' }) })

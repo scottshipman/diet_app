@@ -40,6 +40,15 @@ describe('RealNutrientDataProvider', () => {
 
       await expect(provider.searchFoods('chicken')).rejects.toThrow('USDA search request failed: 500');
     });
+
+    it('throws on a malformed response shape rather than crashing on undefined', async () => {
+      mockedSignedGet.mockResolvedValue({
+        ok: true,
+        json: async () => ({ results: [{ fdcId: '123', description: 'CHICKEN BREAST' }] }),
+      });
+
+      await expect(provider.searchFoods('chicken')).rejects.toThrow('not in the expected shape');
+    });
   });
 
   describe('getNutrientProfile', () => {
@@ -60,6 +69,17 @@ describe('RealNutrientDataProvider', () => {
         ironMg: 0.38,
         vitaminDMcg: 0,
         calciumMg: 158,
+        zincMg: 0.9,
+        biotinMcg: 0,
+        vitaminAMcg: 6,
+        vitaminCMg: 0,
+        vitaminKMcg: 0.3,
+        vitaminB12Mcg: 0.3,
+        vitaminB6Mg: 0.6,
+        folateMcg: 4,
+        magnesiumMg: 25,
+        riboflavinMg: 0.1,
+        niacinMg: 10.9,
         containsArtificialDyes: false,
         containsArtificialPreservatives: false,
         containsAlcohol: false,
@@ -74,6 +94,16 @@ describe('RealNutrientDataProvider', () => {
 
       expect(food).toEqual({ id: '2187885', name: 'CHICKEN BREAST', profile });
       expect(mockedSignedGet).toHaveBeenCalledWith('/usda/food/2187885');
+    });
+
+    it('throws on a malformed profile (missing fields) rather than crashing or silently rendering undefined', async () => {
+      mockedSignedGet.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ fdcId: 2187885, description: 'CHICKEN BREAST', profile: { calories: 165 } }),
+      });
+
+      await expect(provider.getNutrientProfile('2187885')).rejects.toThrow('not in the expected shape');
     });
 
     it('returns null on a 404 rather than throwing or fabricating a food', async () => {

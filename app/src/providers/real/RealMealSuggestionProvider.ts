@@ -1,10 +1,7 @@
 import { isRecipeSelectionGrounded } from '../../engine/recipeGroundingCheck';
 import type { MealSuggestionPick, MealSuggestionProvider, MealSuggestionRequest } from '../MealSuggestionProvider';
 import { signedPost } from './signedFetch';
-
-interface SuggestResponse {
-  picks: MealSuggestionPick[];
-}
+import { isSuggestResponse } from './validateResponse';
 
 /**
  * Real Bedrock-backed implementation (Phase 8) — calls the Phase 6
@@ -33,7 +30,11 @@ export class RealMealSuggestionProvider implements MealSuggestionProvider {
       throw new Error(`Suggestion request failed: ${response.status}`);
     }
 
-    const { picks } = (await response.json()) as SuggestResponse;
+    const data: unknown = await response.json();
+    if (!isSuggestResponse(data)) {
+      throw new Error('Suggestion response was not in the expected shape');
+    }
+    const { picks } = data;
     const candidateIds = request.candidates.map((c) => c.id);
     if (!isRecipeSelectionGrounded(picks.map((p) => p.recipeId), candidateIds)) {
       throw new Error('Suggestion response named a recipe outside the pre-filtered candidate list');

@@ -1,10 +1,7 @@
 import { isGrounded } from '../../engine/groundingCheck';
 import type { ExplanationProvider, ExplanationRequest } from '../ExplanationProvider';
 import { signedPost } from './signedFetch';
-
-interface ExplainResponse {
-  explanation: string;
-}
+import { isExplainResponse } from './validateResponse';
 
 /**
  * Real Bedrock-backed implementation (Phase 7) — calls the Phase 6 backend's
@@ -40,7 +37,11 @@ export class RealExplanationProvider implements ExplanationProvider {
       throw new Error(`Explanation request failed: ${response.status}`);
     }
 
-    const { explanation } = (await response.json()) as ExplainResponse;
+    const data: unknown = await response.json();
+    if (!isExplainResponse(data)) {
+      throw new Error('Explanation response was not in the expected shape');
+    }
+    const { explanation } = data;
     if (!isGrounded(explanation, request.facts)) {
       throw new Error('Explanation failed the grounding check (cited a number not present in the input facts)');
     }

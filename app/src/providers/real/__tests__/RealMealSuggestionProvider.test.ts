@@ -48,6 +48,15 @@ describe('RealMealSuggestionProvider', () => {
     await expect(provider.suggest(request)).rejects.toThrow('Suggestion request failed: 502');
   });
 
+  it('throws on a malformed response shape rather than crashing on undefined', async () => {
+    mockedSignedPost.mockResolvedValue({
+      ok: true,
+      json: async () => ({ picks: [{ recipeId: 'low-sodium-chicken-soup' }] }),
+    });
+
+    await expect(provider.suggest(request)).rejects.toThrow('not in the expected shape');
+  });
+
   it('throws when the response names a recipe id outside the candidate list sent', async () => {
     mockedSignedPost.mockResolvedValue({
       ok: true,

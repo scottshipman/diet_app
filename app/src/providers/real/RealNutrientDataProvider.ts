@@ -1,16 +1,6 @@
-import type { NutrientProfile } from '../../engine/types';
 import type { FoodSummary, FoodWithNutrients, NutrientDataProvider } from '../NutrientDataProvider';
 import { signedGet } from './signedFetch';
-
-interface UsdaSearchResponse {
-  results: { fdcId: number; description: string }[];
-}
-
-interface UsdaFoodResponse {
-  fdcId: number;
-  description: string;
-  profile: NutrientProfile;
-}
+import { isUsdaFoodResponse, isUsdaSearchResponse } from './validateResponse';
 
 /**
  * Real USDA FoodData Central-backed implementation of NutrientDataProvider
@@ -33,7 +23,10 @@ export class RealNutrientDataProvider implements NutrientDataProvider {
     if (!response.ok) {
       throw new Error(`USDA search request failed: ${response.status}`);
     }
-    const data = (await response.json()) as UsdaSearchResponse;
+    const data: unknown = await response.json();
+    if (!isUsdaSearchResponse(data)) {
+      throw new Error('USDA search response was not in the expected shape');
+    }
     return data.results.map((food) => ({
       id: String(food.fdcId),
       name: food.description,
@@ -48,7 +41,10 @@ export class RealNutrientDataProvider implements NutrientDataProvider {
     if (!response.ok) {
       throw new Error(`USDA food detail request failed: ${response.status}`);
     }
-    const data = (await response.json()) as UsdaFoodResponse;
+    const data: unknown = await response.json();
+    if (!isUsdaFoodResponse(data)) {
+      throw new Error('USDA food detail response was not in the expected shape');
+    }
     return {
       id: String(data.fdcId),
       name: data.description,

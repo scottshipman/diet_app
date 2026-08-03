@@ -52,8 +52,15 @@ export function createDatabase(dbName?: string, passphrase?: string): Database {
     dbName,
     passphrase,
     onSetUpError: (error) => {
-      // eslint-disable-next-line no-console
-      console.error('WatermelonDB failed to set up', error);
+      // Full error (may include a file path or schema detail) only in dev --
+      // stripped in production builds per security review, 2026-08-03.
+      if (__DEV__) {
+        // eslint-disable-next-line no-console
+        console.error('WatermelonDB failed to set up', error);
+      } else {
+        // eslint-disable-next-line no-console
+        console.error('WatermelonDB failed to set up');
+      }
     },
   });
 

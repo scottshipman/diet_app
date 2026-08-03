@@ -7,7 +7,7 @@
  */
 
 import type { BadgeDefinition, BadgeId, BadgeProgress } from './gamification';
-import type { MicronutrientGridItem, NutrientKey } from './types';
+import type { MicronutrientGridItem } from './types';
 
 export interface NotificationMessage {
   title: string;
@@ -98,13 +98,6 @@ export function buildBadgeEarnedMessage(badge: BadgeDefinition): NotificationMes
   return { title: 'Badge earned!', body: `${badge.name} — ${badge.description}` };
 }
 
-const NUTRIENT_BENEFIT: Partial<Record<NutrientKey, string>> = {
-  ironMg: 'steadier energy',
-  vitaminDMcg: 'stronger bones',
-  potassiumMg: 'better muscle and heart function',
-  calciumMg: 'stronger bones',
-};
-
 /**
  * "You're close to meeting your nutrient goals" (owner example,
  * 2026-07-24) — deliberately only considers `fromConditionRule: false`
@@ -116,6 +109,13 @@ const NUTRIENT_BENEFIT: Partial<Record<NutrientKey, string>> = {
  * "close" means "approaching a limit you want to stay under" — the
  * opposite framing — so those are excluded to avoid ever encouraging a
  * user toward a ceiling. `null` when nothing is genuinely close.
+ *
+ * Deliberately generic copy (security review, 2026-08-03): this text is
+ * what iOS/Android show on the lock screen, unauthenticated. Naming the
+ * specific nutrient here (e.g. "your Iron goal") was itself a mild
+ * disclosure that the device owner uses a health-tracking app, on a
+ * shared/unlocked device — the same information is still one tap away,
+ * inside the app, once actually opened.
  */
 export function buildNutrientGoalMessage(micronutrientGrid: MicronutrientGridItem[]): NotificationMessage | null {
   const NEAR_MISS_THRESHOLD_PCT = 0.6;
@@ -127,9 +127,8 @@ export function buildNutrientGoalMessage(micronutrientGrid: MicronutrientGridIte
     return null;
   }
 
-  const benefit = NUTRIENT_BENEFIT[closest.nutrient] ?? 'better overall nutrition';
   return {
     title: 'Almost there!',
-    body: `You're close to meeting your weekly ${closest.label} goal — plan a meal with more ${closest.label}, for ${benefit}.`,
+    body: "You're close to meeting one of your weekly nutrition goals — open Convita to see which one.",
   };
 }

@@ -107,17 +107,19 @@ describe('buildNutrientGoalMessage', () => {
     expect(buildNutrientGoalMessage([gridItem({ percentOfLimit: 0.99, status: 'fits' })])).toBeNull();
   });
 
-  it('builds an encouraging message for a genuinely close general-reference nutrient, including its benefit phrase', () => {
+  it('builds an encouraging message for a genuinely close general-reference nutrient, without naming it (lock-screen privacy, security review 2026-08-03)', () => {
     const message = buildNutrientGoalMessage([gridItem({ nutrient: 'ironMg', label: 'Iron', percentOfLimit: 0.85 })]);
-    expect(message?.body).toContain('Iron');
-    expect(message?.body).toContain('steadier energy');
+    expect(message?.body).not.toContain('Iron');
+    expect(message?.body).toContain('open Convita');
   });
 
-  it('picks the closest of several near-miss candidates', () => {
+  it('still returns a message when the closest of several near-miss candidates qualifies', () => {
     const message = buildNutrientGoalMessage([
       gridItem({ nutrient: 'ironMg', label: 'Iron', percentOfLimit: 0.65 }),
       gridItem({ nutrient: 'calciumMg', label: 'Calcium', percentOfLimit: 0.9 }),
     ]);
-    expect(message?.body).toContain('Calcium');
+    expect(message).not.toBeNull();
+    expect(message?.body).not.toContain('Iron');
+    expect(message?.body).not.toContain('Calcium');
   });
 });
