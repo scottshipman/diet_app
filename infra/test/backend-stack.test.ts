@@ -199,4 +199,25 @@ describe("Phase 13: USDA snapshot serving via EFS", () => {
       },
     });
   });
+
+  test("/explain and /suggest carry a tighter per-method throttle than the API-wide default (Bedrock cost guard)", () => {
+    const template = buildBackendTemplate();
+
+    template.hasResourceProperties("AWS::ApiGateway::Stage", {
+      MethodSettings: Match.arrayWith([
+        Match.objectLike({
+          ResourcePath: "/~1explain",
+          HttpMethod: "POST",
+          ThrottlingRateLimit: 3,
+          ThrottlingBurstLimit: 5,
+        }),
+        Match.objectLike({
+          ResourcePath: "/~1suggest",
+          HttpMethod: "POST",
+          ThrottlingRateLimit: 3,
+          ThrottlingBurstLimit: 5,
+        }),
+      ]),
+    });
+  });
 });

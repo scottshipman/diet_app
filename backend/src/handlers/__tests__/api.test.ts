@@ -153,6 +153,19 @@ describe('api handler', () => {
     expect(mockedGetDetail).toHaveBeenCalledWith(42, 'test-key');
   });
 
+  it('/explain rejects a request body over the size cap without attempting to parse it', async () => {
+    const oversizedBody = JSON.stringify({ kind: 'recipe_fit', facts: [], padding: 'x'.repeat(1024 * 1024 + 1) });
+
+    const result = await handler(
+      buildEvent({ resource: '/explain', httpMethod: 'POST', body: oversizedBody }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(413);
+    expect(mockedExplain).not.toHaveBeenCalled();
+  });
+
   it('/explain rejects a missing/invalid body', async () => {
     const result = await handler(buildEvent({ resource: '/explain', httpMethod: 'POST', body: null }), {} as never, {} as never);
 
@@ -163,6 +176,60 @@ describe('api handler', () => {
   it('/explain rejects an invalid kind', async () => {
     const result = await handler(
       buildEvent({ resource: '/explain', httpMethod: 'POST', body: JSON.stringify({ kind: 'nonsense', facts: [] }) }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(400);
+    expect(mockedExplain).not.toHaveBeenCalled();
+  });
+
+  it('/explain rejects a fact with an invalid evidenceStrength', async () => {
+    const result = await handler(
+      buildEvent({
+        resource: '/explain',
+        httpMethod: 'POST',
+        body: JSON.stringify({
+          kind: 'recipe_fit',
+          facts: [{ label: 'Hypertension', status: 'fits', detail: '400mg', evidenceStrength: 'definitely' }],
+        }),
+      }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(400);
+    expect(mockedExplain).not.toHaveBeenCalled();
+  });
+
+  it('/explain rejects an oversized facts array (cost/prompt-injection guard)', async () => {
+    const facts = Array.from({ length: 51 }, (_, i) => ({
+      label: `Fact ${i}`,
+      status: 'fits',
+      detail: 'detail',
+      evidenceStrength: 'strong',
+    }));
+
+    const result = await handler(
+      buildEvent({ resource: '/explain', httpMethod: 'POST', body: JSON.stringify({ kind: 'recipe_fit', facts }) }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(400);
+    expect(mockedExplain).not.toHaveBeenCalled();
+  });
+
+  it('/explain rejects a fact label longer than the field cap', async () => {
+    const result = await handler(
+      buildEvent({
+        resource: '/explain',
+        httpMethod: 'POST',
+        body: JSON.stringify({
+          kind: 'recipe_fit',
+          facts: [{ label: 'x'.repeat(201), status: 'fits', detail: '400mg', evidenceStrength: 'strong' }],
+        }),
+      }),
       {} as never,
       {} as never,
     );
@@ -205,6 +272,19 @@ describe('api handler', () => {
     consoleErrorSpy.mockRestore();
   });
 
+  it('/suggest rejects a request body over the size cap without attempting to parse it', async () => {
+    const oversizedBody = JSON.stringify({ query: 'dinner', candidates: [], padding: 'x'.repeat(1024 * 1024 + 1) });
+
+    const result = await handler(
+      buildEvent({ resource: '/suggest', httpMethod: 'POST', body: oversizedBody }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(413);
+    expect(mockedSuggest).not.toHaveBeenCalled();
+  });
+
   it('/suggest rejects a missing/invalid body', async () => {
     const result = await handler(buildEvent({ resource: '/suggest', httpMethod: 'POST', body: null }), {} as never, {} as never);
 
@@ -215,6 +295,90 @@ describe('api handler', () => {
   it('/suggest rejects a body missing candidates', async () => {
     const result = await handler(
       buildEvent({ resource: '/suggest', httpMethod: 'POST', body: JSON.stringify({ query: 'dinner' }) }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(400);
+    expect(mockedSuggest).not.toHaveBeenCalled();
+  });
+
+  it('/suggest rejects a candidate with an invalid mealType', async () => {
+    const result = await handler(
+      buildEvent({
+        resource: '/suggest',
+        httpMethod: 'POST',
+        body: JSON.stringify({
+          query: 'dinner',
+          candidates: [
+            { id: 'soup', name: 'Soup', mealType: 'brunch', description: '', facts: [], timeBand: '30_to_60', equipment: [] },
+          ],
+        }),
+      }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(400);
+    expect(mockedSuggest).not.toHaveBeenCalled();
+  });
+
+  it('/suggest rejects a candidate with an invalid equipment id', async () => {
+    const result = await handler(
+      buildEvent({
+        resource: '/suggest',
+        httpMethod: 'POST',
+        body: JSON.stringify({
+          query: 'dinner',
+          candidates: [
+            {
+              id: 'soup',
+              name: 'Soup',
+              mealType: 'lunch',
+              description: '',
+              facts: [],
+              timeBand: '30_to_60',
+              equipment: ['sous_vide_machine'],
+            },
+          ],
+        }),
+      }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(400);
+    expect(mockedSuggest).not.toHaveBeenCalled();
+  });
+
+  it('/suggest rejects an oversized candidates array', async () => {
+    const candidates = Array.from({ length: 21 }, (_, i) => ({
+      id: `soup-${i}`,
+      name: 'Soup',
+      mealType: 'lunch',
+      description: '',
+      facts: [],
+      timeBand: '30_to_60',
+      equipment: [],
+    }));
+
+    const result = await handler(
+      buildEvent({ resource: '/suggest', httpMethod: 'POST', body: JSON.stringify({ query: 'dinner', candidates }) }),
+      {} as never,
+      {} as never,
+    );
+
+    expect((result as { statusCode: number }).statusCode).toBe(400);
+    expect(mockedSuggest).not.toHaveBeenCalled();
+  });
+
+  it('/suggest rejects a query string longer than the field cap', async () => {
+    const result = await handler(
+      buildEvent({
+        resource: '/suggest',
+        httpMethod: 'POST',
+        body: JSON.stringify({ query: 'x'.repeat(501), candidates: [] }),
+      }),
       {} as never,
       {} as never,
     );
@@ -262,6 +426,15 @@ describe('api handler', () => {
   it('returns 404 for an unrecognized route', async () => {
     const result = await handler(buildEvent({ resource: '/nope' }), {} as never, {} as never);
     expect((result as { statusCode: number }).statusCode).toBe(404);
+  });
+
+  it('every response carries X-Content-Type-Options and Cache-Control: no-store', async () => {
+    const result = await handler(buildEvent({ resource: '/health' }), {} as never, {} as never);
+
+    expect((result as { headers: Record<string, string> }).headers).toMatchObject({
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    });
   });
 
   it('returns 502 and does not leak error details when USDA fails', async () => {

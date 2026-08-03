@@ -139,10 +139,25 @@ export async function suggestWithBedrock(
     }),
   );
 
-  const responseBody = JSON.parse(new TextDecoder().decode(response.body)) as {
+  // Trusted source (AWS's own response), so this is about a clear failure
+  // mode rather than a security boundary: an unparseable body or an
+  // unexpected top-level shape (e.g. a future Bedrock API version change)
+  // should surface as "Bedrock response was not in the expected shape",
+  // not a bare JSON.parse SyntaxError with no context, or a downstream
+  // TypeError from `.content?.find` if the whole body isn't even an object.
+  let responseBody: {
     content?: { type: string; input?: { picks?: unknown } }[];
     'amazon-bedrock-guardrailAction'?: string;
   };
+  try {
+    const decoded: unknown = JSON.parse(new TextDecoder().decode(response.body));
+    if (typeof decoded !== 'object' || decoded === null) {
+      throw new Error('not an object');
+    }
+    responseBody = decoded as typeof responseBody;
+  } catch {
+    throw new Error('Bedrock response was not in the expected shape');
+  }
 
   // Same reasoning as bedrockExplain.ts: a guardrail intervention returns
   // 200 with substituted content, not a thrown error — must be checked

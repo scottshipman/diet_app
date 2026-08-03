@@ -283,6 +283,24 @@ export class BackendStack extends cdk.Stack {
         stageName: "prod",
         throttlingRateLimit: 10,
         throttlingBurstLimit: 20,
+        // /explain and /suggest each invoke Bedrock (real per-call cost,
+        // unlike the free USDA/health/config routes above) — a tighter
+        // per-route ceiling than the API-wide default bounds sustained
+        // abuse within that wider throttle from running up steady Bedrock
+        // spend (security review, 2026-08-03). No legitimate client flow
+        // fires either route faster than this: /explain is cached
+        // per-input client-side, and /suggest is a single-turn, one-shot
+        // interaction.
+        methodOptions: {
+          "/explain/POST": {
+            throttlingRateLimit: 3,
+            throttlingBurstLimit: 5,
+          },
+          "/suggest/POST": {
+            throttlingRateLimit: 3,
+            throttlingBurstLimit: 5,
+          },
+        },
       },
       defaultCorsPreflightOptions: {
         allowOrigins: apigateway.Cors.ALL_ORIGINS,

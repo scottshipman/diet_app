@@ -91,6 +91,22 @@ describe('explainWithBedrock', () => {
     expect(result).toBe('This fits your sodium limit.');
   });
 
+  it('throws a clear error when the response body is not valid JSON (API version drift)', async () => {
+    mockSend.mockResolvedValue({ body: new TextEncoder().encode('not json') });
+
+    await expect(explainWithBedrock({ kind: 'recipe_fit', facts: [] }, CONFIG)).rejects.toThrow(
+      'Bedrock response was not in the expected shape',
+    );
+  });
+
+  it('throws a clear error when the response body is valid JSON but not an object', async () => {
+    mockSend.mockResolvedValue({ body: new TextEncoder().encode(JSON.stringify('a bare string')) });
+
+    await expect(explainWithBedrock({ kind: 'recipe_fit', facts: [] }, CONFIG)).rejects.toThrow(
+      'Bedrock response was not in the expected shape',
+    );
+  });
+
   it('throws when the response has no text content', async () => {
     mockSend.mockResolvedValue({
       body: new TextEncoder().encode(JSON.stringify({ content: [] })),

@@ -1,15 +1,35 @@
 import type { APIGatewayProxyHandler, APIGatewayProxyResult } from 'aws-lambda';
 import { getApiKeys } from '../services/secrets';
 import { getUsdaFoodDetail, searchUsdaFoods } from '../services/usdaClient';
-import { explainWithBedrock, type ExplanationRequest } from '../services/bedrockExplain';
-import { suggestWithBedrock, type MealSuggestionRequest } from '../services/bedrockSuggest';
+import { explainWithBedrock } from '../services/bedrockExplain';
+import { suggestWithBedrock } from '../services/bedrockSuggest';
+import { parseExplanationRequest, parseMealSuggestionRequest } from '../services/validateRequest';
 
 function json(statusCode: number, body: unknown): APIGatewayProxyResult {
   return {
     statusCode,
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      // Blocks MIME-sniffing (irrelevant to a JSON API in practice, but
+      // free and standard). 'no-store' matters for real content here --
+      // /explain and /suggest responses carry a per-user AI narration of
+      // their own health/nutrition data, and nothing in this API is safe
+      // to cache at any intermediary.
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    },
     body: JSON.stringify(body),
   };
+}
+
+/** Generous relative to the field-length/count caps in validateRequest.ts
+ * (their combined worst case is well under this) -- a cheap early reject
+ * for a grossly oversized body before spending CPU on JSON.parse, on top
+ * of API Gateway's own 10MB hard ceiling. */
+const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
+
+function isBodyTooLarge(body: string | null): boolean {
+  return body !== null && Buffer.byteLength(body, 'utf8') > MAX_REQUEST_BODY_BYTES;
 }
 
 /**
@@ -67,19 +87,21 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       }
 
       case '/explain': {
+        if (isBodyTooLarge(event.body)) {
+          return json(413, { message: 'Request body too large' });
+        }
         let parsed: unknown;
         try {
           parsed = event.body ? JSON.parse(event.body) : null;
         } catch {
           return json(400, { message: 'Request body must be valid JSON' });
         }
-        const request = parsed as Partial<ExplanationRequest> | null;
-        if (
-          !request ||
-          (request.kind !== 'recipe_fit' && request.kind !== 'tracker_recap') ||
-          !Array.isArray(request.facts)
-        ) {
-          return json(400, { message: 'Body must include kind ("recipe_fit" | "tracker_recap") and a facts array' });
+        const request = parseExplanationRequest(parsed);
+        if (!request) {
+          return json(400, {
+            message:
+              'Body must include kind ("recipe_fit" | "tracker_recap") and a facts array within field-length/count limits',
+          });
         }
 
         const modelId = process.env.EXPLAIN_MODEL_ID;
@@ -89,7 +111,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
           throw new Error('Missing EXPLAIN_MODEL_ID/GUARDRAIL_ID/GUARDRAIL_VERSION environment configuration');
         }
 
-        const explanation = await explainWithBedrock(request as ExplanationRequest, {
+        const explanation = await explainWithBedrock(request, {
           modelId,
           guardrailId,
           guardrailVersion,
@@ -98,15 +120,20 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       }
 
       case '/suggest': {
+        if (isBodyTooLarge(event.body)) {
+          return json(413, { message: 'Request body too large' });
+        }
         let parsed: unknown;
         try {
           parsed = event.body ? JSON.parse(event.body) : null;
         } catch {
           return json(400, { message: 'Request body must be valid JSON' });
         }
-        const request = parsed as Partial<MealSuggestionRequest> | null;
-        if (!request || typeof request.query !== 'string' || !Array.isArray(request.candidates)) {
-          return json(400, { message: 'Body must include a query string and a candidates array' });
+        const request = parseMealSuggestionRequest(parsed);
+        if (!request) {
+          return json(400, {
+            message: 'Body must include a query string and a candidates array within field-length/count limits',
+          });
         }
 
         // Same model as /explain (Claude Haiku 4.5) — owner's explicit
@@ -119,7 +146,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
           throw new Error('Missing EXPLAIN_MODEL_ID/GUARDRAIL_ID/GUARDRAIL_VERSION environment configuration');
         }
 
-        const picks = await suggestWithBedrock(request as MealSuggestionRequest, {
+        const picks = await suggestWithBedrock(request, {
           modelId,
           guardrailId,
           guardrailVersion,

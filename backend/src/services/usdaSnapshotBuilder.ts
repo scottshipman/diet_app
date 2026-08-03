@@ -4,7 +4,11 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { parse } from 'csv-parse';
 
 import { OMEGA_3_NUTRIENT_NUMBERS, USDA_NUTRIENT_NUMBERS } from '../config/nutrientMap';
-import { USDA_SNAPSHOT_NUTRIENT_FIELDS, type UsdaSnapshotNutrientField } from '../config/usdaSnapshotSchema';
+import {
+  USDA_SNAPSHOT_NUTRIENT_FIELDS,
+  assertIsUsdaSnapshotNutrientField,
+  type UsdaSnapshotNutrientField,
+} from '../config/usdaSnapshotSchema';
 
 type NutrientField = keyof typeof USDA_NUTRIENT_NUMBERS;
 
@@ -221,10 +225,14 @@ export async function buildUsdaSnapshot(sources: UsdaSnapshotSource[], outPath: 
 
     console.log('Pass 4/4: food_nutrient.csv from every source (nutrient amounts)');
     const updateStmts = new Map<UsdaSnapshotNutrientField, StatementSync>(
-      USDA_SNAPSHOT_NUTRIENT_FIELDS.map((field) => [
-        field,
-        db.prepare(`UPDATE foods SET "${field}" = "${field}" + ? WHERE fdc_id = ?`),
-      ]),
+      USDA_SNAPSHOT_NUTRIENT_FIELDS.map((field) => {
+        // Not reachable today (field always comes from this fixed array),
+        // but asserted anyway so this SQL interpolation can never become
+        // injectable if a future change reads `field` from external input
+        // instead — see assertIsUsdaSnapshotNutrientField's doc comment.
+        assertIsUsdaSnapshotNutrientField(field);
+        return [field, db.prepare(`UPDATE foods SET "${field}" = "${field}" + ? WHERE fdc_id = ?`)];
+      }),
     );
     for (const source of sources) {
       let scannedNutrientRows = 0;

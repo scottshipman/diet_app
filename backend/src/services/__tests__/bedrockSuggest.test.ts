@@ -116,4 +116,16 @@ describe('suggestWithBedrock', () => {
 
     await expect(suggestWithBedrock(REQUEST, CONFIG)).rejects.toThrow('malformed pick');
   });
+
+  it('throws a clear error when the response body is not valid JSON (API version drift)', async () => {
+    mockSend.mockResolvedValue({ body: new TextEncoder().encode('not json') });
+
+    await expect(suggestWithBedrock(REQUEST, CONFIG)).rejects.toThrow('Bedrock response was not in the expected shape');
+  });
+
+  it('throws a clear error when the response body is valid JSON but not an object', async () => {
+    mockSend.mockResolvedValue({ body: new TextEncoder().encode(JSON.stringify(42)) });
+
+    await expect(suggestWithBedrock(REQUEST, CONFIG)).rejects.toThrow('Bedrock response was not in the expected shape');
+  });
 });
