@@ -521,3 +521,45 @@ The full design-guide §3 system — badges, streaks, levels/XP — surfaced on 
 ### Not yet decided (flag for owner when this phase starts)
 - Whether to commission the attorney review now or bundle it with a later pre-launch milestone.
 - Whether guardrail tuning happens before or after that review (tuning based on non-legal judgment risks drifting further from the PRD's compliance intent without the review that's supposed to anchor it).
+
+---
+
+## [ ] Phase 17: Security Review Remediation — Encryption at Rest (SQLCipher) + Backend Hardening
+
+**User stories**: none directly — closes all 13 findings from `plans/security-review-findings-2026-08-01.md`, the pre-App-Store-submission full-codebase security audit (3 Medium mobile, 2 Medium backend, 8 Low/Info across both).
+
+**Why this phase exists:** the audit found health data (conditions, symptoms, food log, consent records) stored in plain SQLite — readable directly on a rooted/jailbroken device or via an unencrypted local backup — plus a consent-copy claim that didn't match what was actually transmitted, unbounded LLM-bound request fields, and several smaller hardening gaps. All 13 findings are closed as of this phase; the one item still open is device/emulator verification of the Android SQLCipher build, which the environment that built this phase couldn't do (no Android SDK).
+
+### What was built
+
+**Mobile:**
+- Corrected the consent form's "de-identified summary" claim (`HealthDataConsentForm.tsx`) — the real condition name was always sent to `/explain` verbatim, never stripped. The disclosure now says what's actually true (no name/account ID, since Convita collects neither) — bumped `HEALTH_DATA_CONSENT_VERSION` to `'3'` and, for the first time, actually wired version-mismatch enforcement into `getHealthDataConsentStatus` (the prior `'1'`→`'2'` bump recorded a version but never re-prompted anyone on mismatch).
+- `exportFileCleanup.ts` sweeps leftover data-export/HSA-FSA-letter PII files from the cache directory at app startup and before every new export — `Sharing.shareAsync`'s promise resolution isn't a reliable "the receiving app is done reading it" signal on every platform.
+- **WatermelonDB is now encrypted at rest with SQLCipher**, patched into `@nozbe/watermelondb`'s JSI SQLite adapter via `patch-package` (adapted from the unmerged, community-maintained Nozbe/WatermelonDB#1635 — no official or maintained encryption support exists for this library, and the native `ios`/`android` projects regenerate from scratch on every `expo prebuild`, so the patch has to survive `npm install` and a custom Expo config plugin, `app/plugins/withSqlCipher.js`, has to re-apply the native build flags on every prebuild). A random 256-bit key is generated once per install and stored in Keychain/Keystore via `expo-secure-store`; database init is now async (`App.tsx` waits on the key before mounting `RootNavigator`). Also fixed `app.json`'s `disableJsi: true`, a pre-existing bug that silently kept **Android** off the JSI native module entirely — encryption is JSI-only, so this was a real prerequisite, not a drive-by fix.
+  - **Verified on iOS simulator**: real build, real launch, and the on-disk `dietapp.db` confirmed genuinely encrypted (`file` reports generic `data`, not `SQLite 3.x database`; header isn't `SQLite format 3`; the plain `sqlite3` CLI refuses to open it) — not just "the build succeeded." Also verified the key survives a full app kill + relaunch (re-opens the same encrypted file with the Keychain-retrieved key).
+  - **Not verified on Android** — no SDK in the environment that built this. The config plugin correctly generates a matching `android/build.gradle` (`rootProject.ext.encryptedDB = true`) and the property names line up with the patched native `build.gradle`/`CMakeLists.txt`, but nobody has compiled or booted it on a device/emulator.
+- Runtime shape validation on every real provider's network response (`validateResponse.ts`) — a malformed backend response used to crash downstream (e.g. `data.results.map` on `undefined`) instead of failing loudly.
+- Local notification copy no longer names the specific nutrient a user is close to hitting (`buildNutrientGoalMessage`) — that text is what iOS/Android show on the lock screen, unauthenticated; the detail is still one tap away inside the app.
+- Stripped the raw error object from `database.ts`'s `onSetUpError` console log in production builds (`__DEV__`-gated).
+
+**Backend/infra:**
+- Field-level schema validation on `/explain` and `/suggest` (`validateRequest.ts`) — enum/length/count caps on every field before it's template-interpolated into the Bedrock prompt, replacing top-level-shape-only checks.
+- 1MB request body cap ahead of `JSON.parse`, plus a tighter per-method API Gateway throttle (3rps/5burst vs. the API-wide 10rps/20burst) on the two Bedrock-backed routes specifically, since those are the only ones with a real per-call cost.
+- `usdaSnapshotBuilder.ts`'s dynamic SQL column interpolation now asserts through a runtime allowlist (`assertIsUsdaSnapshotNutrientField`) co-located with the source-of-truth field list, instead of trusting the type system alone.
+- `secrets.ts`'s Secrets Manager payload is now shape-validated — a missing/malformed `USDA_FDC_API_KEY` used to silently become the literal string `"undefined"` embedded in a live request URL instead of failing loudly at startup.
+- `bedrockExplain.ts`/`bedrockSuggest.ts` give a clear error on a malformed Bedrock response body instead of a bare `JSON.parse` `SyntaxError`.
+- `X-Content-Type-Options`/`Cache-Control: no-store` added to every API response.
+- Pinned `@aws-sdk/client-*` version floors to their actual installed versions — three of four packages were still on a wide-open `^3.0.0` (only `client-bedrock-runtime` had already been pinned).
+
+### Engineering-judgment scope calls (not asked about individually)
+- SQLCipher key management uses a random-per-install key in Keychain/Keystore, not a user-derived passphrase — there's no login/PIN concept anywhere else in this app's local-only, no-accounts architecture, and inventing one just for this would be a bigger product change than the finding asked for.
+- A lost/cleared Keychain-Keystore entry (e.g. an OS-level data wipe) makes the encrypted database permanently unreadable — the same failure mode as losing the device passcode that protects the Keychain itself, and consistent with this app's existing "local-only, no cloud backup" posture (a lost/wiped device already meant lost data before this phase).
+
+### Not yet decided (flag for owner when this phase closes)
+- Who builds/boots the Android SQLCipher path on real tooling, and when — this is what's blocking calling Android encryption-at-rest actually verified, rather than "should work based on the generated build files."
+
+### Acceptance criteria
+- [x] All 6 mobile findings from the 2026-08-01 security review closed, tested, committed to `main`.
+- [x] All 7 backend/infra findings from the 2026-08-01 security review closed, tested, committed to `main`.
+- [x] iOS: SQLCipher build boots on simulator, on-disk database confirmed non-plaintext by inspecting the raw file, key survives a full app kill + relaunch.
+- [ ] Android: SQLCipher build compiles and boots on a real device or emulator, with the same "confirm the file isn't plaintext" check performed on iOS.
